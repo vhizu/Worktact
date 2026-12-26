@@ -8245,6 +8245,23 @@
           }
         }
       }
+    },
+    "Пересечение за пределами предпросмотра": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пересечение за пределами предпросмотра"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overlap beyond the preview"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

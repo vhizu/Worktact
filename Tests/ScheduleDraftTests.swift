@@ -19,6 +19,29 @@ struct ScheduleDraftTests {
         PlanResolver(profile: profile, zone: "UTC", versions: versions, changes: changes)
     }
 
+    @Test func outsidePreviewFindsPeerCyclesAndSparseManualDaysYearsLater() throws {
+        let start = try day(1)
+        let now = try clock.dayInterval(on: start).start
+        let slot = try DaySlot(id: UUID(), type: type())
+        let rule = PlanVersion(id: UUID(), effective: start, pattern: .cycle(anchor: start, days: [[slot]]))
+        let distant = try #require(start.adding(days: 1500))
+        let cycle = Array(repeating: [DaySlot](), count: 24) + [[slot]]
+        let otherRules = [
+            PlanVersion(id: UUID(), effective: start, pattern: .cycle(anchor: start, days: cycle)),
+            PlanVersion(id: UUID(), effective: start, pattern: .manual([distant:[slot]]))
+        ]
+        for (index, otherRule) in otherRules.enumerated() {
+            let other = PlanResolver(profile: UUID(), zone: "UTC", versions: [otherRule], changes: [])
+            let result = try resolver([]).propose(.insert(rule), now: now, peers: [other], otherProfiles: {
+                try other.resolve(in: $0).periods
+            })
+            let conflict = try #require(result.outsideConflict)
+            #expect(clock.localDay(containing: conflict.start) == (index == 0 ? start.adding(days: 24) : distant))
+            #expect(result.conflicts.contains { $0.profile == other.profile })
+            #expect(result.conflicts.contains { $0.profile == profile })
+        }
+    }
+
     @Test func sampleIsOnlyADraftAndTemplateEditDoesNotRewriteHistory() throws {
         let initial = try type()
         let later = try type(20,8,offset: 1,id: initial.typeID)

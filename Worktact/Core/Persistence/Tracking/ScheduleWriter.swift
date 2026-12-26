@@ -52,7 +52,11 @@ extension TrackingWriter {
 
     func propose(_ edit: ScheduleEdit, policy: TrackingPolicy) throws -> ScheduleProposal {
         let current = try editable(policy)
-        return try current.propose(edit, now: now, otherProfiles: { range in
+        let peers = try profiles.compactMap { id, zone -> PlanResolver? in
+            guard id != policy.profile else { return nil }
+            return try editable(ScheduleDatabase.policy(id, zone: zone, in: db))
+        }
+        return try current.propose(edit, now: now, peers: peers, otherProfiles: { range in
             try otherPeriods(excluding: policy.profile, in: range)
         }, factConflicts: factConflicts)
     }

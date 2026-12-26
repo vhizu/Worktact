@@ -205,6 +205,10 @@ struct BuilderReview: View {
                         MonoWarning("Между периодами тоже есть пересечения.")
                         span(conflict)
                     }
+                    if let conflict = proposal.outsideConflict {
+                        MonoWarning("Пересечение за пределами предпросмотра")
+                        span(conflict)
+                    }
                     if !request.types.isEmpty {
                         DisclosureGroup("Новые и изменённые типы") {
                             ForEach(request.types, id: \.versionID) { type in

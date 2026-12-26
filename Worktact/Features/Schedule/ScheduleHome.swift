@@ -341,6 +341,10 @@ private struct CancelVersion: View {
             LabeledContent("Убрано из плана", value: String(proposal.replaced.count))
             LabeledContent("Возвращено в план", value: String(proposal.added.count))
             LabeledContent("Пересечения", value: String(proposal.conflicts.count))
+            if let conflict = proposal.outsideConflict {
+                MonoWarning("Пересечение за пределами предпросмотра")
+                Text(verbatim: ShiftDisplay.interval(conflict, zone: source.policy.zone))
+            }
             LabeledContent("Изменения без исходной смены", value: String(proposal.unresolved.count))
             Text("Количество изменений плана показано за первые 14 дней. Фактические смены сохранятся.")
             if needsReview { Toggle("Сохранить с предупреждениями", isOn: $accept) }

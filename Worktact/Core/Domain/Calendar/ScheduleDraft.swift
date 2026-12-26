@@ -90,6 +90,7 @@ struct ScheduleProposal: Equatable, Sendable {
     let interveningStartsAdded: Int
     let interveningStartsRemoved: Int
     let firstInterveningConflict: WorkInterval?
+    let outsideConflict: WorkInterval?
     let replaced: Set<OccurrenceKey>
     let added: Set<OccurrenceKey>
     let conflicts: Set<OccurrenceKey>
@@ -109,6 +110,7 @@ extension PlanResolver {
     /// Existing history is immutable. A first rule may describe past *plans*
     /// without ever granting permission to create past facts.
     func propose(_ edit: ScheduleEdit, now: Date, through days: Int = 14,
+                 peers: [PlanResolver] = [],
                  otherProfiles: (WorkInterval) throws -> [PlannedPeriod] = { _ in [] },
                  factConflicts: ([PlannedPeriod], WorkInterval) throws -> Set<OccurrenceKey> = { _,_ in [] }) throws -> ScheduleProposal {
         guard let tz = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
@@ -224,6 +226,29 @@ extension PlanResolver {
                 if targets.contains(where: { matches.contains($0.id) }) { conflicts.formUnion(matches) }
             }
         }
+        var outsideConflict: WorkInterval?
+        let until = next.first { $0.effective > last }?.effective
+        if conflicts.isEmpty, let active = next.last(where: { $0.effective <= last }),
+           previous.last(where: { $0.effective <= last })?.id != active.id {
+            let windows = try proposed.reviewWindows(after: additional?.end ?? span.end, through: until,
+                                                     rule: active, alongside: peers)
+            search: for period in windows.spans {
+                var cursor = period.start
+                while cursor < period.end {
+                    try Task.checkCancellation()
+                    let end = min(period.end, cursor.addingTimeInterval(28 * 86400))
+                    guard let page = WorkInterval(start: cursor, end: end) else { throw PlanError.invalidRange }
+                    let sample = try proposed.resolve(in: page)
+                    let overlap = try compare(sample, in: page)
+                    if let match = sample.periods.first(where: { overlap.contains($0.id) }) {
+                        outsideConflict = match.span
+                        conflicts.formUnion(overlap)
+                        break search
+                    }
+                    cursor = end
+                }
+            }
+        }
         let unresolved = Set(after.warnings.compactMap { warning -> OccurrenceKey? in
             guard case .missingTarget(let key) = warning else { return nil }
             return key
@@ -237,10 +262,10 @@ extension PlanResolver {
         return ScheduleProposal(versions: next, affectedSince: first, previewRange: span,
                                 window: after, additionalRange: additional, additionalWindow: extra,
                                 interveningStartsAdded: startsAdded, interveningStartsRemoved: startsRemoved,
-                                firstInterveningConflict: firstConflict,
+                                firstInterveningConflict: firstConflict, outsideConflict: outsideConflict,
                                 replaced: old.subtracting(new),
                                 added: new.subtracting(old), conflicts: conflicts, unresolved: unresolved,
-                                untilExclusive: next.first { $0.effective > last }?.effective)
+                                untilExclusive: until)
     }
 }
 

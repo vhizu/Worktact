@@ -174,6 +174,39 @@ struct TrackingStoreTests {
         #expect(stored.shifts.allSatisfy { $0.source == .confirmedHistory })
     }
 
+    @Test func distantOtherProfileBlocksAnOverlappingRecurringRuleUntilConfirmed() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(0)
+        let peer = WorkProfile(name: "B", zone: "UTC")
+        _ = try await db.commit(.save(profile), revision: 0)
+        _ = try await db.commit(.save(peer), revision: 1)
+        var prefs = Preferences()
+        prefs.modules = [.schedule]
+        let state = try await db.commit(.configure(prefs), revision: 2)
+        let other = try await db.editor(for: peer.id)
+        let future = try #require(other.today.adding(days: 1500))
+        let range = try WorkCalendar(timeZone: .gmt).dayInterval(on: future)
+        let extra = PlanChange(id: OccurrenceKey(profile: peer.id, origin: .extra(UUID())),
+                               reason: "A", operation: .extra("Sample", 2, range))
+        let saved = try await db.perform(TrackingCommand(policy: other.policy, operation: .exception(extra)),
+                                         revision: state.revision)
+        let owner = try await db.editor(for: profile.id)
+        let period = try WallPeriod(id: UUID(), start: #require(WallTime(hour: 7)),
+                                    end: #require(WallTime(hour: 8)), endDayOffset: 0)
+        let type = ShiftTypeSnapshot(typeID: UUID(), versionID: UUID(), name: "X", colorRGB: 4, periods: [period])
+        let slot = DaySlot(id: UUID(), type: type)
+        let rule = PlanVersion(id: UUID(), effective: owner.today, pattern: .cycle(anchor: owner.today, days: [[slot]]))
+        let review = try await db.preview(.insert(rule), policy: owner.policy)
+        #expect(review.conflicts.contains(extra.id))
+        let operation = TrackingOperation.schedule(.insert(rule), types: [type])
+        let first = TrackingCommand(policy: owner.policy, operation: operation)
+        await #expect(throws: TrackingIssue.conflict) { try await db.perform(first, revision: saved.state.revision) }
+        let accepted = TrackingCommand(policy: owner.policy, operation: operation, conflictsAccepted: true)
+        _ = try await db.perform(accepted, revision: saved.state.revision)
+        let page = try await db.page(for: [profile.id,peer.id], range: range)
+        #expect(page.plan.periods.count == 2 && page.conflicts == review.conflicts)
+    }
+
     @Test func distantNextDayIncludesBothPartsOfASplitShift() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let db = try await store(100)
