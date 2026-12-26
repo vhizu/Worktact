@@ -24,6 +24,14 @@ Call `PaySettlement` with a single reconciled actual estimate and the payments f
 
 A receipt can be allocated across periods up to its face value. The period balance is corrected net minus the amount allocated to that period. A negative result represents an overpayment. The unallocated total covers the supplied receipts once across all periods. Never add that total across reports.
 
+## Version and time boundaries
+
+`PayTimeline` keeps an ordered change log per profile. Adding, replacing or cancelling a version leaves old snapshots in the log. A change affecting the past needs a visible reason and must follow a separate impact review. No storage or historical recalculation is triggered by this code. Future cancellations reveal the preceding version. A gap before the first version has no known rate.
+
+`PayClock` cuts the selected period at every effective instant, with inclusive starts and exclusive ends. Pass actual and forecast work separately after reconciling identities. A paid rest leaves the time intact. Unpaid intervals are removed once. Overlaps and out-of-bounds breaks require review. The version supplies its zone, optional local night band and special dates. The caller supplies explicit eligible intervals for overtime and custom marks. Elapsed time follows real timestamps, including DST. Round absolute boundaries to the nearest millisecond with ties to even before subtraction. No monetary value passes through a floating point type.
+
+Aggregate segments by period and version before rounding. Never call the full salary or fixed component for every fragment. A later integration must collect explicit unit and allocation policies, preserve previously applied snapshots and project only the affected ranges after confirmation. The clock takes already resolved work. It has no dependency on shift records or a storage schema.
+
 ## Export
 
 `CSVRows` emits comma-separated UTF-8 with CRLF record boundaries. Text and headers are quoted, internal quotes doubled, NUL replaced with the replacement character and a leading apostrophe added for formula-like text. Numeric cells require validated numbers. Use a CSV reader configured for comma delimiters and double quotes. This format is for reports. Use the native archive to preserve original strings exactly.

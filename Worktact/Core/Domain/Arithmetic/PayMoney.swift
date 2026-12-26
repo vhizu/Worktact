@@ -80,8 +80,8 @@ struct PayMoney: Sendable, Equatable, Codable {
     let currency: PayCurrency
 }
 
-struct PayRounding: Sendable, Equatable {
-    enum Mode: Sendable {
+struct PayRounding: Sendable, Equatable, Codable {
+    enum Mode: String, Sendable, Codable {
         case nearestAway, nearestEven, down, up
     }
 
@@ -92,6 +92,12 @@ struct PayRounding: Sendable, Equatable {
         guard (0...8).contains(scale) else { throw PayError.invalidScale }
         self.scale = scale
         self.mode = mode
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(scale: container.decode(Int.self, forKey: .scale),
+                      mode: container.decode(Mode.self, forKey: .mode))
     }
 
     /// One rounding boundary per nonnegative line, after all factors have been applied.

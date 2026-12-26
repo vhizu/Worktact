@@ -1,0 +1,121 @@
+import Foundation
+
+/// Project explicitly supplied paid work into the calculator. A caller
+/// reconciles actuals and forecasts separately. No persistence is involved.
+struct PayClock: Sendable {
+    enum Issue: Error, Equatable {
+        case overlappingInputs, restOutsideWork, conflictingRest, reservedMark, unstableTime
+    }
+
+    struct Rest: Sendable {
+        let interval: WorkInterval
+        let paid: Bool
+    }
+
+    struct Work: Sendable {
+        let interval: WorkInterval
+        let breaks: [Rest]
+    }
+
+    struct Portion: Equatable, Sendable {
+        let slice: PayTimeline.Slice
+        let segments: [PaySegment]
+    }
+
+    /// The caller resolves overtime and custom eligibility from its explicit
+    /// policies. Local night and special dates belong to the applied version.
+    static func project(in period: WorkInterval, timeline: PayTimeline, work: [Work],
+                        eligibility: [PayMark: IntervalSet]) throws -> [Portion] {
+        try validateMarks(eligibility)
+        var paid: [WorkInterval] = []
+        var last: Date?
+        for item in work.sorted(by: { $0.interval.start < $1.interval.start }) {
+            try Task.checkCancellation()
+            if let last, last > item.interval.start { throw Issue.overlappingInputs }
+            last = item.interval.end
+            var excluded: [WorkInterval] = []
+            var previous: Date?
+            for pause in item.breaks.sorted(by: { $0.interval.start < $1.interval.start }) {
+                guard pause.interval.intersection(item.interval) == pause.interval else { throw Issue.restOutsideWork }
+                if let previous, previous > pause.interval.start { throw Issue.conflictingRest }
+                previous = pause.interval.end
+                if !pause.paid { excluded.append(pause.interval) }
+            }
+            if let span = item.interval.intersection(period) {
+                paid += IntervalSet([span]).excluding(IntervalSet(excluded)).spans
+            }
+        }
+        let intervals = IntervalSet(paid)
+        return try timeline.slices(in: period).map { slice in
+            var segments: [PaySegment] = []
+            for span in intervals.clipped(to: slice.interval).spans {
+                try Task.checkCancellation()
+                segments += try project(span, version: slice.version, eligibility: eligibility)
+            }
+            return Portion(slice: slice, segments: segments)
+        }
+    }
+
+    private static func validateMarks(_ input: [PayMark: IntervalSet]) throws {
+        for mark in input.keys {
+            switch mark {
+            case .night, .specialDay: throw Issue.reservedMark
+            case .custom(let code):
+                guard code.hasPayLabel, code == code.trimmingCharacters(in: .whitespacesAndNewlines) else {
+                    throw PayError.invalidCode
+                }
+            case .overtime: break
+            }
+        }
+    }
+
+    private struct Change {
+        var entering = Set<PayMark>()
+        var leaving = Set<PayMark>()
+    }
+
+    private static func project(_ span: WorkInterval, version: PayTimeline.Version?,
+                                eligibility: [PayMark: IntervalSet]) throws -> [PaySegment] {
+        var events: [Date: Change] = [span.start: Change(), span.end: Change()]
+        func mark(_ key: PayMark, _ periods: IntervalSet) {
+            for time in periods.clipped(to: span).spans {
+                events[time.start, default: Change()].entering.insert(key)
+                events[time.end, default: Change()].leaving.insert(key)
+            }
+        }
+        for (key, windows) in eligibility { mark(key, windows) }
+        if let version {
+            guard let zone = TimeZone(identifier: version.zone) else { throw Issue.unstableTime }
+            let clock = WorkCalendar(timeZone: zone)
+            if let band = version.night { try mark(.night, band.periods(in: span, calendar: clock)) }
+            if !version.specialDays.isEmpty {
+                guard let first = clock.localDay(containing: span.start),
+                      let last = clock.localDay(containing: span.end) else { throw Issue.unstableTime }
+                let dates = try version.specialDays.filter { first <= $0 && $0 <= last }
+                    .map { try clock.dayInterval(on: $0) }
+                mark(.specialDay, IntervalSet(dates))
+            }
+        }
+
+        // Quantize each shared boundary once, never each duration. Adjacent
+        // fragments telescope even across period and rate changes.
+        func instant(_ date: Date) throws -> Int64 {
+            let ticks = (date.timeIntervalSinceReferenceDate * 1000).rounded(.toNearestOrEven)
+            guard let value = Int64(exactly: ticks) else { throw Issue.unstableTime }
+            return value
+        }
+        var cursor = try instant(span.start)
+        var active = Set<PayMark>()
+        var output: [PaySegment] = []
+        for (date, event) in events.sorted(by: { $0.key < $1.key }) {
+            let boundary = try instant(date)
+            let (length, overflow) = boundary.subtractingReportingOverflow(cursor)
+            guard !overflow, length >= 0 else { throw Issue.unstableTime }
+            if length > 0 { output.append(PaySegment(milliseconds: length, marks: active)) }
+            active.subtract(event.leaving)
+            active.formUnion(event.entering)
+            cursor = boundary
+        }
+        return output
+    }
+}

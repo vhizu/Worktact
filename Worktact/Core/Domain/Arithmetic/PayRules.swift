@@ -1,6 +1,6 @@
 import Foundation
 
-enum PayMark: Hashable, Sendable {
+enum PayMark: Hashable, Sendable, Codable {
     case night, overtime, specialDay, custom(String)
 }
 
@@ -10,7 +10,7 @@ struct PaySegment: Equatable, Sendable {
     let marks: Set<PayMark>
 }
 
-enum PayMeasure: Hashable, Sendable {
+enum PayMeasure: Hashable, Sendable, Codable {
     case plannedMilliseconds, actualMilliseconds, plannedUnits, actualUnits, custom(String)
 }
 
@@ -27,56 +27,56 @@ struct PayFacts: Sendable {
     var quantities: [String: PayNumber] = [:]
 }
 
-enum PayPeriodBasis: Sendable {
+enum PayPeriodBasis: Sendable, Codable, Equatable {
     case full
     case proportion(PayMeasure)
 }
 
-enum PayFixedBasis: Sendable {
+enum PayFixedBasis: Sendable, Codable, Equatable {
     case perUnit(String)
     case period(PayPeriodBasis)
 }
 
-enum PayBase: Sendable {
+enum PayBase: Sendable, Codable, Equatable {
     case hourly(PayMoney)
     case fixed(PayMoney, basis: PayFixedBasis)
     case salary(PayMoney, basis: PayPeriodBasis)
     case piece(PayMoney, unit: String)
 }
 
-enum PayPremium: Sendable {
+enum PayPremium: Sendable, Codable, Equatable {
     case hourly(PayMoney)
     case percent(PayNumber, hourlyBase: UUID)
 }
 
-enum PayAddition: Sendable {
-    enum Basis: Sendable { case base, grossSoFar }
+enum PayAddition: Sendable, Codable, Equatable {
+    enum Basis: Sendable, Codable, Equatable { case base, grossSoFar }
 
     case premium(requiring: Set<PayMark>, rate: PayPremium)
     case fixed(PayMoney, basis: PayFixedBasis)
     case percent(PayNumber, of: Basis)
 }
 
-enum PayDeduction: Sendable {
-    enum Basis: Sendable { case base, gross, remaining }
+enum PayDeduction: Sendable, Codable, Equatable {
+    enum Basis: Sendable, Codable, Equatable { case base, gross, remaining }
 
     case fixed(PayMoney, basis: PayFixedBasis)
     case percent(PayNumber, of: Basis)
 }
 
-enum PayOverlap: Sendable {
+enum PayOverlap: Sendable, Codable, Equatable {
     case stack
     case reject
     /// The first matching premium replaces all lower ones on that segment only.
     case highestFirst([UUID])
 }
 
-struct PayComponent<Formula: Sendable>: Sendable {
+struct PayComponent<Formula: Sendable & Codable & Equatable>: Sendable, Codable, Equatable {
     let id: UUID
     let formula: Formula
 }
 
-struct PayRules: Sendable {
+struct PayRules: Sendable, Codable, Equatable {
     let currency: PayCurrency
     let rounding: PayRounding
     let overlap: PayOverlap
