@@ -1,0 +1,110 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+struct StorageTests {
+    private let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+
+    @Test func freshInstallRestartAndArchive() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        let initial = try await store.open()
+        #expect(initial == FoundationState())
+        let a = WorkProfile(name: "Sample A", zone: "UTC")
+        let b = WorkProfile(name: "Sample B", zone: "Europe/Paris")
+        _ = try await store.commit(.save(a), revision: 0)
+        let both = try await store.commit(.save(b), revision: 1)
+        #expect(both.selected == b.id && both.preferred == a.id)
+        let archived = try await store.commit(.archive(a.id, true), revision: 2)
+        #expect(archived.active.map(\.id) == [b.id])
+        #expect(archived.preferred == b.id)
+        _ = try await store.commit(.archive(b.id, true), revision: 3)
+        let reopened = try await LocalRepository(root: root).open()
+        #expect(reopened.selected == nil && reopened.profiles.count == 2)
+        let restored = try await store.commit(.archive(a.id, false), revision: 4)
+        #expect(restored.current?.name == "Sample A" && restored.preferred == a.id)
+    }
+
+    @Test func preferencesSurviveDisabledModules() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        _ = try await store.open()
+        var profile = WorkProfile(name: "Example")
+        profile.currency = "EUR"
+        let base = try await store.commit(.save(profile), revision: 0)
+        var prefs = base.preferences
+        prefs.modules = Set(Module.allCases)
+        prefs.theme = .dark
+        prefs.cards.reverse()
+        prefs.cards[1].visible = false
+        let enabled = try await store.commit(.configure(prefs), revision: 1)
+        prefs.modules = []
+        _ = try await store.commit(.configure(prefs), revision: 2)
+        let hidden = try await LocalRepository(root: root).open()
+        #expect(hidden.preferences.availableCards.allSatisfy { $0.id.module == nil })
+        #expect(hidden.current?.currency == "EUR")
+        #expect(hidden.preferences == prefs)
+        let reenabled = try await store.commit(.configure(enabled.preferences), revision: 3)
+        #expect(reenabled.preferences == enabled.preferences)
+        #expect(reenabled.profiles == base.profiles)
+    }
+
+    @Test func rejectedWritesKeepOriginal() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        _ = try await store.open()
+        let saved = try await store.commit(.save(WorkProfile(name: "Synthetic")), revision: 0)
+        await #expect(throws: StoreFailure.invalid) {
+            try await store.commit(.save(WorkProfile(name: "   ")), revision: 1)
+        }
+        await #expect(throws: StoreFailure.stale) {
+            try await store.commit(.configure(Preferences()), revision: 0)
+        }
+        let read = try await store.open()
+        #expect(read == saved)
+    }
+
+    @Test func archivePreviewIdempotenceAndProtection() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        _ = try await store.open()
+        let before = try await store.commit(.save(WorkProfile(name: "A")), revision: 0)
+        let data = try await store.export()
+        let after = try await store.commit(.save(WorkProfile(name: "B")), revision: 1)
+        let preview = try await store.preview(data)
+        #expect(before == preview)
+        let unchanged = try await store.open()
+        #expect(unchanged == after)
+        let back = try await store.restore(data, revision: 2)
+        #expect(back.profiles == before.profiles && back.revision == 3)
+        let again = try await store.restore(data, revision: 3)
+        #expect(back == again)
+        let files = try FileManager.default.contentsOfDirectory(at: root.appending(path: "Snapshots"),
+                                                               includingPropertiesForKeys: nil)
+        #expect(files.count == 1)
+        let url = try #require(files.first)
+        let protected = try FoundationArchive.decode(Data(contentsOf: url))
+        #expect(protected == after)
+    }
+
+    @Test func unknownCorruptOrInterruptedRestore() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        _ = try await store.open()
+        let empty = try await store.export()
+        let base = try await store.commit(.save(WorkProfile(name: "Example")), revision: 0)
+        var box = try #require(JSONSerialization.jsonObject(with: empty) as? [String: Any])
+        box["version"] = 99
+        let future = try JSONSerialization.data(withJSONObject: box)
+        box["version"] = 1
+        box["digest"] = Data([1,2,3]).base64EncodedString()
+        let corrupt = try JSONSerialization.data(withJSONObject: box)
+        for bytes in [Data(empty.prefix(30)), future, corrupt, Data("{}".utf8)] {
+            await #expect(throws: (any Error).self) { try await store.restore(bytes, revision: 1) }
+        }
+        try Data().write(to: root.appending(path: "Snapshots"))
+        await #expect(throws: (any Error).self) { try await store.restore(empty, revision: 1) }
+        let check = try await LocalRepository(root: root).open()
+        #expect(check == base)
+    }
+}
