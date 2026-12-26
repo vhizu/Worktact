@@ -86,15 +86,17 @@ struct PayClock: Sendable {
         }
         for (key, windows) in eligibility { mark(key, windows) }
         if let version {
+            var requiresNight = false
             for component in version.rules.additions {
                 guard case .premium(let marks, _) = component.formula else { continue }
+                if marks.contains(.night) { requiresNight = true }
                 for key in marks where key != .night && key != .specialDay && eligibility[key] == nil {
                     throw Issue.missingEligibility(key)
                 }
             }
             guard let zone = TimeZone(identifier: version.zone) else { throw Issue.unstableTime }
             let clock = WorkCalendar(timeZone: zone)
-            if let band = version.night { try mark(.night, band.periods(in: span, calendar: clock)) }
+            if requiresNight, let band = version.night { try mark(.night, band.periods(in: span, calendar: clock)) }
             if !version.specialDays.isEmpty {
                 guard let first = clock.localDay(containing: span.start),
                       let last = clock.localDay(containing: span.end) else { throw Issue.unstableTime }

@@ -212,6 +212,52 @@ import Testing
         #expect(try sample.evaluate(draft.version()) == sample.evaluate(version))
     }
 
+    @Test func disabledNightRuleCannotBreakAnOrdinaryCalculationInAGap() throws {
+        let morning = Date(timeIntervalSince1970: 1_710_046_800)
+        var draft = PayVersionDraft(zone: "America/New_York", currencyCode: "USD", source: nil, now: morning)
+        draft.bases = [row(.hourly, "100")]
+        draft.additions = [row(.premiumRate, "20")]
+        draft.additions[0].night = true
+        draft.additions[0].enabled = false
+        draft.rounding = .nearestEven
+        draft.scale = 2
+        draft.nightEnd = "06:00"
+        let sample = PayCheckSample(start: morning)
+        for boundary in ["02:30", "20:0"] {
+            draft.nightStart = boundary
+            let version = try draft.version()
+            #expect(version.night == nil)
+            #expect(try sample.evaluate(version).estimate.net?.amount == PayNumber("1200"))
+        }
+        draft.additions[0].enabled = true
+        #expect(throws: PayDraftIssue.night) { try draft.version() }
+    }
+
+    @Test func disabledHoursNeedNoExternalDecisionAndFirstCurrencyChangeRequiresConsent() throws {
+        var draft = control()
+        draft.additions[0].overtime = true
+        var sample = PayCheckSample(start: start)
+        sample.breaks = [.init(window: sample.work, paid: false)]
+        #expect(try sample.evaluate(draft.version()).estimate.net?.amount == .zero)
+        sample.breaks[0].paid = true
+        #expect(throws: PayDraftIssue.eligibility) { try sample.evaluate(draft.version()) }
+        draft.confirmed = true
+        draft.currency = "EUR"
+        #expect(throws: PayDraftIssue.currency) { try draft.version(forSaveAt: start.addingTimeInterval(-1)) }
+        draft.currencyConfirmed = true
+        #expect(try draft.version(forSaveAt: start.addingTimeInterval(-1)).rules.currency.code == "EUR")
+    }
+
+    @Test func labelsAndUnitsRequireVisibleSingleLineNames() throws {
+        for bad in ["\u{2800}", "\u{093E}", "a\0b", "a\nb", "a\u{2028}b", "a\tb"] {
+            var draft = control()
+            draft.bases[0].name = bad
+            #expect(throws: PayDraftIssue.label) { try draft.version() }
+            #expect(!PayComponentDraft.validCode(bad))
+        }
+        #expect(PayComponentDraft.validCode("a b"))
+    }
+
     @Test func invalidExamplesLeaveTheRecipeUntouched() throws {
         let draft = control()
         let version = try draft.version()

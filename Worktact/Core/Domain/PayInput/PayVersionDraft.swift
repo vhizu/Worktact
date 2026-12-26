@@ -28,7 +28,7 @@ struct PayVersionDraft: Equatable, Sendable {
     init(zone: String, currencyCode: String?, source: PayTimeline.Version?, now: Date) {
         self.zone = zone
         originalZone = source?.zone
-        originalCurrency = source?.rules.currency.code
+        originalCurrency = source?.rules.currency.code ?? currencyCode
         earliest = source?.effective
         currency = source?.rules.currency.code ?? currencyCode ?? ""
         let lower = max(now, source?.effective ?? now)
@@ -84,7 +84,7 @@ struct PayVersionDraft: Equatable, Sendable {
     }
 
     private func nightBand() throws -> NightBand? {
-        if nightStart.isEmpty && nightEnd.isEmpty && !requiresNight { return nil }
+        guard requiresNight else { return nil }
         guard let start = Self.wall(nightStart), let end = Self.wall(nightEnd), start != end else {
             throw PayDraftIssue.night
         }

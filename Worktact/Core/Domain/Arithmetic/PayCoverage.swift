@@ -2,10 +2,14 @@ import Foundation
 
 extension String {
     var hasPayLabel: Bool {
-        unicodeScalars.contains { scalar in
-            if scalar.properties.isWhitespace || scalar.properties.isDefaultIgnorableCodePoint { return false }
+        guard rangeOfCharacter(from: .newlines) == nil,
+              !unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return false }
+        return unicodeScalars.contains { scalar in
+            if scalar.properties.isWhitespace || scalar.properties.isDefaultIgnorableCodePoint || scalar.value == 0x2800 {
+                return false
+            }
             switch scalar.properties.generalCategory {
-            case .control, .format, .nonspacingMark, .enclosingMark, .unassigned: return false
+            case .control, .format, .nonspacingMark, .enclosingMark, .spacingMark, .unassigned: return false
             default: return true
             }
         }

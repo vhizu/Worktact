@@ -104,7 +104,8 @@ struct PayCheckValue: Equatable, Sendable {
                     throw PayDraftIssue.eligibility
                 }
                 eligibility[mark] = IntervalSet([span])
-            case nil: throw PayDraftIssue.eligibility
+            // Only PayClock knows whether any paid segment needs this mark.
+            case nil: break
             }
         }
     }
@@ -142,10 +143,15 @@ struct PayCheckSample: Equatable, Sendable {
             id: version.id, effective: bounds.start, rules: version.rules, zone: version.zone,
             night: version.night, specialDays: version.specialDays, labels: version.labels
         )
-        let portions = try PayClock.project(
-            in: bounds, timeline: example.editorTimeline(),
-            work: [.init(interval: span, breaks: rests)], eligibility: eligibility
-        )
+        let portions: [PayClock.Portion]
+        do {
+            portions = try PayClock.project(
+                in: bounds, timeline: example.editorTimeline(),
+                work: [.init(interval: span, breaks: rests)], eligibility: eligibility
+            )
+        } catch PayClock.Issue.missingEligibility {
+            throw PayDraftIssue.eligibility
+        }
         let segments = portions.flatMap(\.segments)
         facts.segments = segments
         let estimate = try PayCalculator(version.rules).calculate(facts)

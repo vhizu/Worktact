@@ -214,7 +214,7 @@ struct PayRulesEditor: View {
     }
 
     @ViewBuilder private var conditions: some View {
-        if draft.requiresNight || !draft.nightStart.isEmpty || !draft.nightEnd.isEmpty {
+        if draft.requiresNight {
             Section("Границы ночи") {
                 MonoField("Начало ночи", text: $draft.nightStart)
                     .keyboardType(.numbersAndPunctuation)
@@ -225,14 +225,8 @@ struct PayRulesEditor: View {
                     let note: LocalizedStringKey = PayVersionDraft.text(start) > PayVersionDraft.text(end)
                         ? "Ночь заканчивается на следующий день." : "Обе границы в пределах одного дня."
                     Text(note).font(Mono.detail)
-                } else if draft.requiresNight || !draft.nightStart.isEmpty || !draft.nightEnd.isEmpty {
+                } else {
                     MonoWarning(PayDraftIssue.night.message)
-                }
-                if !draft.requiresNight {
-                    Button("Очистить границы ночи", role: .destructive) {
-                        draft.nightStart = ""
-                        draft.nightEnd = ""
-                    }
                 }
             }
         }

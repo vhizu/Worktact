@@ -137,6 +137,11 @@ private struct PayCheckSummary: View {
             case .deduction: Text("Удержание")
             }
             Text(verbatim: label(line.id)).font(Mono.action)
+            if let row = component(line.id) {
+                Text(row.kind.editorTitle)
+                if let basis = row.basis { Text(basis.editorTitle) }
+                if row.needsUnit { LabeledContent("Единица измерения", value: row.unit) }
+            }
             switch line.result {
             case .incomplete(let missing):
                 missingText(missing)
@@ -153,11 +158,16 @@ private struct PayCheckSummary: View {
         Text(Duration.milliseconds(ms), format: .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
     }
 
-    private func shareText(_ share: PayShare, id: UUID) -> String {
+    private func component(_ id: UUID) -> PayComponentDraft? {
         let rules = version.rules
-        let row = rules.bases.first(where: { $0.id == id }).map(PayComponentDraft.init)
-            ?? rules.additions.first(where: { $0.id == id }).map(PayComponentDraft.init)
-            ?? rules.deductions.first(where: { $0.id == id }).map(PayComponentDraft.init)
+        if let base = rules.bases.first(where: { $0.id == id }) { return PayComponentDraft(base) }
+        if let addition = rules.additions.first(where: { $0.id == id }) { return PayComponentDraft(addition) }
+        if let deduction = rules.deductions.first(where: { $0.id == id }) { return PayComponentDraft(deduction) }
+        return nil
+    }
+
+    private func shareText(_ share: PayShare, id: UUID) -> String {
+        let row = component(id)
         let divisor: Decimal = row?.basis == .actualTime || row?.basis == .plannedTime ? 3_600_000 : 1
         return (share.earned.decimal / divisor).description + " / " + (share.target.decimal / divisor).description
     }
