@@ -1,0 +1,124 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+struct ScheduleDraftTests {
+    private let profile = UUID()
+    private let clock = WorkCalendar(timeZone: .gmt)
+    private func day(_ n: Int) throws -> LocalDay {
+        try #require(LocalDay(year: 2027, month: 1, day: n))
+    }
+    private func type(_ start: Int = 8, _ end: Int = 16, offset: Int = 0,
+                      id: UUID = UUID()) throws -> ShiftTypeSnapshot {
+        let a = try #require(WallTime(hour: start))
+        let b = try #require(WallTime(hour: end))
+        let p = WallPeriod(id: UUID(), start: a, end: b, endDayOffset: offset)
+        return ShiftTypeSnapshot(typeID: id, versionID: UUID(), name: "Sample", colorRGB: 42, periods: [p])
+    }
+    private func resolver(_ versions: [PlanVersion], changes: [PlanChange] = []) -> PlanResolver {
+        PlanResolver(profile: profile, zone: "UTC", versions: versions, changes: changes)
+    }
+
+    @Test func sampleIsOnlyADraftAndTemplateEditDoesNotRewriteHistory() throws {
+        let initial = try type()
+        let later = try type(20,8,offset: 1,id: initial.typeID)
+        var draft = try ScheduleDraft(effective: day(1))
+        draft.fill(.threeThree, with: initial)
+        let old = try draft.version()
+        draft.useNewType(later)
+        try draft.moveDay(from: 1, to: 5)
+        #expect(draft.cycle.map(\.count) == [1,1,0,0,0,1])
+        #expect(draft.cycle.first?.first?.type == later)
+        let past = try old.pattern.value(on: day(1))
+        #expect(past?.first?.type == initial)
+        draft.mode = .week
+        draft.week[0] = draft.cycle[0]
+        let monday = try draft.version().pattern.value(on: day(4))
+        #expect(monday?.first?.type == later)
+        draft.mode = .manual
+        draft.manual[try day(5)] = draft.cycle[1]
+        let calendar = try draft.version()
+        let missing = try calendar.pattern.value(on: day(6))
+        #expect(missing == nil)
+        #expect(draft.cycle.count == 6)
+    }
+
+    @Test func anchorDoesNotDefineEffectiveDateAndPreviewMatchesRealResolver() throws {
+        var draft = try ScheduleDraft(effective: day(3))
+        draft.anchor = try day(1)
+        try draft.fill(.twoTwo, with: type())
+        let version = try draft.version()
+        let now = try clock.dayInterval(on: day(10)).start
+        let proposed = try resolver([]).propose(.insert(version), now: now)
+        let preview = try resolver(proposed.versions).resolve(in: proposed.previewRange)
+        #expect(preview == proposed.window)
+        #expect(preview.periods.count == 6)
+        let first = try #require(preview.periods.first)
+        let start = try day(5)
+        #expect(clock.localDay(containing: first.span.start) == start)
+        let total = try preview.summary(in: proposed.previewRange)
+        #expect(total.seconds == 48 * 3600)
+    }
+
+    @Test func futureVersionMayBeRevisedAndCancelledWithoutLosingNightOrExtra() throws {
+        var base = try ScheduleDraft(effective: day(1))
+        try base.fill(.twoTwo, with: type(20,8,offset: 1))
+        let original = try base.version()
+        let today = try clock.dayInterval(on: day(2))
+        let now = today.end.addingTimeInterval(-30)
+        var draft = try ScheduleDraft(effective: day(3))
+        try draft.fill(.fiveTwo, with: type())
+        let future = try draft.version()
+        let extra = PlanChange(id: OccurrenceKey(profile: profile, origin: .extra(UUID())), reason: "Extra",
+                               operation: .extra("Sample", 3, try clock.dayInterval(on: day(4))))
+        let baseResolver = resolver([original], changes: [extra])
+        let first = try baseResolver.propose(.insert(future), now: now)
+        let incoming = try #require(first.window.periods.first)
+        #expect(incoming.span.contains(now))
+        #expect(first.conflicts.contains(extra.id))
+        let edited = try ScheduleDraft(effective: day(5), copying: future).version()
+        let second = try resolver(first.versions, changes: [extra]).propose(
+            .revise(futureID: future.id, replacement: edited), now: now)
+        #expect(second.versions == [original, edited])
+        #expect(second.affectedSince == future.effective)
+        let restored = try resolver(second.versions, changes: [extra]).propose(
+            .cancel(futureID: edited.id), now: now)
+        #expect(restored.versions == [original])
+        let boundary = try clock.dayInterval(on: day(3))
+        let check = try resolver(restored.versions, changes: [extra]).resolve(in: boundary)
+        #expect(check.periods.first == incoming)
+        let all = try resolver(second.versions, changes: [extra]).resolve(in: first.previewRange)
+        #expect(all.periods.contains { $0.id == extra.id })
+        #expect(throws: PlanError.invalidChange) {
+            try baseResolver.propose(.cancel(futureID: original.id), now: now)
+        }
+        #expect(throws: PlanError.invalidChange) {
+            try baseResolver.propose(.insert(base.version()), now: now)
+        }
+    }
+
+    @Test func editsCannotEraseAnActiveReplacementOrSilentlyDiscardFutureLeave() throws {
+        var draft = try ScheduleDraft(effective: day(5))
+        try draft.fill(.twoTwo, with: type())
+        let version = try draft.version()
+        let target = try resolver([version]).resolve(in: clock.dayInterval(on: day(5)))
+        let key = try #require(target.periods.first?.id)
+        let today = try clock.dayInterval(on: day(2))
+        let moved = PlanChange(id: key, reason: "Early", operation: .replace("Sample", 3, today))
+        #expect(throws: PlanError.invalidChange) {
+            try resolver([version], changes: [moved]).propose(.cancel(futureID: version.id), now: today.start)
+        }
+        let leave = PlanChange(id: key, reason: "Leave", operation: .absence)
+        let proposal = try resolver([version], changes: [leave]).propose(.cancel(futureID: version.id), now: today.start)
+        #expect(proposal.unresolved == [key])
+    }
+
+    @Test func rejectInvalidDraftAndAmbiguousMidnight() throws {
+        var draft = try ScheduleDraft(effective: day(2))
+        try draft.fill(.twoTwo, with: type(20,8))
+        #expect(throws: PlanError.invalidPeriod) { try draft.version() }
+        draft.mode = .manual
+        draft.manual[try day(1)] = []
+        #expect(throws: PlanError.invalidRange) { try draft.version() }
+    }
+}
