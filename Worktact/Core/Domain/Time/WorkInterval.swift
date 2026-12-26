@@ -1,7 +1,7 @@
 import Foundation
 
 /// Nonempty absolute interval [start, end). Adjacent shifts share no elapsed time.
-struct WorkInterval: Hashable, Sendable {
+struct WorkInterval: Hashable, Codable, Sendable {
     let start: Date
     let end: Date
 
@@ -12,6 +12,14 @@ struct WorkInterval: Hashable, Sendable {
     }
 
     var seconds: TimeInterval { end.timeIntervalSince(start) }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let interval = try Self(start: c.decode(Date.self, forKey: .start),
+                                      end: c.decode(Date.self, forKey: .end))
+        else { throw DecodingError.dataCorruptedError(forKey: .end, in: c, debugDescription: "Invalid interval") }
+        self = interval
+    }
 
     func contains(_ instant: Date) -> Bool {
         start <= instant && instant < end

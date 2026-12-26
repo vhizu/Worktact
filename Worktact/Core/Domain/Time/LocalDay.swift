@@ -1,7 +1,7 @@
 import Foundation
 
 /// A Gregorian civil date. A schedule pairs this value with its work time zone.
-struct LocalDay: Hashable, Comparable, Sendable {
+struct LocalDay: Hashable, Comparable, Codable, Sendable {
     let year: Int
     let month: Int
     let day: Int
@@ -19,6 +19,29 @@ struct LocalDay: Hashable, Comparable, Sendable {
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }
 
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let date = try Self(year: c.decode(Int.self, forKey: .year),
+                                  month: c.decode(Int.self, forKey: .month),
+                                  day: c.decode(Int.self, forKey: .day))
+        else { throw DecodingError.dataCorruptedError(forKey: .day, in: c, debugDescription: "Invalid civil day") }
+        self = date
+    }
+
+    private var civilNoon: Date? {
+        Self.civil.date(from: DateComponents(year: year, month: month, day: day, hour: 12))
+    }
+
+    func distance(to other: Self) -> Int? {
+        guard let from = civilNoon, let to = other.civilNoon else { return nil }
+        return Self.civil.dateComponents([.day], from: from, to: to).day
+    }
+
+    /// ISO Monday = 1. Independent of the displayed first weekday.
+    var isoWeekday: Int? {
+        civilNoon.map { (Self.civil.component(.weekday, from: $0) + 5) % 7 + 1 }
+    }
+
     /// A fixed zone isolates civil arithmetic from DST and skipped dates. These
     /// intermediate noon values never represent a shift boundary or stored anchor.
     private static let civil: Calendar = {
@@ -30,7 +53,7 @@ struct LocalDay: Hashable, Comparable, Sendable {
     func adding(days: Int) -> Self? {
         // Keep even untrusted offsets within the representable civil year range.
         guard (-3_660_000...3_660_000).contains(days),
-              let noon = Self.civil.date(from: DateComponents(year: year, month: month, day: day, hour: 12)),
+              let noon = civilNoon,
               let result = Self.civil.date(byAdding: .day, value: days, to: noon)
         else { return nil }
         return Self(Self.civil.dateComponents([.era, .year, .month, .day], from: result))
@@ -45,7 +68,7 @@ struct LocalDay: Hashable, Comparable, Sendable {
 }
 
 /// Local clock reading. Midnight belongs to the day explicitly supplied by the caller.
-struct WallTime: Hashable, Sendable {
+struct WallTime: Hashable, Codable, Sendable {
     let hour: Int
     let minute: Int
     let second: Int
@@ -56,5 +79,14 @@ struct WallTime: Hashable, Sendable {
         self.hour = hour
         self.minute = minute
         self.second = second
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let time = try Self(hour: c.decode(Int.self, forKey: .hour),
+                                  minute: c.decode(Int.self, forKey: .minute),
+                                  second: c.decode(Int.self, forKey: .second))
+        else { throw DecodingError.dataCorruptedError(forKey: .hour, in: c, debugDescription: "Invalid wall time") }
+        self = time
     }
 }

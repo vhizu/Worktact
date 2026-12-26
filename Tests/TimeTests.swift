@@ -5,6 +5,32 @@ import Testing
 struct TimeTests {
     private let utc = WorkCalendar(timeZone: .gmt)
 
+    @Test func civilDistanceAcrossLeapAndDST() throws {
+        let first = try day(2024, 2, 26)
+        let last = try day(2024, 3, 31)
+        #expect(first.distance(to: last) == 34)
+        #expect(last.distance(to: first) == -34)
+        #expect(first.isoWeekday == 1)
+        #expect(last.isoWeekday == 7)
+    }
+
+    @Test func decodingRevalidatesTimeValues() throws {
+        let decoder = JSONDecoder()
+        let valid = try day(2024, 2, 29)
+        let data = try JSONEncoder().encode(valid)
+        let restored = try decoder.decode(LocalDay.self, from: data)
+        #expect(restored == valid)
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(LocalDay.self, from: Data(#"{"year":2023,"month":2,"day":29}"#.utf8))
+        }
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(WallTime.self, from: Data(#"{"hour":24,"minute":0,"second":0}"#.utf8))
+        }
+        #expect(throws: DecodingError.self) {
+            try decoder.decode(WorkInterval.self, from: Data(#"{"start":20,"end":5}"#.utf8))
+        }
+    }
+
     private func day(_ year: Int, _ month: Int, _ day: Int) throws -> LocalDay {
         try #require(LocalDay(year: year, month: month, day: day))
     }
