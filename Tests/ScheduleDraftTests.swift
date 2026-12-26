@@ -50,13 +50,17 @@ struct ScheduleDraftTests {
             let cycle = Array(repeating: [DaySlot](), count: count - 1) + [[slot]]
             return PlanVersion(id: UUID(), effective: start, pattern: .cycle(anchor: start, days: cycle))
         }
-        let peer = PlanResolver(profile: UUID(), zone: "UTC", versions: [sparse(29)], changes: [])
-        let proposal = try resolver([]).propose(.insert(sparse(23)), now: now, peers: [peer], otherProfiles: {
-            try peer.resolve(in: $0).periods
-        })
-        let witness = try #require(proposal.outsideConflict)
-        #expect(clock.localDay(containing: witness.start) == start.adding(days: 23 * 29 - 1))
-        #expect(proposal.conflicts.count == 2)
+        for (left, right) in [(23, 29), (61, 67)] {
+            let peer = PlanResolver(profile: UUID(), zone: "UTC", versions: [sparse(right)], changes: [])
+            let proposal = try resolver([]).propose(.insert(sparse(left)), now: now, peers: [peer], otherProfiles: {
+                try peer.resolve(in: $0).periods
+            })
+            let witness = try #require(proposal.outsideConflict)
+            #expect(clock.localDay(containing: witness.start) == start.adding(days: left * right - 1))
+            #expect(proposal.conflicts.count == 2)
+            #expect(proposal.checkedUntil > proposal.previewRange.end)
+            if left == 61 { #expect(proposal.checkedUntil < witness.start) }
+        }
     }
 
     @Test func outgoingNightStillConflictsAfterDistantVersionSwitch() throws {

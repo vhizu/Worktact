@@ -192,6 +192,8 @@ struct BuilderReview: View {
                 Section {
                     span(proposal.previewRange)
                     if let additional = proposal.additionalRange { span(additional) }
+                    LabeledContent("Непрерывная проверка пересечений до",
+                                   value: ShiftDisplay.stamp(proposal.checkedUntil, zone: source.policy.zone))
                     LabeledContent("Добавлено интервалов") { Text(proposal.added.count, format: .number) }
                     LabeledContent("Заменено или убрано") { Text(proposal.replaced.count, format: .number) }
                     if proposal.interveningStartsAdded > 0 || proposal.interveningStartsRemoved > 0 {

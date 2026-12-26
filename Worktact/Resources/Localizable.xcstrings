@@ -8330,6 +8330,40 @@
           }
         }
       }
+    },
+    "Непрерывная проверка пересечений до": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Непрерывная проверка пересечений до"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuous conflict check until"
+          }
+        }
+      }
+    },
+    "У повторяющегося графика за пределами проверки могут быть другие пересечения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У повторяющегося графика за пределами проверки могут быть другие пересечения."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recurring schedules may have other conflicts outside the checked range."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

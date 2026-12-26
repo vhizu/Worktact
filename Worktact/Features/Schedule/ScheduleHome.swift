@@ -346,6 +346,9 @@ private struct CancelVersion: View {
             LabeledContent("Убрано из плана", value: String(proposal.replaced.count))
             LabeledContent("Возвращено в план", value: String(proposal.added.count))
             LabeledContent("Пересечения", value: String(proposal.conflicts.count))
+            LabeledContent("Непрерывная проверка пересечений до",
+                           value: ShiftDisplay.stamp(proposal.checkedUntil, zone: source.policy.zone))
+            Text("У повторяющегося графика за пределами проверки могут быть другие пересечения.")
             if let conflict = proposal.outsideConflict {
                 MonoWarning("Пересечение за пределами предпросмотра")
                 Text(verbatim: ShiftDisplay.interval(conflict, zone: source.policy.zone))

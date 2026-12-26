@@ -91,6 +91,7 @@ struct ScheduleProposal: Equatable, Sendable {
     let interveningStartsRemoved: Int
     let firstInterveningConflict: WorkInterval?
     let outsideConflict: WorkInterval?
+    let checkedUntil: Date
     let replaced: Set<OccurrenceKey>
     let added: Set<OccurrenceKey>
     let conflicts: Set<OccurrenceKey>
@@ -227,6 +228,7 @@ extension PlanResolver {
             }
         }
         var outsideConflict: WorkInterval?
+        var checkedUntil = additional?.end ?? span.end
         let until = next.first { $0.effective > last }?.effective
         if conflicts.isEmpty, let active = next.last(where: { $0.effective <= last }),
            previous.last(where: { $0.effective <= last })?.id != active.id {
@@ -240,6 +242,7 @@ extension PlanResolver {
                     guard let page = WorkInterval(start: cursor, end: end) else { throw PlanError.invalidRange }
                     let sample = try proposed.resolve(in: page)
                     let overlap = try compare(sample, in: page)
+                    if cursor <= checkedUntil { checkedUntil = max(checkedUntil, end) }
                     if let match = sample.periods.first(where: { overlap.contains($0.id) }) {
                         outsideConflict = match.span
                         conflicts.formUnion(overlap)
@@ -263,6 +266,7 @@ extension PlanResolver {
                                 window: after, additionalRange: additional, additionalWindow: extra,
                                 interveningStartsAdded: startsAdded, interveningStartsRemoved: startsRemoved,
                                 firstInterveningConflict: firstConflict, outsideConflict: outsideConflict,
+                                checkedUntil: checkedUntil,
                                 replaced: old.subtracting(new),
                                 added: new.subtracting(old), conflicts: conflicts, unresolved: unresolved,
                                 untilExclusive: until)

@@ -26,15 +26,14 @@ extension PlanResolver {
         }
         let own = length(rule)
         guard own > 0 else { return IntervalSet([]) }
-        func reviewLength(alongside other: Int) -> Int {
+        func jointLength(alongside other: Int) -> Int {
             // Infrequent shifts on two different cycles may meet only after
             // many repetitions. Search a joint cycle where practical, without
             // making preview time unbounded for large coprime lengths.
             var a = own, b = other
             while b > 0 { (a, b) = (b, a % b) }
             let (joint, overflow) = (own / a).multipliedReportingOverflow(by: other)
-            let paired = overflow ? 3660 : min(3660, joint)
-            return max(400, max(own, other, paired) + 2)
+            return overflow ? 3_660_000 : min(3_660_000, joint)
         }
         let offset = try rule.largestOffset()
         if own > 14 || offset > 0 {
@@ -71,11 +70,65 @@ extension PlanResolver {
                     }
                 } else {
                     let from = max(start, effective)
-                    let count = reviewLength(alongside: length(version))
+                    let joint = jointLength(alongside: length(version))
+                    let count = max(400, max(own, length(version), min(3660, joint)) + 2)
                     include(from, from.addingTimeInterval(Double(count) * 86400))
+                    if joint > count, let first = clock.localDay(containing: from) {
+                        // A sparse pair may meet decades later. Project only
+                        // occupancy flags, then resolve the candidate dates in
+                        // both real work zones, including overrides and folds.
+                        let ownDays = try rule.occupancy(starting: first)
+                        let peerDays = try version.occupancy(starting: first)
+                        let spread = zone == resolver.zone ? 0 : 2
+                        var budget = 128
+                        for day in (count - 2)..<(joint + 2) {
+                            if day % 1024 == 0 { try Task.checkCancellation() }
+                            guard ownDays[day % ownDays.count] else { continue }
+                            guard ((day - spread)...(day + spread)).contains(where: {
+                                peerDays[$0 % peerDays.count]
+                            }) else { continue }
+                            guard let date = first.adding(days: day) else { break }
+                            if let stop, date >= stop { break }
+                            guard let span = try? clock.dayInterval(on: date) else { continue }
+                            include(span.start, span.end)
+                            budget -= 1
+                            if budget == 0 { break }
+                        }
+                    }
                 }
             }
         }
         return IntervalSet(spans)
+    }
+}
+
+private extension PlanVersion {
+    /// One flag per cycle position. Include spillovers from the previous
+    /// repetition. A midnight end may produce a candidate but only real
+    /// half-open intervals can produce a conflict.
+    func occupancy(starting day: LocalDay) throws -> [Bool] {
+        let slots: [[DaySlot]]
+        let position: Int
+        switch pattern {
+        case .cycle(let anchor, let values):
+            guard !values.isEmpty, let n = anchor.distance(to: day) else { throw PlanError.invalidRange }
+            slots = values
+            position = (n % slots.count + slots.count) % slots.count
+        case .weekly(let values):
+            guard values.count == 7, let weekday = day.isoWeekday else { throw PlanError.invalidRange }
+            slots = values
+            position = weekday - 1
+        case .manual: throw PlanError.invalidRange
+        }
+        var last = -1
+        var flags = Array(repeating: false, count: slots.count)
+        for i in 0..<(slots.count * 2) {
+            let index = (position + i) % slots.count
+            for slot in slots[index] {
+                for period in slot.type.periods { last = max(last, i + period.endDayOffset) }
+            }
+            if i >= slots.count { flags[i - slots.count] = last >= i }
+        }
+        return flags
     }
 }
