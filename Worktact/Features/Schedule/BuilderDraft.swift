@@ -201,7 +201,7 @@ struct BuilderTypeDraft: Equatable {
         name = original?.name ?? ""
         color = original?.colorRGB ?? 0x287D75
         periods = original?.periods.map(BuilderPeriod.init)
-            ?? [BuilderPeriod.example(from: 8, to: 20)].compactMap { $0 }
+            ?? [BuilderPeriod.example(from: 8, to: 12)].compactMap { $0 }
     }
 
     var valid: Bool {

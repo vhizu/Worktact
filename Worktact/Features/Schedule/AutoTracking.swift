@@ -72,7 +72,7 @@ struct AutoTracking: View {
                     Toggle("Сохранить с пересечением", isOn: $accepted)
                 }
                 if !enabling {
-                    Toggle("Отключить автоучёт", isOn: $confirmed)
+                    Toggle("Отключить автоучёт", isOn: $confirmed).accessibilityIdentifier("auto.disable")
                 } else if mode == .history {
                     Toggle("Добавить только выбранные смены и начать автоучёт с момента сохранения", isOn: $confirmed)
                         .disabled(preview == nil)

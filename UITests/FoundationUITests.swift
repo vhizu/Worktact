@@ -31,7 +31,7 @@ final class FoundationUITests: XCTestCase {
 
     @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<4 {
+        for _ in 0..<10 {
             if element.waitForExistence(timeout: 1), element.isHittable { return }
             app.swipeUp()
         }
@@ -247,6 +247,65 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 10))
         XCTAssertFalse(save.isEnabled)
         capture(app, "correction")
+    }
+
+    @MainActor
+    func testSplitTypeOnSecondDayAndExplicitConsent() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString, "-EmptyCalendar",
+                               "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launch()
+        let schedule = app.tabBars.buttons["График"]
+        XCTAssertTrue(schedule.waitForExistence(timeout: 20))
+        schedule.tap()
+        tapAction("calendar.builder", in: app)
+        tapAction("builder.addDay", in: app)
+        let day = app.buttons["builder.day.1"].firstMatch
+        XCTAssertTrue(day.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        capture(app, "custom")
+        tapAction("builder.newType", in: app)
+        let save = app.buttons["editor.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        XCTAssertFalse(save.isEnabled)
+        openNameField(in: app).typeText("Split")
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        let done = app.toolbars.buttons["Готово"].firstMatch
+        if done.exists, done.isHittable { done.tap() }
+        tapAction("builder.type.addPeriod", in: app)
+        let offset = app.textFields["builder.type.offset.1"].firstMatch
+        reveal(offset, in: app)
+        XCTAssertEqual(offset.value as? String, "0")
+        capture(app, "split")
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+        tapAction("builder.save", in: app)
+        let confirm = app.buttons["builder.confirm"].firstMatch
+        reveal(confirm, in: app)
+        XCTAssertTrue(confirm.isEnabled)
+        capture(app, "apply")
+        confirm.tap()
+        XCTAssertTrue(app.buttons["builder.save"].waitForNonExistence(timeout: 15))
+        tapAction("calendar.auto", in: app)
+        let toggle = app.switches["auto.confirm"].firstMatch
+        reveal(toggle, in: app)
+        XCTAssertFalse(save.isEnabled)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        capture(app, "consent")
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 12))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["profiles.menu"].waitForExistence(timeout: 18))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Split"))
+            .firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["shift.finish"].exists)
+        capture(app, "upcoming")
+        schedule.tap()
+        tapAction("calendar.auto", in: app)
+        reveal(app.switches["auto.disable"].firstMatch, in: app)
+        XCTAssertFalse(app.switches["auto.confirm"].exists)
     }
 
     @MainActor
