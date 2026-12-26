@@ -63,6 +63,24 @@ struct ScheduleDraftTests {
         }
     }
 
+    @Test func denseDisjointDailyWindowsDoNotExhaustTheDistantPairSearch() throws {
+        let start = try day(1)
+        let now = try clock.dayInterval(on: start).start
+        let shared = try DaySlot(id: UUID(), type: type(9, 10))
+        func dense(_ count: Int, _ hour: Int) throws -> PlanVersion {
+            let regular = try DaySlot(id: UUID(), type: type(hour, hour + 1))
+            let cycle = Array(repeating: [regular], count: count - 1) + [[shared]]
+            return PlanVersion(id: UUID(), effective: start, pattern: .cycle(anchor: start, days: cycle))
+        }
+        let peer = try PlanResolver(profile: UUID(), zone: "UTC", versions: [dense(67, 16)], changes: [])
+        let proposal = try resolver([]).propose(.insert(dense(61, 6)), now: now, peers: [peer], otherProfiles: {
+            try peer.resolve(in: $0).periods
+        })
+        let witness = try #require(proposal.outsideConflict)
+        #expect(clock.localDay(containing: witness.start) == start.adding(days: 4086))
+        #expect(proposal.conflicts.count == 2 && proposal.checkedUntil < witness.start)
+    }
+
     @Test func outgoingNightStillConflictsAfterDistantVersionSwitch() throws {
         let start = try day(2)
         let now = try clock.dayInterval(on: day(1)).start

@@ -83,9 +83,10 @@ extension PlanResolver {
                         var budget = 128
                         for day in (count - 2)..<(joint + 2) {
                             if day % 1024 == 0 { try Task.checkCancellation() }
-                            guard ownDays[day % ownDays.count] else { continue }
+                            guard let hours = ownDays[day % ownDays.count] else { continue }
                             guard ((day - spread)...(day + spread)).contains(where: {
-                                peerDays[$0 % peerDays.count]
+                                guard let otherHours = peerDays[$0 % peerDays.count] else { return false }
+                                return spread != 0 || hours.overlaps(otherHours)
                             }) else { continue }
                             guard let date = first.adding(days: day) else { break }
                             if let stop, date >= stop { break }
@@ -103,10 +104,10 @@ extension PlanResolver {
 }
 
 private extension PlanVersion {
-    /// One flag per cycle position. Include spillovers from the previous
-    /// repetition. A midnight end may produce a candidate but only real
-    /// half-open intervals can produce a conflict.
-    func occupancy(starting day: LocalDay) throws -> [Bool] {
+    /// Coarse wall-clock envelope for each cycle position. Ignore disjoint
+    /// windows only when both jobs share a zone. A spillover from the previous
+    /// repetition reserves the whole day here. Only real intervals decide.
+    func occupancy(starting day: LocalDay) throws -> [Range<Int>?] {
         let slots: [[DaySlot]]
         let position: Int
         switch pattern {
@@ -121,14 +122,22 @@ private extension PlanVersion {
         case .manual: throw PlanError.invalidRange
         }
         var last = -1
-        var flags = Array(repeating: false, count: slots.count)
+        func seconds(_ time: WallTime) -> Int { (time.hour * 60 + time.minute) * 60 + time.second }
+        var windows = Array<Range<Int>?>(repeating: nil, count: slots.count)
         for i in 0..<(slots.count * 2) {
             let index = (position + i) % slots.count
+            let continuation = last >= i
+            var lower = continuation ? 0 : 86400
+            var upper = continuation ? 86400 : 0
             for slot in slots[index] {
-                for period in slot.type.periods { last = max(last, i + period.endDayOffset) }
+                for period in slot.type.periods {
+                    last = max(last, i + period.endDayOffset)
+                    lower = min(lower, seconds(period.start))
+                    upper = max(upper, period.endDayOffset > 0 ? 86400 : seconds(period.end))
+                }
             }
-            if i >= slots.count { flags[i - slots.count] = last >= i }
+            if i >= slots.count && lower < upper { windows[i - slots.count] = lower..<upper }
         }
-        return flags
+        return windows
     }
 }
