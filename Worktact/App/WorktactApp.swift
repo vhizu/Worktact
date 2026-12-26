@@ -1,4 +1,6 @@
 import SwiftUI
+import Combine
+import UIKit
 
 @main
 struct WorktactApp: App {
@@ -59,7 +61,24 @@ struct RootView: View {
             session.state.preferences.haptics
         }
         .onChange(of: phase) { _, phase in
-            if phase == .active { Task { await session.refreshCopies() } }
+            if phase == .active {
+                Task {
+                    await session.refreshWork()
+                    await session.refreshCopies()
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            Task { await session.refreshWork() }
+        }
+        .task(id: phase == .active ? session.tracking?.refreshAt : nil) {
+            guard phase == .active, let deadline = session.tracking?.refreshAt else { return }
+            do {
+                try await Task.sleep(for: .seconds(max(0.1, deadline.timeIntervalSinceNow)))
+                while session.busy { try await Task.sleep(for: .milliseconds(200)) }
+                try Task.checkCancellation()
+                await session.refreshWork()
+            } catch { return }
         }
         .task { await session.load() }
     }

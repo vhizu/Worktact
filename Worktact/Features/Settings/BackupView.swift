@@ -22,7 +22,7 @@ struct BackupView: View {
                 Button("Экспортировать копию") { Task { await session.prepareExport() } }
                 Button("Восстановить копию") { session.importing = true }
             } footer: {
-                Text("Копия содержит профили и настройки без шифрования. Сохраните её в надёжном месте вне приложения. Удаление приложения может удалить локальные копии.")
+                Text("В копии без шифрования хранятся профили, настройки, график, смены и перерывы. Сохраните её в надёжном месте вне приложения. При удалении приложения локальные копии могут исчезнуть.")
             }
             Section {
                 if session.backupIssue {
@@ -68,7 +68,8 @@ struct BackupActions: ViewModifier {
                 Button("Восстановить", role: .destructive) { Task { await session.restore(snapshot) } }
                 Button("Отмена", role: .cancel) {}
             } message: { snapshot in
-                Text("Профилей в копии: \(snapshot.count). Перед заменой будет создана защитная копия.")
+                let counts = snapshot.report.tracking
+                Text("Профили — \(snapshot.report.state.profiles.count), версии графика — \(counts.rules), смены — \(counts.shifts), перерывы — \(counts.breaks). Текущие данные будут заменены. Сначала будет создана защитная копия.")
             }
     }
 }

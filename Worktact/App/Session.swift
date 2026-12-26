@@ -2,7 +2,11 @@ import SwiftUI
 
 @Observable @MainActor
 final class Session {
-    private let repository: any FoundationRepository
+    private let repository: any FoundationRepository & TrackingRepository
+    var tracker: any TrackingRepository { repository }
+    private(set) var tracking: TrackingSnapshot?
+    private(set) var reminderIssue = false
+    private let reminders = LocalReminders()
     private(set) var state: FoundationState
     private(set) var loaded = false
     private(set) var busy = false
@@ -16,7 +20,7 @@ final class Session {
     private(set) var backupIssue = false
     private(set) var successfulWrites = 0
 
-    init(repository: any FoundationRepository) {
+    init(repository: any FoundationRepository & TrackingRepository) {
         self.repository = repository
         state = FoundationState()
     }
@@ -24,14 +28,56 @@ final class Session {
     func load() async {
         guard !loaded, !busy else { return }
         busy = true
-        defer { busy = false }
         do {
             state = try await repository.open()
+            adopt(try await tracker.refreshTracking())
             failure = nil
             loaded = true
+            busy = false
             await refreshCopies()
         } catch {
+            busy = false
             failure = "Не удалось открыть данные. Хранилище сохранено."
+        }
+    }
+
+    private func adopt(_ result: TrackingResult) {
+        state = result.state
+        tracking = result.snapshot
+        let desired = result.snapshot.reminders
+        Task { reminderIssue = await reminders.apply(desired) }
+    }
+
+    func refreshWork() async {
+        guard loaded, !busy else { return }
+        do {
+            let refreshed = try await tracker.refreshTracking()
+            guard !busy, refreshed.state.revision >= state.revision else { return }
+            adopt(refreshed)
+        } catch is CancellationError {
+            return
+        } catch { failure = trackingMessage(error) }
+    }
+
+    func submit(_ operation: TrackingOperation, policy: TrackingPolicy, acceptingConflicts: Bool = false) async throws {
+        guard loaded, !busy else { throw StoreFailure.stale }
+        busy = true
+        defer { busy = false }
+        let command = TrackingCommand(policy: policy, operation: operation, conflictsAccepted: acceptingConflicts)
+        do {
+            adopt(try await tracker.perform(command, revision: state.revision))
+            successfulWrites += 1
+        } catch {
+            if let latest = try? await tracker.refreshTracking() { adopt(latest) }
+            throw error
+        }
+    }
+
+    private func reloadProjection() async {
+        do { adopt(try await tracker.refreshTracking()) }
+        catch {
+            tracking = nil
+            failure = trackingMessage(error)
         }
     }
 
@@ -42,19 +88,18 @@ final class Session {
         do {
             state = try await repository.commit(change, revision: revision)
             successfulWrites += 1
+            await reloadProjection()
             return nil
         } catch StoreFailure.tooLarge {
             return "Размер копии превысит 16 МБ. Сократите текст перед сохранением."
         } catch StoreFailure.stale {
             return "Данные изменились. Проверьте черновик перед повторным сохранением."
-        } catch {
-            return "Не удалось сохранить изменения"
-        }
+        } catch { return trackingMessage(error) }
     }
 
     func send(_ change: FoundationChange) {
         let revision = state.revision
-        Task { failure = await save(change, revision: revision) }
+        Task { if let message = await save(change, revision: revision) { failure = message } }
     }
 
     func configure(_ edit: (inout Preferences) -> Void) {
@@ -84,8 +129,8 @@ final class Session {
         defer { busy = false }
         do {
             let data = try await Task.detached { try SnapshotFiles.load(url) }.value
-            let snapshot = try await repository.preview(data)
-            incoming = IncomingSnapshot(data: data, count: snapshot.profiles.count, revision: state.revision)
+            let report = try await repository.report(data)
+            incoming = IncomingSnapshot(data: data, report: report, revision: state.revision)
         } catch { failure = "Не удалось проверить копию. Данные не изменены." }
     }
 
@@ -105,8 +150,8 @@ final class Session {
         defer { busy = false }
         do {
             let data = try await repository.data(for: local)
-            let snapshot = try await repository.preview(data)
-            incoming = IncomingSnapshot(data: data, count: snapshot.profiles.count, revision: state.revision)
+            let report = try await repository.report(data)
+            incoming = IncomingSnapshot(data: data, report: report, revision: state.revision)
         } catch { failure = "Не удалось проверить копию. Данные не изменены." }
     }
 
@@ -117,6 +162,7 @@ final class Session {
         do {
             state = try await repository.restore(snapshot.data, revision: snapshot.revision)
             successfulWrites += 1
+            await reloadProjection()
             await refreshCopies()
         } catch { failure = "Не удалось восстановить копию. Данные не изменены." }
     }
@@ -125,6 +171,6 @@ final class Session {
 struct IncomingSnapshot: Identifiable {
     let id = UUID()
     let data: Data
-    let count: Int
+    let report: BackupReport
     let revision: Int
 }

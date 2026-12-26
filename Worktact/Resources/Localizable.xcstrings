@@ -1802,6 +1802,346 @@
           }
         }
       }
+    },
+    "В копии без шифрования хранятся профили, настройки, график, смены и перерывы. Сохраните её в надёжном месте вне приложения. При удалении приложения локальные копии могут исчезнуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В копии без шифрования хранятся профили, настройки, график, смены и перерывы. Сохраните её в надёжном месте вне приложения. При удалении приложения локальные копии могут исчезнуть."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The unencrypted backup includes profiles, preferences, schedules, shifts and breaks. Keep it somewhere safe outside the app. Deleting the app can remove local backups."
+          }
+        }
+      }
+    },
+    "Профили — %lld, версии графика — %lld, смены — %lld, перерывы — %lld. Текущие данные будут заменены. Сначала будет создана защитная копия.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профили — %lld, версии графика — %lld, смены — %lld, перерывы — %lld. Текущие данные будут заменены. Сначала будет создана защитная копия."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profiles — %lld, schedule versions — %lld, shifts — %lld, breaks — %lld. Your current data will be replaced after a safety backup is created."
+          }
+        }
+      }
+    },
+    "Завершите активную смену перед архивированием профиля.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершите активную смену перед архивированием профиля."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End the active shift before archiving this profile."
+          }
+        }
+      }
+    },
+    "Часовой пояс привязан к графику или активной смене. Изменение затронуло бы историю.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часовой пояс привязан к графику или активной смене. Изменение затронуло бы историю."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The time zone is tied to a schedule or active shift. Changing it would affect your history."
+          }
+        }
+      }
+    },
+    "Есть пересечение с другой сменой. Проверьте границы и подтвердите пересечение.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть пересечение с другой сменой. Проверьте границы и подтвердите пересечение."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another shift overlaps this one. Check the times and confirm the overlap."
+          }
+        }
+      }
+    },
+    "Разовое изменение потеряет связь с графиком. Проверьте версию и дату.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разовое изменение потеряет связь с графиком. Проверьте версию и дату."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An exception would lose its link to the schedule. Check the version and date."
+          }
+        }
+      }
+    },
+    "Сначала включите график в разделе «Ещё».": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала включите график в разделе «Ещё»."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable Schedule in More first."
+          }
+        }
+      }
+    },
+    "Профиль недоступен. Выберите активный профиль.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профиль недоступен. Выберите активный профиль."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This profile is unavailable. Choose an active profile."
+          }
+        }
+      }
+    },
+    "Перерывы пересекаются. Проверьте начало и окончание.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перерывы пересекаются. Проверьте начало и окончание."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These breaks overlap. Check their start and end times."
+          }
+        }
+      }
+    },
+    "Проверьте виды перерыва, длительность и предупреждения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте виды перерыва, длительность и предупреждения."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the break types, duration and alerts."
+          }
+        }
+      }
+    },
+    "Проверьте время. Перерывы должны находиться в границах смены.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте время. Перерывы должны находиться в границах смены."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the times. Breaks must be within the shift."
+          }
+        }
+      }
+    },
+    "Состояние смены изменилось. Откройте её заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состояние смены изменилось. Откройте её заново."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shift has changed. Reopen it."
+          }
+        }
+      }
+    },
+    "На эту дату уже назначена версия графика.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На эту дату уже назначена версия графика."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A schedule version already starts on this date."
+          }
+        }
+      }
+    },
+    "Проверьте даты и время. Окончание должно быть позже начала.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте даты и время. Окончание должно быть позже начала."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the dates and times. The end must be after the start."
+          }
+        }
+      }
+    },
+    "Слишком большой объём данных для резервной копии.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слишком большой объём данных для резервной копии."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The data exceeds the backup size limit."
+          }
+        }
+      }
+    },
+    "Напоминание о начале смены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напоминание о начале смены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shift start reminder"
+          }
+        }
+      }
+    },
+    "Напоминание об окончании смены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напоминание об окончании смены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shift end reminder"
+          }
+        }
+      }
+    },
+    "Проверьте время перерыва": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте время перерыва"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your break time"
+          }
+        }
+      }
+    },
+    "Осталось немного времени отдыха": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осталось немного времени отдыха"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your break allowance is nearly used up"
+          }
+        }
+      }
+    },
+    "Достигнут общий лимит отдыха": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Достигнут общий лимит отдыха"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You’ve reached your total break allowance"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
