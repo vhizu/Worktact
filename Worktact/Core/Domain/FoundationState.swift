@@ -54,6 +54,7 @@ struct WorkProfile: Codable, Equatable, Identifiable, Sendable {
 
     var valid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !name.utf8.contains(0) && !notes.utf8.contains(0) &&
         TimeZone(identifier: zone) != nil &&
         (currency.map { Locale.commonISOCurrencyCodes.contains($0) } ?? true) && revision > 0 && revision < Int.max
     }
@@ -93,6 +94,14 @@ struct FoundationState: Codable, Equatable, Sendable {
     }
 
     mutating func apply(_ change: FoundationChange) throws {
+        try validate()
+        var next = self
+        try next.applyToDraft(change)
+        try next.validate()
+        self = next
+    }
+
+    private mutating func applyToDraft(_ change: FoundationChange) throws {
         switch change {
         case .save(var profile):
             profile.name = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -124,7 +133,6 @@ struct FoundationState: Codable, Equatable, Sendable {
         if !active.contains(where: { $0.id == preferred }) { preferred = active.first?.id }
         if !active.contains(where: { $0.id == selected }) { selected = preferred }
         revision += 1
-        try validate()
     }
 }
 

@@ -142,4 +142,67 @@ struct StorageTests {
         let check = try await LocalRepository(root: root).open()
         #expect(check == base)
     }
+
+    @Test func competingEditorsAndOldRestorePreviewCannotOverwriteChanges() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = LocalRepository(root: root)
+        let second = LocalRepository(root: root)
+        _ = try await first.open()
+        let added = try await first.commit(.save(WorkProfile(name: "Sample")), revision: 0)
+        let initial = try await second.open()
+        let preview = try await second.export()
+        var left = try #require(added.current)
+        var right = try #require(initial.current)
+        left.notes = String(repeating: "Тест 🌙 ", count: 256)
+        right.name = "Other draft"
+        let committed = try await first.commit(.save(left), revision: added.revision)
+        let secondDraft = right
+        await #expect(throws: StoreFailure.stale) {
+            try await second.commit(.save(secondDraft), revision: initial.revision)
+        }
+        await #expect(throws: StoreFailure.stale) {
+            try await second.commit(.save(secondDraft), revision: committed.revision)
+        }
+        await #expect(throws: StoreFailure.stale) {
+            try await second.restore(preview, revision: initial.revision)
+        }
+        let reopened = try await second.open()
+        #expect(reopened == committed)
+        let copies = try await second.snapshots()
+        #expect(copies.isEmpty)
+    }
+
+    @Test func restoreOnFreshInstallationRetainsSelectionAndArchivedProfiles() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = LocalRepository(root: root.appending(path: "Source"))
+        _ = try await source.open()
+        let a = WorkProfile(name: "A", zone: "Asia/Tokyo")
+        let b = WorkProfile(name: "B", zone: "UTC")
+        let c = WorkProfile(name: "C", zone: "America/New_York")
+        for (revision, profile) in [a,b,c].enumerated() {
+            _ = try await source.commit(.save(profile), revision: revision)
+        }
+        _ = try await source.commit(.archive(b.id, true), revision: 3)
+        var settings = Preferences()
+        settings.theme = .dark
+        settings.modules = [.schedule, .workspace]
+        settings.cards.reverse()
+        let original = try await source.commit(.configure(settings), revision: 4)
+        let bytes = try await source.export()
+        let target = root.appending(path: "Target")
+        let destination = LocalRepository(root: target)
+        _ = try await destination.open()
+        let restored = try await destination.restore(bytes, revision: 0)
+        #expect(restored.profiles == original.profiles)
+        #expect(restored.selected == c.id && restored.preferred == a.id)
+        #expect(restored.preferences == original.preferences)
+        let verified = try await LocalRepository(root: target).open()
+        #expect(verified == restored)
+        let safety = try await destination.snapshots()
+        #expect(safety.count == 1)
+        let backup = try #require(safety.first)
+        let protected = try await destination.data(for: backup)
+        let prior = try await destination.preview(protected)
+        #expect(prior == FoundationState())
+    }
 }

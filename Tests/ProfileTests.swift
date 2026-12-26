@@ -82,4 +82,21 @@ struct ProfileTests {
         let restored = try #require(model.preferences.availableCards.first(where: { $0.id == .income }))
         #expect(!restored.visible)
     }
+
+    @Test func invalidInputNeverMutatesTheWorkingCopy() throws {
+        var model = FoundationState()
+        try model.apply(.save(WorkProfile(name: "Example")))
+        let before = model
+        for name in ["   ", "Test\u{0}suffix"] {
+            #expect(throws: StoreFailure.invalid) { try model.apply(.save(WorkProfile(name: name))) }
+            #expect(model == before)
+        }
+        var preferences = model.preferences
+        preferences.cards.removeLast()
+        #expect(throws: StoreFailure.invalid) { try model.apply(.configure(preferences)) }
+        #expect(model == before)
+        model.revision = Int.max
+        #expect(throws: StoreFailure.invalid) { try model.apply(.configure(Preferences())) }
+        #expect(model.revision == Int.max)
+    }
 }
