@@ -1,0 +1,25 @@
+# Structured forms
+
+This Foundation-only library covers the schema, validated answers and versioned columns. It creates no journal rows, files, notifications or database connections.
+
+## Input
+
+A mutable `FormDraft` holds fields in display order. Reorder fields and choices by moving existing values, preserving UUIDs. Create fresh identifiers for additions. Reusing a label is allowed for fields. Choice labels must be distinct within a field. A template requires a title and at least one field. There is no fixed field-count limit.
+
+Use `defaults` to seed a fresh form once. Preview and entry creation both use `validatedAnswers`. An absent answer differs from false, zero and optional empty text. Labels, supplied units and required text need a visible base character. Whitespace, controls, invisible formatting and isolated marks cannot satisfy this requirement. Choice comparison ignores padding at the edges and preserves internal joiners and accents. An explicit false answers a required flag. Photo values are attachment UUIDs only.
+
+`FormNumberRule.parse` accepts ASCII digits, one dot or comma, and a leading plus, minus or Unicode minus when enabled. Both signs are forbidden on unsigned fields. Grouping and exponents are rejected. Precision zero requires integer input. Fractional precision is a maximum, including typed trailing zeros. Bounds are inclusive and use the same rule. Spelling retains leading zeros, an explicit sign and fractional zeros. A missing integer part becomes zero. The stored separator is a dot. Display uses a comma in comma-decimal locales. No binary or fixed-precision conversion occurs.
+
+Dates are Gregorian civil dates. Times are wall-clock values to the second. Date-times are absolute whole Unix seconds with a recognized source zone. Numeric GMT and UTC offsets must match Foundation, stay within 18 hours of UTC and use minutes from 00 through 59. A UI converting wall time to an instant must resolve gaps and repeated times explicitly.
+
+## History
+
+Each publication produces an immutable snapshot unless the draft is unchanged. A stale draft cannot save over another version. Archiving disables creation and publication. Copies stay in the same profile and get fresh template, field and choice identifiers. Existing entries retain their original snapshots for reading and editing.
+
+Migration requires an explicit target version of the same template and profile. Every existing answer must retain its field ID, kind and unit and satisfy the target constraints. Number precision and choice lists can change if all retained values still validate. Required additions must be supplied explicitly. No default overwrites or silently replaces an answer.
+
+## Export and integration
+
+Build `FormTable` from distinct snapshots for a selected range. It preserves input order and separates revisions even when a field ID survives. Feed one entry at a time. Include journal, profile, template and version identifiers in the common export columns so a row of optional blank answers remains attributable. Treat all returned cells and headings as untrusted text and apply spreadsheet formula protection and CSV escaping downstream. Attachment references require a separate archive.
+
+The persistence layer must verify profile ownership, attachment availability, immutable version identity, schema lineage, size budgets and optimistic revisions before an atomic write. The UI must preserve unfinished input separately from validated answers. These checks, native UI, file export and device tests remain integration work.
