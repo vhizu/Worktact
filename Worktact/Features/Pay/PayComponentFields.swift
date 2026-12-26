@@ -1,0 +1,151 @@
+import SwiftUI
+
+struct PayComponentFields: View {
+    @Binding var row: PayComponentDraft
+    let group: PayLine.Group
+    let currency: String
+    let hours: [PayComponentDraft]
+
+    private var choices: [PayDraftBasis] {
+        switch row.kind {
+        case .salary: PayDraftBasis.period
+        case .fixed: [.perUnit] + PayDraftBasis.period
+        case .percent: group == .deduction ? [.base, .gross, .remaining] : [.base, .grossSoFar]
+        default: []
+        }
+    }
+
+    var body: some View {
+        if group != .base { Toggle("Применять правило", isOn: $row.enabled) }
+        if row.enabled {
+            MonoField("Название", text: $row.name, issue: row.name.hasPayLabel ? nil : PayDraftIssue.label.message)
+            HStack(alignment: .firstTextBaseline) {
+                MonoField(row.kind.valueTitle, text: $row.amount,
+                          issue: (try? PayComponentDraft.number(row.amount)) == nil ? PayDraftIssue.number.message : nil)
+                    .keyboardType(.decimalPad)
+                Text(verbatim: row.kind.isPercent ? "%" : currency)
+                    .font(Mono.detail)
+                    .foregroundStyle(Mono.muted)
+            }
+            if !choices.isEmpty {
+                Picker("База расчёта", selection: $row.basis) {
+                    Text("Выберите").tag(PayDraftBasis?.none)
+                    ForEach(choices, id: \.self) { choice in
+                        Text(choice.editorTitle).tag(Optional(choice))
+                    }
+                }
+                if row.basis == nil { MonoWarning(PayDraftIssue.basis.message) }
+            }
+            if row.needsUnit {
+                MonoField(row.kind == .piece ? "Единица выработки" : "Название единицы", text: $row.unit,
+                          issue: PayComponentDraft.validCode(row.unit) ? nil : PayDraftIssue.unit.message)
+                    .autocorrectionDisabled()
+            }
+            if row.kind == .premiumPercent {
+                Picker("Часовая ставка", selection: $row.source) {
+                    Text("Выберите").tag(UUID?.none)
+                    if let source = row.source, !hours.contains(where: { $0.id == source }) {
+                        Text("Ставка удалена").tag(Optional(source))
+                    }
+                    ForEach(hours) { hour in
+                        Text(verbatim: hour.name + " · " + hour.amount + " " + currency).tag(Optional(hour.id))
+                    }
+                }
+                if !hours.contains(where: { $0.id == row.source }) { MonoWarning(PayDraftIssue.source.message) }
+            }
+            if row.kind.premium { conditions }
+            guidance
+        } else {
+            Text("Правило не войдёт в новую версию. В прежней версии оно сохранится.")
+                .font(Mono.detail).foregroundStyle(Mono.muted)
+        }
+    }
+
+    @ViewBuilder private var conditions: some View {
+        Toggle("Все оплачиваемые часы", isOn: $row.everySegment)
+        if !row.everySegment {
+            Text("Все отмеченные условия должны выполняться одновременно.").font(Mono.detail)
+            Toggle("Ночные часы", isOn: $row.night)
+            Toggle("Сверхурочные", isOn: $row.overtime)
+            Toggle("Особые дни", isOn: $row.special)
+            ForEach($row.codes) { $code in
+                let id = code.id
+                HStack {
+                    MonoField("Код условия", text: $code.text)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    Button(role: .destructive) {
+                        row.codes.removeAll { $0.id == id }
+                    } label: {
+                        Label("Удалить условие", systemImage: "minus.circle").labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }.buttonStyle(.borderless)
+                }
+            }
+            Button("Добавить своё условие", systemImage: "plus") { row.codes.append(.init()) }
+                .buttonStyle(.borderless)
+            if row.marks.isEmpty || !row.codes.allSatisfy({ PayComponentDraft.validCode($0.text) })
+                || Set(row.codes.map(\.text)).count != row.codes.count {
+                MonoWarning(PayDraftIssue.condition.message)
+            }
+        }
+    }
+
+    @ViewBuilder private var guidance: some View {
+        Group {
+            if row.kind == .hourly {
+                Text("Час равен 60 минутам оплачиваемого времени. Неоплачиваемый отдых исключается.")
+            }
+            if row.kind == .piece {
+                Text("Количество вводится отдельно. Одинаковые названия используют одно количество.")
+            }
+            if row.basis == .perUnit {
+                Text("Части смены с одинаковым идентификатором оплачиваются один раз. Для отдельной оплаты нужны разные единицы.")
+            } else if row.basis == .full {
+                Text("Сумма начисляется один раз за расчётный период, независимо от числа смен.")
+            } else if let basis = row.basis, PayDraftBasis.period.contains(basis) {
+                Text("Сумма за полный период умножается на отношение части к норме. Доля не может превышать единицу.")
+            }
+            if row.kind == .premiumPercent {
+                Text("Процент применяется к исходной ставке только за подходящие оплачиваемые часы.")
+            }
+        }
+        .font(Mono.detail).foregroundStyle(Mono.muted)
+    }
+}
+
+struct PayComponentSummary: View {
+    let row: PayComponentDraft
+    let currency: String
+    let hours: [PayComponentDraft]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Mono.Space.tight) {
+            if row.name.hasPayLabel { Text(verbatim: row.name).font(Mono.action) }
+            Text(row.kind.editorTitle)
+            if !row.amount.isEmpty {
+                Text(verbatim: row.amount + (row.kind.isPercent ? "%" : " " + currency)).monospacedDigit()
+            }
+            if let basis = row.basis { Text(basis.editorTitle) }
+            if row.needsUnit { Text(verbatim: row.unit) }
+            if row.kind.premium {
+                if row.everySegment { Text("Все оплачиваемые часы") }
+                else {
+                    if row.night { Text("Ночные часы") }
+                    if row.overtime { Text("Сверхурочные") }
+                    if row.special { Text("Особые дни") }
+                    ForEach(row.codes) { code in Text(verbatim: code.text) }
+                }
+                if let hour = hours.first(where: { $0.id == row.source }) { Text(verbatim: hour.name) }
+            }
+            if !row.enabled { Label("Выключено", systemImage: "pause.circle") }
+            else if (try? row.validate(hourly: Set(hours.map(\.id)))) == nil {
+                Label("Заполните правило", systemImage: "exclamationmark.circle")
+            } else {
+                Label("Включено", systemImage: "checkmark.circle")
+            }
+        }
+        .font(Mono.detail)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}

@@ -1,0 +1,283 @@
+import SwiftUI
+
+struct PayRulesEditor: View {
+    let profileName: String
+    let source: PayTimeline.Version?
+    private let liveZone: String
+    private let liveCurrency: String?
+    let save: @MainActor (PayTimeline.Version) async -> LocalizedStringKey?
+    @State private var initial: PayVersionDraft
+    @State private var initialSource: PayTimeline.Version?
+    @State private var initialCurrency: String?
+    @State private var initialName: String
+    @State private var draft: PayVersionDraft
+    @State private var sample: PayCheckSample
+    @State private var outcome: PayCheckOutcome?
+    @State private var pending: PayDraftKind?
+    @State private var confirmSwitch = false
+    @State private var specialDate: Date
+
+    init(profileName: String, zone: String, currencyCode: String?, source: PayTimeline.Version?,
+         save: @escaping @MainActor (PayTimeline.Version) async -> LocalizedStringKey?) {
+        self.profileName = profileName
+        self.source = source
+        liveZone = zone
+        liveCurrency = currencyCode
+        self.save = save
+        let value = PayVersionDraft(zone: zone, currencyCode: currencyCode, source: source, now: .now)
+        _initial = State(initialValue: value)
+        _initialSource = State(initialValue: source)
+        _initialCurrency = State(initialValue: currencyCode)
+        _initialName = State(initialValue: profileName)
+        _draft = State(initialValue: value)
+        _sample = State(initialValue: PayCheckSample(start: value.effective))
+        _specialDate = State(initialValue: value.effective)
+    }
+
+    private var zone: TimeZone { TimeZone(identifier: draft.zone) ?? .gmt }
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    private var changedExternally: Bool {
+        liveZone != initial.zone || liveCurrency != initialCurrency || source != initialSource || profileName != initialName
+    }
+
+    private var conflictMessage: LocalizedStringKey {
+        "Исходные правила или профиль изменились. Черновик остался на экране. Сверьте правки перед повторным открытием."
+    }
+
+    var body: some View {
+        let version = try? draft.version()
+        let request = version.map { PayCheckRequest(version: $0, sample: sample) }
+        let valid = !changedExternally && request != nil && outcome?.request == request && outcome?.blocksSave == false
+            && draft.confirmed && draft.isFuture(.now)
+            && (!draft.currencyChanged || draft.currencyConfirmed)
+            && (!draft.zoneChanged || draft.zoneConfirmed)
+        MonoEditorSheet("Правила оплаты", hasChanges: draft != initial, isValid: valid, save: commit) {
+            Section {
+                MonoRow(title: Text(verbatim: initialName), symbol: "briefcase",
+                        detail: Text(verbatim: draft.zone))
+                if changedExternally { MonoWarning(conflictMessage) }
+                if draft.zoneChanged {
+                    MonoWarning("Часы ночи и особые дни будут определяться в новом часовом поясе.")
+                    Toggle("Подтверждаю часовой пояс", isOn: $draft.zoneConfirmed)
+                }
+            }
+            mainPay
+            if draft.combined || !draft.bases.isEmpty {
+                rounding
+                Section("Надбавки") {
+                    PayComponentList(rows: $draft.additions, group: .addition,
+                                     currency: draft.currency, hours: draft.hours)
+                }
+                if draft.premiums.count > 1 { PayOverlapFields(draft: $draft) }
+                conditions
+                Section("Удержания") {
+                    PayComponentList(rows: $draft.deductions, group: .deduction,
+                                     currency: draft.currency, hours: draft.hours)
+                }
+                Section {
+                    Text("Сначала складываются основные суммы, затем надбавки сверху вниз. После них применяются удержания в указанном порядке.")
+                    Text("Расчётный период и даты выплат задаются отдельно. Оплата перерыва берётся из его записи.")
+                }.font(Mono.detail)
+                if let version {
+                    PayCheckView(version: version, source: initialSource, sample: $sample, outcome: outcome)
+                } else {
+                    Section("Проверочный расчёт") {
+                        MonoWarning(validationMessage)
+                    }
+                }
+                applicability
+            }
+        }
+        .environment(\.timeZone, zone)
+        .environment(\.calendar, calendar)
+        .task(id: request) {
+            guard let request else { return }
+            let updated = await PayCheckOutcome.calculate(request)
+            if !Task.isCancelled { outcome = updated }
+        }
+    }
+
+    private var validationMessage: LocalizedStringKey {
+        do { _ = try draft.version() } catch { return PayEditorCopy.issue(error) }
+        return "Проверьте состав правил."
+    }
+
+    private func commit() async -> LocalizedStringKey? {
+        guard !changedExternally else { return conflictMessage }
+        do {
+            let version = try draft.version(forSaveAt: .now)
+            guard outcome?.request == PayCheckRequest(version: version, sample: sample),
+                  outcome?.blocksSave == false else { return "Проверьте расчёт перед сохранением." }
+            return await save(version)
+        } catch {
+            return PayEditorCopy.issue(error)
+        }
+    }
+
+    private var systemTitle: LocalizedStringKey {
+        if draft.combined { return "Комбинированная" }
+        return draft.bases.first?.kind.editorTitle ?? "Выберите"
+    }
+
+    private var mainPay: some View {
+        Section("Основная оплата") {
+            Menu {
+                ForEach(PayDraftKind.bases, id: \.self) { kind in
+                    Button(kind.editorTitle) { choose(kind) }
+                }
+                Button("Комбинированная") { draft.combined = true }
+            } label: {
+                LabeledContent("Система оплаты") {
+                    HStack {
+                        Text(systemTitle)
+                        Image(systemName: "chevron.up.chevron.down").accessibilityHidden(true)
+                    }
+                }
+                .frame(minHeight: Mono.minimumTarget)
+            }
+            .accessibilityIdentifier("pay.system")
+            .confirmationDialog("Заменить основную оплату в черновике?", isPresented: $confirmSwitch,
+                                titleVisibility: .visible) {
+                Button("Заменить", role: .destructive) {
+                    if let pending {
+                        draft.combined = false
+                        draft.bases = [PayComponentDraft(pending)]
+                    }
+                }
+                Button("Отмена", role: .cancel) { pending = nil }
+            } message: {
+                Text("Введённые основные суммы будут удалены из черновика. Проверьте связанные надбавки.")
+            }
+            Picker("Валюта", selection: $draft.currency) {
+                Text("Не выбрана").tag("")
+                ForEach(Set(Locale.commonISOCurrencyCodes + [draft.currency]).filter { !$0.isEmpty }.sorted(),
+                        id: \.self) { code in Text(verbatim: code).tag(code) }
+            }
+            .pickerStyle(.navigationLink)
+            .onChange(of: draft.currency) { draft.currencyConfirmed = false }
+            if draft.currencyChanged {
+                MonoWarning("Суммы не конвертируются. Проверьте ставки в новой валюте.")
+                Toggle("Подтверждаю суммы в новой валюте", isOn: $draft.currencyConfirmed)
+            }
+            if draft.combined {
+                PayComponentList(rows: $draft.bases, group: .base, currency: draft.currency, hours: draft.hours)
+                if draft.bases.count < 2 { MonoWarning(PayDraftIssue.combined.message) }
+            } else {
+                ForEach($draft.bases) { $row in
+                    PayComponentFields(row: $row, group: .base, currency: draft.currency, hours: draft.hours)
+                }
+            }
+        }
+    }
+
+    private func choose(_ kind: PayDraftKind) {
+        if draft.bases.isEmpty {
+            draft.combined = false
+            draft.bases = [PayComponentDraft(kind)]
+        } else if draft.bases.count == 1, draft.bases.first?.kind == kind {
+            draft.combined = false
+        } else {
+            pending = kind
+            confirmSwitch = true
+        }
+    }
+
+    private var rounding: some View {
+        Section {
+            DisclosureGroup("Округление") {
+                Picker("Способ", selection: $draft.rounding) {
+                    Text("Выберите").tag(PayRounding.Mode?.none)
+                    Text("Ближайшее, половины вверх").tag(Optional(PayRounding.Mode.nearestAway))
+                    Text("Ближайшее, половины к чётному").tag(Optional(PayRounding.Mode.nearestEven))
+                    Text("Вниз").tag(Optional(PayRounding.Mode.down))
+                    Text("Вверх").tag(Optional(PayRounding.Mode.up))
+                }
+                Picker("Знаков после запятой", selection: $draft.scale) {
+                    Text("Выберите").tag(Int?.none)
+                    ForEach(0...8, id: \.self) { n in Text(verbatim: String(n)).tag(Optional(n)) }
+                }
+                Text("Каждая строка округляется один раз после суммирования её часов или единиц. Итог складывается из округлённых строк.")
+                    .font(Mono.detail)
+            }
+            if draft.rounding == nil || draft.scale == nil { MonoWarning(PayDraftIssue.rounding.message) }
+        }
+    }
+
+    @ViewBuilder private var conditions: some View {
+        if draft.requiresNight || !draft.nightStart.isEmpty || !draft.nightEnd.isEmpty {
+            Section("Границы ночи") {
+                MonoField("Начало ночи", text: $draft.nightStart)
+                    .keyboardType(.numbersAndPunctuation)
+                MonoField("Конец ночи", text: $draft.nightEnd)
+                    .keyboardType(.numbersAndPunctuation)
+                if let start = PayVersionDraft.wall(draft.nightStart),
+                   let end = PayVersionDraft.wall(draft.nightEnd), start != end {
+                    let note: LocalizedStringKey = PayVersionDraft.text(start) > PayVersionDraft.text(end)
+                        ? "Ночь заканчивается на следующий день." : "Обе границы в пределах одного дня."
+                    Text(note).font(Mono.detail)
+                } else if draft.requiresNight || !draft.nightStart.isEmpty || !draft.nightEnd.isEmpty {
+                    MonoWarning(PayDraftIssue.night.message)
+                }
+                if !draft.requiresNight {
+                    Button("Очистить границы ночи", role: .destructive) {
+                        draft.nightStart = ""
+                        draft.nightEnd = ""
+                    }
+                }
+            }
+        }
+        if draft.requiresSpecialDays || !draft.specialDays.isEmpty {
+            specialCalendar
+        }
+    }
+
+    private var specialCalendar: some View {
+        let clock = WorkCalendar(timeZone: zone)
+        let selected = clock.localDay(containing: specialDate)
+        return Section("Особые дни") {
+            DatePicker("Дата", selection: $specialDate, displayedComponents: .date)
+            Button("Добавить дату", systemImage: "plus") {
+                if let selected { draft.specialDays.insert(selected) }
+            }.disabled(selected.map { draft.specialDays.contains($0) } ?? true)
+            ForEach(draft.specialDays.sorted(), id: \.self) { day in
+                HStack {
+                    if let span = try? clock.dayInterval(on: day) {
+                        Text(span.start, style: .date)
+                    } else {
+                        Text(verbatim: String(format: "%04d-%02d-%02d", day.year, day.month, day.day))
+                    }
+                    Spacer()
+                    Button(role: .destructive) { draft.specialDays.remove(day) } label: {
+                        Label("Удалить дату", systemImage: "minus.circle").labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }.buttonStyle(.borderless)
+                }
+            }
+            if draft.specialDays.isEmpty { MonoWarning("Пока дат нет, надбавка за особые дни не начисляется.") }
+        }
+    }
+
+    private var applicability: some View {
+        Section("Новая версия") {
+            if let source = initialSource {
+                LabeledContent("Исходная версия") {
+                    Text(source.effective, format: .dateTime.day().month().year().hour().minute())
+                }
+            }
+            DatePicker("Начало действия", selection: $draft.effective)
+                .accessibilityIdentifier("pay.effective")
+                .onChange(of: draft.effective) { draft.confirmed = false }
+            Text("Прошлые начисления сохранятся. Для их пересмотра нужна отдельная историческая корректировка.")
+            Text("При смене правил внутри интервала время разделяется в момент начала действия. Проверьте распределение фиксированных сумм и единиц за период.")
+            if !draft.isFuture(.now) { MonoWarning(PayDraftIssue.effective.message) }
+            Toggle("Подтверждаю начало действия", isOn: $draft.confirmed)
+                .accessibilityIdentifier("pay.confirmEffective")
+        }
+    }
+}

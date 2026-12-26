@@ -1,0 +1,232 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+@Suite struct PayEditorTests {
+    private let start = Date(timeIntervalSince1970: 72_000) // 20:00 UTC, synthetic.
+
+    private func row(_ kind: PayDraftKind, _ amount: String, _ basis: PayDraftBasis? = nil,
+                     unit: String = "") -> PayComponentDraft {
+        var result = PayComponentDraft(kind)
+        result.name = String(describing: kind)
+        result.amount = amount
+        result.basis = basis
+        result.unit = unit
+        return result
+    }
+
+    private func control() -> PayVersionDraft {
+        var draft = PayVersionDraft(zone: "UTC", currencyCode: "RUB", source: nil,
+                                    now: start.addingTimeInterval(-3600))
+        let base = row(.hourly, "350,00")
+        var extra = row(.premiumPercent, "20")
+        extra.source = base.id
+        extra.night = true
+        draft.bases = [base]
+        draft.additions = [extra]
+        draft.nightStart = "22:00"
+        draft.nightEnd = "06:00"
+        draft.scale = 2
+        draft.rounding = .nearestEven
+        return draft
+    }
+
+    @Test func emptyDraftHasNoFinancialDefaults() throws {
+        var draft = PayVersionDraft(zone: "UTC", currencyCode: nil, source: nil, now: start)
+        #expect(draft.bases.isEmpty && draft.currency.isEmpty)
+        #expect(draft.scale == nil && draft.rounding == nil && draft.overlap == nil)
+        #expect(!draft.confirmed && draft.nightStart.isEmpty)
+        #expect(throws: PayDraftIssue.system) { try draft.version() }
+        draft.combined = true
+        draft.bases = [row(.hourly, "10")]
+        #expect(throws: PayDraftIssue.combined) { try draft.version() }
+        draft.combined = false
+        #expect(throws: PayDraftIssue.currency) { try draft.version() }
+        draft.currency = "USD"
+        #expect(throws: PayDraftIssue.rounding) { try draft.version() }
+    }
+
+    @Test func futureOnlyAndExplicitConsent() throws {
+        var draft = control()
+        let earlier = start.addingTimeInterval(-60)
+        #expect(throws: PayDraftIssue.effective) { try draft.version(forSaveAt: earlier) }
+        draft.confirmed = true
+        let first = try draft.version(forSaveAt: earlier)
+        #expect(throws: PayDraftIssue.effective) { try draft.version(forSaveAt: start) }
+        var next = PayVersionDraft(zone: "GMT+02:00", currencyCode: "USD", source: first, now: earlier)
+        #expect(next.currency == "RUB" && next.id != first.id)
+        next.currency = "USD"
+        next.confirmed = true
+        #expect(throws: PayDraftIssue.currency) { try next.version(forSaveAt: earlier) }
+        next.currencyConfirmed = true
+        #expect(throws: PayDraftIssue.zoneChange) { try next.version(forSaveAt: earlier) }
+        next.zoneConfirmed = true
+        _ = try next.version(forSaveAt: earlier)
+        next.effective = first.effective
+        #expect(throws: PayDraftIssue.effective) { try next.version(forSaveAt: earlier) }
+        #expect(first.rules.currency.code == "RUB")
+    }
+
+    @Test func clockAndCalculatorAreUsedTogether() async throws {
+        let version = try control().version()
+        var example = PayCheckSample(start: start)
+        let request = PayCheckRequest(version: version, sample: example)
+        let full = try await request.result()
+        #expect(full.paidMilliseconds == 43_200_000)
+        #expect(try full.estimate.base?.amount == PayNumber("4200"))
+        #expect(try full.estimate.gross?.amount == PayNumber("4760"))
+        let window = PayCheckWindow(start: start.addingTimeInterval(4 * 3600), end: start.addingTimeInterval(4.5 * 3600))
+        example.breaks = [PayCheckBreak(window: window, paid: true)]
+        #expect(try example.evaluate(version) == full)
+        example.breaks[0].paid = false
+        #expect(try example.evaluate(version).estimate.gross?.amount == PayNumber("4550"))
+        example.customPeriod = true
+        example.period = .init(start: start, end: start.addingTimeInterval(4 * 3600))
+        #expect(try example.evaluate(version).estimate.gross?.amount == PayNumber("1540"))
+        example.breaks.append(PayCheckBreak(window: window, paid: true))
+        #expect(throws: PayClock.Issue.conflictingRest) { try example.evaluate(version) }
+    }
+
+    @Test func allRecipesRoundTripWithoutRewritingTheSource() throws {
+        var draft = control()
+        draft.combined = true
+        draft.bases += [
+            row(.fixed, "8", .perUnit, unit: "unit"), row(.salary, "500", .full),
+            row(.piece, "1.25", unit: "kg"), row(.salary, "2", .plannedTime),
+            row(.salary, "3", .actualTime), row(.fixed, "4", .plannedUnits),
+            row(.fixed, "5", .actualUnits), row(.fixed, "6", .custom, unit: "ratio")
+        ]
+        var premium = row(.premiumRate, "0.05")
+        premium.overtime = true
+        premium.special = true
+        premium.codes = [PayDraftCode(text: "a,b"), PayDraftCode(text: "c")]
+        draft.additions += [
+            row(.percent, "3", .base), row(.percent, "4", .grossSoFar),
+            row(.fixed, "5", .full), premium
+        ]
+        draft.deductions = [
+            row(.percent, "2", .base), row(.percent, "3", .gross), row(.percent, "4", .remaining),
+            row(.fixed, "5", .perUnit, unit: "unit")
+        ]
+        draft.nightStart = "21:59:59"
+        draft.specialDays = [try #require(LocalDay(year: 1970, month: 1, day: 1))]
+        draft.overlap = .priority
+        draft.priority = [premium.id, draft.additions[0].id]
+        let first = try draft.version()
+        var copy = PayVersionDraft(zone: "UTC", currencyCode: nil, source: first, now: start)
+        let second = try copy.version()
+        #expect(second.rules == first.rules)
+        #expect(second.night == first.night)
+        #expect(second.specialDays == first.specialDays)
+        #expect(second.labels == first.labels)
+        copy.additions[0].enabled = false
+        copy.deductions[0].enabled = false
+        let changed = try copy.version()
+        #expect(changed.rules.overlap == .highestFirst([premium.id]))
+        #expect(changed.labels.count == first.labels.count - 2)
+        #expect(first.rules.deductions.count == 4)
+    }
+
+    @Test func invalidRatesAndConditionsBlockTheVersion() throws {
+        var draft = control()
+        draft.bases[0].amount = "-1"
+        #expect(throws: PayDraftIssue.number) { try draft.version() }
+        draft.bases[0].amount = "350"
+        draft.nightEnd = "22:00"
+        #expect(throws: PayDraftIssue.night) { try draft.version() }
+        draft.nightEnd = "06:00"
+        draft.additions[0].source = UUID()
+        #expect(throws: PayDraftIssue.source) { try draft.version() }
+        draft.additions[0].source = draft.bases[0].id
+        draft.additions[0].night = false
+        #expect(throws: PayDraftIssue.condition) { try draft.version() }
+        draft.additions[0].codes = [.init(text: "x"), .init(text: "x")]
+        #expect(throws: PayDraftIssue.condition) { try draft.version() }
+        draft.additions[0].everySegment = true
+        draft.bases.append(row(.salary, "2"))
+        draft.combined = true
+        #expect(throws: PayDraftIssue.basis) { try draft.version() }
+        draft.bases[1] = row(.piece, "2")
+        #expect(throws: PayDraftIssue.unit) { try draft.version() }
+    }
+
+    @Test func eligiblePortionsAndExplicitPriority() throws {
+        var draft = control()
+        var extra = row(.premiumRate, "100")
+        extra.overtime = true
+        extra.codes = [.init(text: "X")]
+        draft.additions.append(extra)
+        #expect(throws: PayDraftIssue.overlap) { try draft.version() }
+        draft.overlap = .reject
+        var sample = PayCheckSample(start: start)
+        #expect(throws: PayDraftIssue.eligibility) { try sample.evaluate(draft.version()) }
+        let portion = PayCheckWindow(start: start.addingTimeInterval(3 * 3600), end: start.addingTimeInterval(4 * 3600))
+        sample.values[.eligibility(.overtime)] = .init(extent: .part, window: portion)
+        sample.values[.eligibility(.custom("X"))] = .init(extent: .entire, window: sample.work)
+        #expect(throws: PayError.overlappingPremiums(draft.additions.map(\.id))) { try sample.evaluate(draft.version()) }
+        draft.overlap = .priority
+        draft.priority = [extra.id, draft.additions[0].id]
+        #expect(try sample.evaluate(draft.version()).estimate.gross?.amount == PayNumber("4790"))
+        draft.overlap = .stack
+        #expect(try sample.evaluate(draft.version()).estimate.gross?.amount == PayNumber("4860"))
+    }
+
+    @Test func unitsSharesAndOutputAreExplicit() throws {
+        var draft = control()
+        draft.combined = true
+        draft.bases = [
+            row(.fixed, "20", .perUnit, unit: "shift"), row(.salary, "100", .actualTime),
+            row(.piece, "10", unit: "kg")
+        ]
+        draft.additions = [row(.fixed, "5", .perUnit, unit: "shift")]
+        let version = try draft.version()
+        #expect(PayCheckField.fields(version.rules).count == 3)
+        var sample = PayCheckSample(start: start)
+        #expect(try sample.evaluate(version).estimate.gross == nil)
+        sample.values[.units("shift")] = .init(first: "2", window: sample.work)
+        sample.values[.quantity("kg")] = .init(first: "2,5", window: sample.work)
+        sample.values[.share(.actualMilliseconds)] = .init(first: "1.5", second: "6", window: sample.work)
+        #expect(try sample.evaluate(version).estimate.gross?.amount == PayNumber("100"))
+        sample.values[.units("shift")]?.first = "1.5"
+        #expect(throws: PayDraftIssue.count) { try sample.evaluate(version) }
+        sample.values[.units("shift")]?.first = "0"
+        sample.values[.share(.actualMilliseconds)]?.first = "0.00000001"
+        #expect(throws: PayDraftIssue.share) { try sample.evaluate(version) }
+    }
+
+    @Test func specialDaysUseLocalMidnightAndOnlyEligibleTime() throws {
+        var draft = control()
+        var extra = row(.premiumRate, "25")
+        extra.special = true
+        draft.specialDays = [try #require(LocalDay(year: 1970, month: 1, day: 1))]
+        draft.additions = [extra]
+        let version = try draft.version()
+        var sample = PayCheckSample(start: start)
+        #expect(try sample.evaluate(version).estimate.gross?.amount == PayNumber("4300"))
+        sample.breaks = [
+            PayCheckBreak(window: .init(start: start.addingTimeInterval(3 * 3600),
+                                        end: start.addingTimeInterval(5 * 3600)), paid: false)
+        ]
+        #expect(try sample.evaluate(version).estimate.gross?.amount == PayNumber("3575"))
+        draft.effective = start.addingTimeInterval(7 * 24 * 3600)
+        #expect(try sample.evaluate(draft.version()) == sample.evaluate(version))
+    }
+
+    @Test func invalidExamplesLeaveTheRecipeUntouched() throws {
+        let draft = control()
+        let version = try draft.version()
+        var sample = PayCheckSample(start: start)
+        sample.work.end = sample.work.start
+        #expect(throws: PayDraftIssue.interval) { try sample.evaluate(version) }
+        sample.work.end = start.addingTimeInterval(32 * 24 * 3600)
+        #expect(throws: PayDraftIssue.interval) { try sample.evaluate(version) }
+        sample.work.end = start.addingTimeInterval(3600)
+        sample.customPeriod = true
+        sample.period.start = sample.work.end
+        #expect(throws: PayDraftIssue.period) { try sample.evaluate(version) }
+        sample.customPeriod = false
+        sample.breaks = [.init(window: sample.work)]
+        #expect(throws: PayDraftIssue.rest) { try sample.evaluate(version) }
+        #expect(try draft.version() == version)
+    }
+}
