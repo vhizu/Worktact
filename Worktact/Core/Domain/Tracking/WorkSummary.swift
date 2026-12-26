@@ -65,11 +65,13 @@ struct WorkSummary: Equatable, Sendable {
     /// A bounded report for one profile. Each fact keeps its original work zone.
     /// Overlap is reported even when the union prevents double-counting seconds.
     init(profile: UUID, range: WorkInterval, plan window: PlanWindow, shifts items: [ActualShift],
-         night: NightBand?, now: Date) throws {
+         night: NightBand?, now: Date, coverage: IntervalSet? = nil) throws {
         guard now.timeIntervalSinceReferenceDate.isFinite else { throw TrackingError.invalid }
+        let included = coverage ?? IntervalSet([range])
+        guard included.clipped(to: range) == included else { throw PlanError.invalidRange }
         let rows = window.periods.filter { $0.id.profile == profile }
         let plans = PlanWindow(periods: rows, absences: [:], warnings: [])
-        plan = try plans.summary(in: range)
+        plan = try plans.summary(in: included)
         let planned = IntervalSet(rows.map(\.span)).clipped(to: range)
         var ids: [UUID: ActualShift] = [:]
         var uniqueKeys = Set<OccurrenceKey>()
@@ -89,29 +91,34 @@ struct WorkSummary: Equatable, Sendable {
             ids[shift.id] = shift
             if let key = shift.planned?.id, !uniqueKeys.insert(key).inserted { throw TrackingError.duplicate }
             if shift.phase == .skipped {
-                if let start = shift.planned?.span.start, range.contains(start) { skippedCount += 1 }
+                if let start = shift.planned?.span.start, included.contains(start) { skippedCount += 1 }
                 continue
             }
             guard shift.modified <= now else { throw RestError.invalidTime }
-            guard let full = shift.elapsed(at: now), let clipped = full.intersection(range) else { continue }
-            spans.append((shift.id,clipped))
-            if range.contains(full.start) { startCount += 1 }
+            guard let full = shift.elapsed(at: now) else { continue }
+            let pieces = included.clipped(to: full)
+            guard let last = pieces.spans.last else { continue }
+            spans += pieces.spans.map { (shift.id, $0) }
+            if included.contains(full.start) { startCount += 1 }
             let bounds = try shift.bounds(at: now)
             let summary = try shift.rest.summary(in: bounds)
-            if let pending = summary.needsCorrection, pending.start < clipped.end {
+            if let pending = summary.needsCorrection, pending.start < last.end {
                 corrections.insert(shift.id)
             }
-            let sessionSpans = shift.rest.sessions.compactMap { rest -> WorkInterval? in
-                guard rest.end != nil || bounds.end == nil else { return nil }
-                return WorkInterval(start: rest.start, end: rest.end ?? now)?.intersection(clipped)
+            let sessionSpans = shift.rest.sessions.flatMap { rest -> [WorkInterval] in
+                guard rest.end != nil || bounds.end == nil,
+                      let span = WorkInterval(start: rest.start, end: rest.end ?? now) else { return [] }
+                return pieces.clipped(to: span).spans
             }
             breaks += sessionSpans
-            let net = IntervalSet([clipped]).excluding(IntervalSet(sessionSpans))
+            let net = pieces.excluding(IntervalSet(sessionSpans))
             work += net.spans
             if let night {
                 guard let tz = TimeZone(identifier: shift.zone) else { throw PlanError.unknownZone }
-                let bands = try night.periods(in: clipped, calendar: WorkCalendar(timeZone: tz))
-                for band in bands.spans { nights += net.clipped(to: band).spans }
+                for clipped in pieces.spans {
+                    let bands = try night.periods(in: clipped, calendar: WorkCalendar(timeZone: tz))
+                    for band in bands.spans { nights += net.clipped(to: band).spans }
+                }
             }
         }
         var concurrent = Set<UUID>()
@@ -125,7 +132,7 @@ struct WorkSummary: Equatable, Sendable {
             open.append((id,span))
         }
         let hours = IntervalSet(work)
-        shifts = spans.count
+        shifts = Set(spans.map { $0.0 }).count
         starts = startCount
         skipped = skippedCount
         elapsed = IntervalSet(spans.map { $0.1 }).seconds

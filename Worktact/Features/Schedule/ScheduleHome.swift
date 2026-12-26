@@ -315,7 +315,7 @@ struct ScheduleHome: View {
                 MonoWarning("Есть особенности местного времени или изменения без исходной смены. Проверьте график.")
             }
             ForEach(session.state.active.filter { slice.ids.contains($0.id) }) { item in
-                if let summary = try? slice.page.summary(profile: item.id) {
+                if let summary = try? slice.page.summary(profile: item.id, coverage: slice.coverage) {
                     VStack(alignment: .leading, spacing: Mono.Space.small) {
                         Text(verbatim: item.name).font(.headline)
                         LabeledContent("Начало смен по плану", value: String(summary.plan.starts))

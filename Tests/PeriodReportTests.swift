@@ -3,6 +3,71 @@ import Testing
 @testable import Worktact
 
 struct PeriodReportTests {
+    @Test func midnightRollbackAssignsOnlyTheRepeatedMinutesToThePreviousMonth() throws {
+        let zone = "America/St_Johns"
+        let clock = try WorkCalendar(timeZone: #require(TimeZone(identifier: zone)))
+        let oct = try #require(LocalDay(year: 2009, month: 10, day: 31))
+        let nov = try #require(oct.adding(days: 1))
+        let utc = WorkCalendar(timeZone: .gmt)
+        let origin = try utc.dayInterval(on: nov).start
+        // A one-minute November island is followed by 59 October minutes.
+        let midnight = origin.addingTimeInterval(9000)
+        let start = midnight.addingTimeInterval(900)
+        let end = start.addingTimeInterval(1800)
+        let profile = UUID()
+        let span = try #require(WorkInterval(start: start, end: end))
+        let actual = try ActualShift(id: UUID(), profile: profile, zone: zone, planned: nil, source: .manual,
+                                     phase: .finished(span), policy: BreakPolicy(kinds: []), now: end)
+        let planned = PlannedPeriod(id: OccurrenceKey(profile: profile, origin: .extra(UUID())), title: "Test",
+                                    colorRGB: 1, span: span, zone: zone, typeVersion: nil, source: .extra,
+                                    repeatedStart: nil, repeatedEnd: nil)
+        func page(_ range: WorkInterval) -> TrackingPage {
+            let visible = span.overlaps(range)
+            return TrackingPage(range: range, plan: PlanWindow(periods: visible ? [planned] : [], absences: [:], warnings: []),
+                                shifts: visible ? [actual] : [], exceptions: [], conflicts: [], factConflicts: [], asOf: end)
+        }
+        let before = try clock.coverage(from: oct, through: oct)
+        let after = try clock.coverage(from: nov, through: nov)
+        for n in -60...180 {
+            let instant = midnight.addingTimeInterval(Double(n * 60))
+            #expect(before.contains(instant) == (clock.localDay(containing: instant) == oct))
+            #expect(after.contains(instant) == (clock.localDay(containing: instant) == nov))
+        }
+        #expect(before.spans.count == 2 && after.spans.count == 2)
+        let october = try PeriodReport.calculate(profile: profile, zone: zone, first: oct, last: oct, night: nil, page: page)
+        let november = try PeriodReport.calculate(profile: profile, zone: zone, first: nov, last: nov, night: nil, page: page)
+        #expect(october.worked == 1800 && october.actualStarts == 1 && october.plannedStarts == 1)
+        #expect(november.worked == 0 && november.actualStarts == 0 && november.plannedStarts == 0)
+        #expect(october.daysOff == 0 && november.daysOff == 1)
+        for instant in [start, midnight] {
+            let month = try CalendarSlice.month(of: instant, in: zone)
+            #expect(month.contains(instant))
+            let slice = try CalendarSlice(page: page(month), ids: [profile], zone: zone)
+            let expected = instant == start ? 1 : 0
+            #expect(slice.starts(upcomingFrom: nil).count == expected)
+            #expect(slice.days.map(\.summary.starts).reduce(0, +) == expected)
+            #expect(slice.days.flatMap { slice.facts(on: $0) }.count == expected)
+        }
+    }
+
+    @Test func oneShiftAcrossAnIslandIsClippedTwiceButCountedOnce() throws {
+        let zone = "America/St_Johns"
+        let clock = try WorkCalendar(timeZone: #require(TimeZone(identifier: zone)))
+        let day = try #require(LocalDay(year: 2009, month: 10, day: 31))
+        let coverage = try clock.coverage(from: day, through: day)
+        let range = try #require(coverage.envelope)
+        let boundary = try #require(coverage.spans.first?.end)
+        let span = try #require(WorkInterval(start: boundary.addingTimeInterval(-60), end: boundary.addingTimeInterval(120)))
+        let id = UUID()
+        let shift = try ActualShift(id: UUID(), profile: id, zone: zone, planned: nil, source: .manual,
+                                    phase: .finished(span), policy: BreakPolicy(kinds: []), now: span.end)
+        let summary = try WorkSummary(profile: id, range: range, plan: PlanWindow(periods: [], absences: [:], warnings: []),
+                                      shifts: [shift], night: nil, now: span.end, coverage: coverage)
+        #expect(summary.starts == 1 && summary.shifts == 1)
+        #expect(summary.elapsed == 120 && summary.worked == 120 && summary.outsidePlan == 120)
+        #expect(summary.overlapping.isEmpty)
+    }
+
     @Test func splitOverPageEdgeDoesNotDoubleCountStartsOrAbsences() throws {
         let profile = UUID()
         let day = try #require(LocalDay(year: 2024, month: 2, day: 1))

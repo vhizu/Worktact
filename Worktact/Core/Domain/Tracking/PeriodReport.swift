@@ -39,11 +39,12 @@ struct PeriodReport: Equatable, Sendable {
             try Task.checkCancellation()
             let end = min(begin.adding(days: 27) ?? last, last)
             guard let distance = begin.distance(to: end) else { throw PlanError.invalidRange }
-            let range = try calendar.span(starting: begin, days: distance + 1)
+            let coverage = try calendar.coverage(from: begin, through: end)
+            guard let range = coverage.envelope else { throw PlanError.invalidRange }
             let slice = try page(range)
             guard slice.range == range, timestamp == nil || timestamp == slice.asOf else { throw StoreFailure.stale }
             timestamp = slice.asOf
-            let summary = try slice.summary(profile: profile, night: night)
+            let summary = try slice.summary(profile: profile, night: night, coverage: coverage)
             report.plannedStarts += summary.plan.starts
             report.actualStarts += summary.starts
             report.skipped += summary.skipped
@@ -64,10 +65,8 @@ struct PeriodReport: Equatable, Sendable {
             let plans = slice.plan.periods.filter { $0.id.profile == profile }
             for n in 0...distance {
                 guard let date = begin.adding(days: n) else { throw PlanError.invalidRange }
-                let bounds: WorkInterval
-                do { bounds = try calendar.dayInterval(on: date) }
-                catch WorkCalendar.ResolutionError.nonexistentDay { continue }
-                if !plans.contains(where: { $0.span.overlaps(bounds) }) { report.daysOff += 1 }
+                let bounds = try calendar.coverage(from: date, through: date)
+                if !bounds.spans.isEmpty && !plans.contains(where: { bounds.overlaps($0.span) }) { report.daysOff += 1 }
             }
             guard end < last, let next = end.adding(days: 1) else { break }
             begin = next

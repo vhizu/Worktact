@@ -11,8 +11,9 @@ struct TrackingPage: Sendable {
     let factConflicts: Set<UUID>
     let asOf: Date
 
-    func summary(profile: UUID, night: NightBand? = nil) throws -> WorkSummary {
-        try WorkSummary(profile: profile, range: range, plan: plan, shifts: shifts, night: night, now: asOf)
+    func summary(profile: UUID, night: NightBand? = nil, coverage: IntervalSet? = nil) throws -> WorkSummary {
+        try WorkSummary(profile: profile, range: range, plan: plan, shifts: shifts, night: night, now: asOf,
+                        coverage: coverage)
     }
 
     func linked(_ id: OccurrenceKey) -> ActualShift? {
@@ -20,10 +21,14 @@ struct TrackingPage: Sendable {
     }
 
     func actuals(in span: WorkInterval) -> [ActualShift] {
+        actuals(in: IntervalSet([span]))
+    }
+
+    func actuals(in coverage: IntervalSet) -> [ActualShift] {
         shifts.filter { item in
-            if case .skipped = item.phase { return item.planned?.span.overlaps(span) == true }
-            if case .working(let start, _) = item.phase, start == asOf { return span.contains(start) }
-            return item.elapsed(at: asOf)?.overlaps(span) == true
+            if case .skipped = item.phase { return item.planned.map { coverage.overlaps($0.span) } == true }
+            if case .working(let start, _) = item.phase, start == asOf { return coverage.contains(start) }
+            return item.elapsed(at: asOf).map(coverage.overlaps) == true
         }
     }
 }

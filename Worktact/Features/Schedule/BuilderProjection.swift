@@ -29,8 +29,9 @@ struct BuilderProjection: Sendable, Equatable {
             dates = (1...31).compactMap { LocalDay(year: focus.year, month: focus.month, day: $0) }
         case .day: dates = [focus]
         }
-        guard let first = dates.first else { throw PlanError.invalidRange }
-        let range = try calendar.span(starting: first, days: dates.count)
+        guard let first = dates.first, let last = dates.last else { throw PlanError.invalidRange }
+        let coverage = try calendar.coverage(from: first, through: last)
+        guard let range = coverage.envelope else { throw PlanError.invalidRange }
         let live = try await repository.page(for: query.profiles.union([profile]), range: range)
         try Task.checkCancellation()
 
@@ -80,13 +81,9 @@ struct BuilderProjection: Sendable, Equatable {
         conflicts.formUnion(proposal.conflicts)
         let days = try dates.map { day -> PlanDay in
             try Task.checkCancellation()
-            do {
-                let bounds = try calendar.dayInterval(on: day)
-                return try PlanDay(id: day, bounds: bounds, periods: periods.filter { $0.span.overlaps(bounds) },
-                                   summary: window.summary(in: bounds))
-            } catch WorkCalendar.ResolutionError.nonexistentDay {
-                return PlanDay(id: day, bounds: nil, periods: [], summary: .empty)
-            }
+            let bounds = try calendar.coverage(from: day, through: day)
+            return try PlanDay(id: day, coverage: bounds, periods: periods.filter { bounds.overlaps($0.span) },
+                               summary: window.summary(in: bounds))
         }
         let warnings = window.warnings + proposal.window.warnings + (proposal.additionalWindow?.warnings ?? [])
         var skipped = Set<OccurrenceKey>()
@@ -99,7 +96,7 @@ struct BuilderProjection: Sendable, Equatable {
             }
         }
         let next = proposal.versions.first { $0.effective > query.draft.effective }
-        return try Self(query: query, proposal: proposal, days: days, summary: window.summary(in: range),
+        return try Self(query: query, proposal: proposal, days: days, summary: window.summary(in: coverage),
                         conflicts: conflicts, skipped: skipped, repeated: repeated, untilExclusive: next?.effective)
     }
 }

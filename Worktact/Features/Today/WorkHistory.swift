@@ -5,6 +5,7 @@ struct WorkHistory: View {
     @State private var chosen: UUID
     @State private var month = Date.now
     @State private var page: TrackingPage?
+    @State private var coverage = IntervalSet([])
     @State private var failure: LocalizedStringKey?
     @State private var detail: ActualShift?
 
@@ -55,7 +56,7 @@ struct WorkHistory: View {
                         MonoWarning(failure)
                         Button("Повторить") { Task { await reload() } }
                     } else if let page {
-                        let rows = page.actuals(in: page.range)
+                        let rows = page.actuals(in: coverage)
                         if rows.isEmpty { Text("За этот месяц нет записей.") }
                         ForEach(rows.reversed()) { item in
                             Button { detail = item } label: { row(item, page: page) }
@@ -88,9 +89,13 @@ struct WorkHistory: View {
         page = nil
         guard let profile else { return }
         do {
-            let span = try CalendarSlice.month(of: month, in: profile.zone)
+            let included = try CalendarSlice.monthCoverage(of: month, in: profile.zone)
+            guard let span = included.envelope else { throw PlanError.invalidRange }
             let result = try await session.tracker.page(for: [profile.id], range: span)
-            if !Task.isCancelled, profile.id == chosen { page = result }
+            if !Task.isCancelled, profile.id == chosen {
+                coverage = included
+                page = result
+            }
         } catch { if !Task.isCancelled { failure = trackingMessage(error) } }
     }
 

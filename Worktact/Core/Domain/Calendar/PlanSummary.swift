@@ -28,7 +28,8 @@ struct PlanSummary: Equatable, Sendable {
 struct PlanDay: Identifiable, Equatable, Sendable {
     let id: LocalDay
     /// A civil date omitted by a zone transition has no real interval.
-    let bounds: WorkInterval?
+    let coverage: IntervalSet
+    var bounds: WorkInterval? { coverage.envelope }
     /// Keep the original spans so editing a continuation targets the same shift.
     let periods: [PlannedPeriod]
     let summary: PlanSummary
@@ -36,8 +37,7 @@ struct PlanDay: Identifiable, Equatable, Sendable {
     var isSkipped: Bool { bounds == nil }
 
     var continuationIDs: Set<OccurrenceKey> {
-        guard let bounds else { return [] }
-        return Set(periods.filter { $0.span.start < bounds.start }.map(\.id))
+        Set(periods.filter { !coverage.contains($0.span.start) }.map(\.id))
     }
 
     var continuesAfterIDs: Set<OccurrenceKey> {
@@ -62,35 +62,43 @@ extension PlanWindow {
         return try PlanSummary.measure(Array(selected.values), in: range)
     }
 
+    func summary(in coverage: IntervalSet) throws -> PlanSummary {
+        if coverage.spans.count == 1, let span = coverage.spans.first { return try summary(in: span) }
+        var selected = [OccurrenceKey: PlannedPeriod]()
+        var starts = 0
+        var seconds: TimeInterval = 0
+        var conflicts = Set<OccurrenceKey>()
+        for span in coverage.spans {
+            let rows = try uniquePeriods(in: span)
+            selected.merge(rows) { prior, new in prior }
+            let subtotal = try PlanSummary.measure(Array(rows.values), in: span)
+            starts += subtotal.starts
+            seconds += subtotal.seconds
+            conflicts.formUnion(subtotal.conflictIDs)
+        }
+        return PlanSummary(count: selected.count, starts: starts, seconds: seconds, conflictIDs: conflicts)
+    }
+
     /// Project one resolved month into the requested display zone, regardless
     /// of the individual work zones. No schedule rules are evaluated here.
     func month(containing day: LocalDay, zone: String) throws -> [PlanDay] {
         guard let timeZone = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
         let calendar = WorkCalendar(timeZone: timeZone)
-        var days: [(LocalDay, WorkInterval?)] = []
+        var days: [(LocalDay, IntervalSet)] = []
         for number in 1...31 {
             guard let date = LocalDay(year: day.year, month: day.month, day: number) else { continue }
-            do {
-                days.append((date, try calendar.dayInterval(on: date)))
-            } catch WorkCalendar.ResolutionError.nonexistentDay {
-                days.append((date, nil))
-            }
+            days.append((date, try calendar.coverage(from: date, through: date)))
         }
-        let intervals = days.compactMap { $0.1 }
-        guard let first = intervals.first, let last = intervals.last,
-              let month = WorkInterval(start: first.start, end: last.end)
+        guard let month = IntervalSet(days.flatMap { $0.1.spans }).envelope
         else { throw PlanError.invalidRange }
 
         let sorted = try uniquePeriods(in: month).values.sorted { a, b in
             a.span.start == b.span.start ? a.id.storageKey < b.id.storageKey : a.span.start < b.span.start
         }
-        return try days.map { date, bounds in
-            guard let bounds else {
-                return PlanDay(id: date, bounds: nil, periods: [], summary: .empty)
-            }
-            let items = sorted.filter { $0.span.overlaps(bounds) }
-            let summary = try PlanSummary.measure(items, in: bounds)
-            return PlanDay(id: date, bounds: bounds, periods: items, summary: summary)
+        return try days.map { date, coverage in
+            let items = sorted.filter { coverage.overlaps($0.span) }
+            let visible = PlanWindow(periods: items, absences: [:], warnings: [])
+            return try PlanDay(id: date, coverage: coverage, periods: items, summary: visible.summary(in: coverage))
         }
     }
 }

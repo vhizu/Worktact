@@ -83,7 +83,8 @@ private struct BuilderPeriodDetail: View {
                 Text(period.span.end, format: .dateTime.day().month(.abbreviated).hour().minute())
             }
             LabeledContent("Вся смена") { BuilderHours(seconds: period.span.seconds) }
-            if let bounds = day.bounds, let clip = period.span.intersection(bounds), clip != period.span {
+            let clip = day.coverage.clipped(to: period.span)
+            if clip.spans != [period.span] {
                 LabeledContent("В этот день") { BuilderHours(seconds: clip.seconds) }
             }
             if conflict { MonoWarning("Есть пересечение с другой сменой.") }

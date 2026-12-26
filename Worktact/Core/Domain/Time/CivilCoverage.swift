@@ -1,0 +1,52 @@
+import Foundation
+
+extension IntervalSet {
+    /// Use this envelope for bounded database reads only. It can contain a gap.
+    var envelope: WorkInterval? {
+        guard let first = spans.first, let last = spans.last else { return nil }
+        return WorkInterval(start: first.start, end: last.end)
+    }
+
+    func contains(_ instant: Date) -> Bool { spans.contains { $0.contains(instant) } }
+    func overlaps(_ range: WorkInterval) -> Bool { spans.contains { $0.overlaps(range) } }
+}
+
+extension WorkCalendar {
+    /// The preimage of a civil date range is not necessarily continuous.
+    /// A rollback at 00:01 can put a minute of the next date between two
+    /// portions of the preceding one. Resolve each constant-offset piece.
+    func coverage(from first: LocalDay, through last: LocalDay) throws -> IntervalSet {
+        guard first <= last else { throw ResolutionError.invalidInterval }
+        let neutral = WorkCalendar(timeZone: .gmt)
+        let lower = try neutral.dayInterval(on: first).start
+        let upper = try neutral.dayInterval(on: last).end
+        let limit = upper.addingTimeInterval(86400)
+        var cursor = lower.addingTimeInterval(-86400)
+        var pieces = [WorkInterval]()
+        while cursor < limit {
+            try Task.checkCancellation()
+            let offset = timeZone.secondsFromGMT(for: cursor)
+            var stop = limit
+            if let transition = timeZone.nextDaylightSavingTimeTransition(after: cursor), transition > cursor {
+                stop = min(transition, limit)
+            }
+            // Historical changes to the base offset are not always reported
+            // as DST transitions. Find the first changed second in this piece.
+            if timeZone.secondsFromGMT(for: stop.addingTimeInterval(-1)) != offset {
+                var lo = cursor
+                var hi = stop
+                while hi.timeIntervalSince(lo) > 1 {
+                    let mid = lo.addingTimeInterval((hi.timeIntervalSince(lo) / 2).rounded(.down))
+                    if timeZone.secondsFromGMT(for: mid) == offset { lo = mid }
+                    else { hi = mid }
+                }
+                stop = hi
+            }
+            let start = max(cursor, lower.addingTimeInterval(-Double(offset)))
+            let end = min(stop, upper.addingTimeInterval(-Double(offset)))
+            if let interval = WorkInterval(start: start, end: end) { pieces.append(interval) }
+            cursor = stop
+        }
+        return IntervalSet(pieces)
+    }
+}

@@ -5,6 +5,7 @@ struct CalendarSlice: Sendable {
     let days: [PlanDay]
     let ids: Set<UUID>
     let zone: String
+    let coverage: IntervalSet
 
     /// ISO weekday numbers stay in the weekly rule. Only the column order
     /// follows Calendar.firstWeekday, where Sunday has index one.
@@ -19,20 +20,27 @@ struct CalendarSlice: Sendable {
     }
 
     static func month(of date: Date, in zone: String) throws -> WorkInterval {
+        guard let range = try monthCoverage(of: date, in: zone).envelope else { throw PlanError.invalidRange }
+        return range
+    }
+
+    static func monthCoverage(of date: Date, in zone: String) throws -> IntervalSet {
         guard let tz = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
         let clock = WorkCalendar(timeZone: tz)
         guard let day = clock.localDay(containing: date),
               let first = LocalDay(year: day.year, month: day.month, day: 1),
-              let count = (28...31).last(where: { LocalDay(year: day.year, month: day.month, day: $0) != nil })
+              let count = (28...31).last(where: { LocalDay(year: day.year, month: day.month, day: $0) != nil }),
+              let last = LocalDay(year: day.year, month: day.month, day: count)
         else { throw PlanError.invalidRange }
-        return try clock.span(starting: first, days: count)
+        return try clock.coverage(from: first, through: last)
     }
 
     init(page: TrackingPage, ids: Set<UUID>, zone: String) throws {
         guard let tz = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
         let calendar = WorkCalendar(timeZone: tz)
+        coverage = try Self.monthCoverage(of: page.range.start, in: zone)
         guard let first = calendar.localDay(containing: page.range.start),
-              try Self.month(of: page.range.start, in: zone) == page.range else { throw PlanError.invalidRange }
+              coverage.envelope == page.range else { throw PlanError.invalidRange }
         self.page = page
         self.ids = ids
         self.zone = zone
@@ -47,15 +55,14 @@ struct CalendarSlice: Sendable {
     func starts(upcomingFrom cutoff: Date?) -> [PlannedPeriod] {
         let linked = Set(page.shifts.compactMap { $0.planned?.id })
         return page.plan.periods.filter { item in
-            guard ids.contains(item.id.profile), page.range.contains(item.span.start) else { return false }
+            guard ids.contains(item.id.profile), coverage.contains(item.span.start) else { return false }
             guard let cutoff else { return true }
             return item.span.start >= cutoff && !linked.contains(item.id)
         }
     }
 
     func facts(on day: PlanDay) -> [ActualShift] {
-        guard let bounds = day.bounds else { return [] }
-        return page.actuals(in: bounds).filter { ids.contains($0.profile) }
+        page.actuals(in: day.coverage).filter { ids.contains($0.profile) }
     }
 
     func changes(on day: PlanDay) -> [PlanChange] {
