@@ -42,7 +42,10 @@ struct PlanTests {
         #expect(january.periods[0].typeVersion == first.type.versionID)
         #expect(january.periods[1].id != january.periods[2].id)
         #expect(january.periods.dropFirst().reduce(0) { $0 + $1.span.seconds } == 8 * 3600)
-        #expect(PlanWindow.conflicts(in: january.periods).isEmpty)
+        let conflicts = try PlanWindow.conflicts(in: december.periods + january.periods)
+        #expect(conflicts.isEmpty)
+        let januaryConflicts = try PlanWindow.conflicts(in: january.periods)
+        #expect(januaryConflicts.isEmpty)
         let boundary = january.periods[0].span.end
         #expect(january.active(at: boundary) == [january.periods[1]])
         #expect(january.next(after: boundary) == january.periods[2])
@@ -65,7 +68,14 @@ struct PlanTests {
         #expect(revised.periods.map(\.id) == [extra.id, later.id])
         let replacement = PlanChange(id: first.id, reason: "Change", operation: .replace("B", 2, later.span))
         let overlap = try resolve([rule], range, [replacement])
-        #expect(PlanWindow.conflicts(in: overlap.periods) == [first.id, later.id])
+        let conflicts = try PlanWindow.conflicts(in: overlap.periods)
+        #expect(conflicts == [first.id, later.id])
+        #expect(throws: PlanError.duplicate) { try PlanWindow.conflicts(in: base.periods + overlap.periods) }
+        let updated = PlanVersion(id: UUID(), effective: day, pattern: rule.pattern)
+        let stale = try resolve([updated], range, [replacement])
+        #expect(stale.periods.count == 2)
+        #expect(stale.periods.allSatisfy { $0.source == .rule })
+        #expect(stale.warnings == [.missingTarget(first.id)])
         let after = try resolve([], range, [leave, extra])
         #expect(after.periods.map(\.id) == [extra.id])
         #expect(after.warnings == [.missingTarget(first.id)])
@@ -84,7 +94,8 @@ struct PlanTests {
         let b = try PlanResolver(profile: UUID(), zone: "UTC", versions: [rule], changes: []).resolve(in: range)
         let entry = try #require(a.periods.first)
         #expect(entry.span.seconds == 36 * 3600)
-        #expect(PlanWindow.conflicts(in: a.periods + b.periods).count == 2)
+        let conflicts = try PlanWindow.conflicts(in: a.periods + b.periods)
+        #expect(conflicts.count == 2)
     }
 
     @Test func gapAndFoldAreExplicit() throws {
@@ -102,5 +113,31 @@ struct PlanTests {
         #expect(item.repeatedStart != nil)
         #expect(fold.warnings == [.repeatedTime(item.id)])
         #expect(item.span.seconds == 4 * 3600)
+    }
+
+    @Test func previousDayWarningAndAbsenceStayOutsideWindow() throws {
+        let zone = try #require(TimeZone(identifier: "America/New_York"))
+        let clock = WorkCalendar(timeZone: zone)
+        let gap = try date(2024,3,10)
+        let next = try date(2024,3,11)
+        let rows = try [gap: [slot([period(2,4), period(9,12)])], next: [slot([period(20,8,1)])]]
+        let version = PlanVersion(id: UUID(), effective: gap, pattern: .manual(rows))
+        let base = PlanResolver(profile: profile, zone: zone.identifier, versions: [version], changes: [])
+        let previous = try base.resolve(in: clock.dayInterval(on: gap))
+        let target = try #require(previous.periods.first)
+        let cancel = PlanChange(id: target.id, reason: "Away", operation: .absence)
+        let resolver = PlanResolver(profile: profile, zone: zone.identifier, versions: [version], changes: [cancel])
+        let window = try resolver.resolve(in: clock.dayInterval(on: next))
+        #expect(window.absences.isEmpty)
+        #expect(window.warnings.isEmpty)
+        #expect(window.periods.count == 1)
+    }
+
+    @Test func lookbackClipsAtBeginningOfCalendar() throws {
+        let origin = try date(1,1,1)
+        let rows = try [origin: [slot([period(20,8,1)])]]
+        let version = PlanVersion(id: UUID(), effective: origin, pattern: .manual(rows))
+        let resolved = try resolve([version], calendar.dayInterval(on: origin))
+        #expect(resolved.periods.count == 1)
     }
 }

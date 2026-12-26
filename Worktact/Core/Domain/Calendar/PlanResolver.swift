@@ -14,10 +14,16 @@ struct PlanWindow: Equatable, Sendable {
     func active(at instant: Date) -> [PlannedPeriod] { periods.filter { $0.span.contains(instant) } }
     func next(after instant: Date) -> PlannedPeriod? { periods.first { $0.span.start > instant } }
 
-    static func conflicts(in periods: [PlannedPeriod]) -> Set<OccurrenceKey> {
+    static func conflicts(in periods: [PlannedPeriod]) throws -> Set<OccurrenceKey> {
         var open: [PlannedPeriod] = []
+        var seen: [OccurrenceKey: PlannedPeriod] = [:]
         var conflicts = Set<OccurrenceKey>()
         for item in periods.sorted(by: { $0.span.start < $1.span.start }) {
+            if let prior = seen[item.id] {
+                guard prior == item else { throw PlanError.duplicate }
+                continue
+            }
+            seen[item.id] = item
             open.removeAll { $0.span.end <= item.span.start }
             if !open.isEmpty {
                 conflicts.insert(item.id)
@@ -48,6 +54,7 @@ struct PlanResolver: Sendable {
               Set(rules.map(\.effective)).count == rules.count,
               Set(changes.map(\.id)).count == changes.count else { throw PlanError.duplicate }
         var edited = Set<OccurrenceKey>()
+        var cancellations: [OccurrenceKey: String] = [:]
         var removed: [OccurrenceKey: String] = [:]
         var result: [PlannedPeriod] = []
         var issues: [PlanWindow.Warning] = []
@@ -62,12 +69,16 @@ struct PlanResolver: Sendable {
                 let exists = rule?.id == version && slots.contains {
                     $0.id == slot && $0.type.periods.contains { $0.id == period }
                 }
-                if !exists { issues.append(.missingTarget(change.id)) }
+                if !exists {
+                    // Keep the unresolved edit for review without inventing a new shift.
+                    issues.append(.missingTarget(change.id))
+                    continue
+                }
                 edited.insert(change.id)
             }
             switch (change.id.origin, change.operation) {
             case (.rule, .absence):
-                removed[change.id] = change.reason
+                cancellations[change.id] = change.reason
             case let (.rule, .replace(title, color, span)), let (.extra, .extra(title, color, span)):
                 guard color <= 0xFFFFFF, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 else { throw PlanError.invalidChange }
@@ -83,7 +94,7 @@ struct PlanResolver: Sendable {
 
         for (index, rule) in rules.enumerated() where rule.effective <= finish {
             let lookback = try rule.largestOffset()
-            guard let earliest = start.adding(days: -lookback) else { throw PlanError.invalidRange }
+            let earliest = start.adding(days: -lookback) ?? rule.effective
             var day = max(earliest, rule.effective)
             let next = index + 1 < rules.count ? rules[index + 1].effective : nil
             while day <= finish && (next.map { day < $0 } ?? true) {
@@ -91,11 +102,17 @@ struct PlanResolver: Sendable {
                     for period in slot.type.periods {
                         let key = OccurrenceKey(profile: profile, origin: .rule(
                             version: rule.id, day: day, slot: slot.id, period: period.id))
-                        if edited.contains(key) { continue }
+                        if edited.contains(key), cancellations[key] == nil { continue }
+                        guard let endDay = day.adding(days: period.endDayOffset) else { throw PlanError.invalidRange }
+                        guard endDay >= start else { continue }
                         do {
                             let resolved = try calendar.interval(on: day, start: period.start,
                                                                  end: period.end, endDayOffset: period.endDayOffset)
                             guard resolved.interval.overlaps(range) else { continue }
+                            if let reason = cancellations[key] {
+                                removed[key] = reason
+                                continue
+                            }
                             if resolved.secondStart != nil || resolved.secondEnd != nil {
                                 issues.append(.repeatedTime(key))
                             }
