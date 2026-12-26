@@ -21,6 +21,7 @@ jobs:
           node scripts/privacy-test.mjs
           node scripts/privacy.mjs history "$GITHUB_SHA"
           node scripts/schema-test.mjs
+          node scripts/localization-test.mjs
       - name: Generate and resolve
         id: generate
         run: bash scripts/build.sh generate
