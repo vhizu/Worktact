@@ -5,6 +5,7 @@ import Foundation
 struct PayClock: Sendable {
     enum Issue: Error, Equatable {
         case overlappingInputs, restOutsideWork, conflictingRest, reservedMark, unstableTime
+        case missingEligibility(PayMark)
     }
 
     struct Rest: Sendable {
@@ -85,6 +86,12 @@ struct PayClock: Sendable {
         }
         for (key, windows) in eligibility { mark(key, windows) }
         if let version {
+            for component in version.rules.additions {
+                guard case .premium(let marks, _) = component.formula else { continue }
+                for key in marks where key != .night && key != .specialDay && eligibility[key] == nil {
+                    throw Issue.missingEligibility(key)
+                }
+            }
             guard let zone = TimeZone(identifier: version.zone) else { throw Issue.unstableTime }
             let clock = WorkCalendar(timeZone: zone)
             if let band = version.night { try mark(.night, band.periods(in: span, calendar: clock)) }

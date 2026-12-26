@@ -26,6 +26,8 @@ A receipt can be allocated across periods up to its face value. The period balan
 
 ## Version and time boundaries
 
+Every active external eligibility condition needs a supplied interval set whenever paid work is present. An explicit empty set means zero eligible hours. An absent key raises `missingEligibility` and the caller must show incomplete information. The rule editor must reject malformed work zones and nonexistent special dates.
+
 `PayTimeline` keeps an ordered change log per profile. Adding, replacing or cancelling a version leaves old snapshots in the log. A change affecting the past needs a visible reason and must follow a separate impact review. No storage or historical recalculation is triggered by this code. Future cancellations reveal the preceding version. A gap before the first version has no known rate.
 
 `PayClock` cuts the selected period at every effective instant, with inclusive starts and exclusive ends. Pass actual and forecast work separately after reconciling identities. A paid rest leaves the time intact. Unpaid intervals are removed once. Overlaps and out-of-bounds breaks require review. The version supplies its zone, optional local night band and special dates. The caller supplies explicit eligible intervals for overtime and custom marks. Elapsed time follows real timestamps, including DST. Round absolute boundaries to the nearest millisecond with ties to even before subtraction. No monetary value passes through a floating point type.

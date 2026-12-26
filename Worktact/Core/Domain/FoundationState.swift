@@ -55,7 +55,7 @@ struct WorkProfile: Codable, Equatable, Identifiable, Sendable {
     var valid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         !name.utf8.contains(0) && !notes.utf8.contains(0) &&
-        TimeZone(identifier: zone) != nil &&
+        TimeZone.supportsWorkIdentifier(zone) &&
         (currency.map { Locale.commonISOCurrencyCodes.contains($0) } ?? true) && revision > 0 && revision < Int.max
     }
 }

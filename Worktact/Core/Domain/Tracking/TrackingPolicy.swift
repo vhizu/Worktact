@@ -10,7 +10,7 @@ struct TrackingPolicy: Equatable, Codable, Sendable {
     var checkedThrough: Date?
 
     func validate() throws {
-        guard revision >= 0, revision < Int.max, TimeZone(identifier: zone) != nil else {
+        guard revision >= 0, revision < Int.max, TimeZone.supportsWorkIdentifier(zone) else {
             throw TrackingError.invalid
         }
         try breaks.validate()

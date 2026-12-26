@@ -55,7 +55,7 @@ struct ActualShift: Identifiable, Equatable, Codable, Sendable {
 
     func validate() throws {
         guard revision > 0, revision < Int.max, created <= modified, created.timeIntervalSinceReferenceDate.isFinite,
-              modified.timeIntervalSinceReferenceDate.isFinite, TimeZone(identifier: zone) != nil,
+              modified.timeIntervalSinceReferenceDate.isFinite, TimeZone.supportsWorkIdentifier(zone),
               source == .manual || planned != nil else { throw TrackingError.invalid }
         if let planned {
             guard planned.id.profile == profile, planned.zone == zone else { throw TrackingError.wrongProfile }

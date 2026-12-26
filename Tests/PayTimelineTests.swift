@@ -10,13 +10,14 @@ struct PayTimelineTests {
     }
 
     private func version(_ time: Double, rate: String = "350", zone: String = "UTC",
-                         specials: Set<LocalDay> = [], useNight: Bool = true) throws -> PayTimeline.Version {
+                         specials: Set<LocalDay> = [], useNight: Bool = true,
+                         mark: PayMark = .night) throws -> PayTimeline.Version {
         let currency = try PayCurrency("RUB")
         let base = UUID(), bonus = UUID()
         let money = try PayMoney(amount: PayNumber(rate), currency: currency)
         let rules = try PayRules(currency: currency, rounding: PayRounding(scale: 2, mode: .nearestEven),
                                  overlap: .stack, bases: [.init(id: base, formula: .hourly(money))],
-                                 additions: [.init(id: bonus, formula: .premium(requiring: [.night],
+                                 additions: [.init(id: bonus, formula: .premium(requiring: [mark],
                                      rate: .percent(PayNumber("20"), hourlyBase: base)))], deductions: [])
         let band = try NightBand(start: #require(WallTime(hour: 22)), end: #require(WallTime(hour: 6)))
         return .init(id: UUID(), effective: at(time), rules: rules, zone: zone, night: useNight ? band : nil,
@@ -131,6 +132,43 @@ struct PayTimelineTests {
             let result = try PayClock.project(in: range, timeline: book,
                                                work: [.init(interval: range, breaks: [])], eligibility: [:])
             #expect(result.flatMap(\.segments) == [.init(milliseconds: Int64(expected) * 3_600_000, marks: [.night])])
+        }
+    }
+
+    @Test func missingEligibilityIsDistinctFromNoEligibleTime() throws {
+        let period = try span(0, 3600)
+        let work = PayClock.Work(interval: period, breaks: [])
+        for mark in [PayMark.overtime, .custom("Duty")] {
+            let rule = try version(0, rate: "100", mark: mark)
+            var book = PayTimeline(profile: profile)
+            try book.apply(event(rule))
+            #expect(throws: PayClock.Issue.missingEligibility(mark)) {
+                try PayClock.project(in: period, timeline: book, work: [work], eligibility: [:])
+            }
+            for (windows, expected) in [([WorkInterval](), 100), ([period], 120)] {
+                let result = try PayClock.project(in: period, timeline: book, work: [work],
+                                                  eligibility: [mark: IntervalSet(windows)])
+                let value = try PayCalculator(rule.rules).calculate(PayFacts(segments: result.flatMap(\.segments)))
+                #expect(value.gross?.amount.decimal == Decimal(expected))
+            }
+        }
+    }
+
+    @Test func invalidZoneOrMissingDateCannotBeSavedOrReplayed() throws {
+        var book = PayTimeline(profile: profile)
+        for zone in ["UTC\0X", "UTC\n", "GMT+00:99"] {
+            #expect(throws: PayTimeline.Issue.invalidTime) { try book.apply(event(version(0, zone: zone))) }
+        }
+        let skipped = try #require(LocalDay(year: 2011, month: 12, day: 30))
+        #expect(throws: WorkCalendar.ResolutionError.nonexistentDay(skipped)) {
+            try book.apply(event(version(0, zone: "Pacific/Apia", specials: [skipped])))
+        }
+        #expect(book.active.isEmpty)
+        try book.apply(event(version(0)))
+        let input = String(decoding: try JSONEncoder().encode(book), as: UTF8.self)
+        let corrupted = input.replacingOccurrences(of: "UTC", with: "UTC\\u0000X")
+        #expect(throws: PayTimeline.Issue.invalidTime) {
+            try JSONDecoder().decode(PayTimeline.self, from: Data(corrupted.utf8))
         }
     }
 

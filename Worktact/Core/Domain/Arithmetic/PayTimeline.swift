@@ -23,9 +23,11 @@ struct PayTimeline: Equatable, Sendable, Codable {
 
         fileprivate func validate() throws {
             _ = try PayCalculator(rules)
-            guard let tz = TimeZone(identifier: zone),
+            guard TimeZone.supportsWorkIdentifier(zone), let tz = TimeZone(identifier: zone),
                   WorkCalendar(timeZone: tz).localDay(containing: effective) != nil else { throw Issue.invalidTime }
             if let night, night.start == night.end { throw Issue.invalidTime }
+            let clock = WorkCalendar(timeZone: tz)
+            for date in specialDays { _ = try clock.dayInterval(on: date) }
             for item in rules.additions {
                 if case .premium(let marks, _) = item.formula, marks.contains(.night), night == nil {
                     throw Issue.missingNight
