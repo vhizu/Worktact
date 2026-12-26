@@ -14,6 +14,7 @@ generate)
   xcodebuild "${common[@]}" -resolvePackageDependencies
   ;;
 test)
+  architecture=$(uname -m)
   runtime=$(xcrun simctl list runtimes available -j | python3 -c '
 import sys, json
 choices = [r["identifier"] for r in json.load(sys.stdin)["runtimes"]
@@ -24,12 +25,12 @@ print(max(choices))')
   simulator=$(xcrun simctl create Worktact-Pro com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro "$runtime")
   xcrun simctl boot "$simulator"
   echo "Building the simulator application and all test targets"
-  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=arm64" \
+  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
     -quiet build-for-testing
   echo "Waiting for the Pro simulator"
   xcrun simctl bootstatus "$simulator" >/dev/null
   xcrun simctl ui "$simulator" appearance light
-  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=arm64" \
+  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
     -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet test-without-building
   xcrun simctl shutdown "$simulator"
   compact=$(xcrun simctl create Worktact-Compact com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
@@ -37,7 +38,7 @@ print(max(choices))')
   xcrun simctl bootstatus "$compact" -b >/dev/null
   xcrun simctl ui "$compact" appearance dark
   xcrun simctl ui "$compact" content_size accessibility-large
-  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact,arch=arm64" \
+  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact,arch=$architecture" \
     -parallel-testing-enabled NO -resultBundlePath out/Compact.xcresult \
     -only-testing:WorktactUITests -quiet test-without-building
   ;;

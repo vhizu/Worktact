@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 40
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -22,8 +22,23 @@ jobs:
           node scripts/privacy.mjs history "$GITHUB_SHA"
           node scripts/schema-test.mjs
       - name: Generate and resolve
+        id: generate
         run: bash scripts/build.sh generate
+      - name: Device build and unsigned packaging
+        id: device
+        run: bash scripts/build.sh device
+      - name: Upload inspected unsigned development build
+        if: ${{ !cancelled() && steps.device.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Worktact-unsigned
+          path: |
+            out/Worktact.ipa
+            out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
       - name: Simulator build and tests
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: bash scripts/build.sh test
       - name: Prepare synthetic UI evidence
         if: always() && hashFiles('out/Tests.xcresult/Info.plist') != ''
@@ -35,13 +50,3 @@ jobs:
           name: Synthetic-UI
           path: out/evidence/*.png
           retention-days: 5
-      - name: Device build and unsigned packaging
-        run: bash scripts/build.sh device
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Worktact-unsigned
-          path: |
-            out/Worktact.ipa
-            out/SHA256SUMS
-          if-no-files-found: error
-          retention-days: 7
