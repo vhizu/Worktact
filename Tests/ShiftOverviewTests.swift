@@ -54,6 +54,24 @@ struct ShiftOverviewTests {
         }
     }
 
+    @Test func displaySecondsReconcileWithoutChangingTimeForCalculations() throws {
+        var work = try manual(a)
+        let session = UUID()
+        try work.editRest(revision: 1, now: at(2.25)) { ledger, bounds in
+            try ledger.start(id: session, kind: kind, in: bounds)
+        }
+        try work.editRest(revision: 2, now: at(43)) { ledger, bounds in
+            try ledger.finish(session, in: bounds)
+        }
+        try work.finish(at: at(53.25), revision: 3, now: at(54))
+        let meter = try ShiftMeter(work, now: at(60))
+        #expect(meter.workSeconds == 12.5 && meter.excludingUnpaidRest?.seconds == 12.5)
+        #expect(ShiftDisplay.duration(meter.elapsed) == "00:00:53")
+        #expect(ShiftDisplay.duration(meter.rest.allSeconds) == "00:00:40")
+        let shown = try #require(meter.displayedWorkSeconds)
+        #expect(ShiftDisplay.duration(shown) == "00:00:13")
+    }
+
     @Test func manualUnknownEndAndBackwardsClock() throws {
         let work = try manual(a)
         let meter = try ShiftMeter(work, now: at(40))

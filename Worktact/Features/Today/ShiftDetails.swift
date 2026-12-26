@@ -76,7 +76,7 @@ struct ShiftDetails: View {
             VStack(alignment: .leading, spacing: Mono.Space.small) {
                 ShiftLine("Длительность", Text(verbatim: ShiftDisplay.duration(meter.elapsed)))
                 ShiftLine("Учтённые перерывы", Text(verbatim: ShiftDisplay.duration(meter.rest.allSeconds)))
-                if let work = meter.workSeconds {
+                if let work = meter.displayedWorkSeconds {
                     ShiftLine("Чистое время работы", Text(verbatim: ShiftDisplay.duration(work)))
                 } else {
                     MonoWarning("Уточните окончание перерыва для расчёта рабочих часов.")

@@ -121,7 +121,7 @@ struct ShiftCompletedCard: View {
     var body: some View {
         MonoStatusCard("Смена завершена", symbol: "checkmark.circle.fill", profile: Text(verbatim: profile.name)) {
             if let meter = try? ShiftMeter(shift, now: asOf) {
-                if let work = meter.workSeconds {
+                if let work = meter.displayedWorkSeconds {
                     MonoMetric(label: "Чистое время работы", value: Text(verbatim: ShiftDisplay.duration(work)))
                 } else {
                     MonoWarning("Уточните окончание перерыва для расчёта рабочих часов.")
