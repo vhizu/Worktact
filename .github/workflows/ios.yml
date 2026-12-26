@@ -2,7 +2,6 @@ name: iPhone
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', 'README.md']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +20,7 @@ jobs:
         run: |
           node scripts/privacy-test.mjs
           node scripts/privacy.mjs history "$GITHUB_SHA"
+          node scripts/schema-test.mjs
       - name: Generate and resolve
         run: bash scripts/build.sh generate
       - name: Simulator build and tests

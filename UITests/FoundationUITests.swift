@@ -2,6 +2,44 @@ import XCTest
 
 final class FoundationUITests: XCTestCase {
     @MainActor
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(data: app.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+        attachment.name = "synthetic-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    private func checkTarget(_ element: XCUIElement) {
+        XCTAssertGreaterThanOrEqual(element.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(element.frame.height, 44)
+    }
+
+    @MainActor
+    func testEnglishAndCardControls() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString,
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_GB"]
+        app.launch()
+        let create = app.buttons["create.profile"]
+        XCTAssertTrue(create.waitForExistence(timeout: 15))
+        XCTAssertEqual(create.label, "Create profile")
+        checkTarget(create)
+        capture(app, "english")
+        app.tabBars.buttons["More"].tap()
+        let cards = app.buttons["Today cards"]
+        XCTAssertTrue(cards.waitForExistence(timeout: 4))
+        if !cards.isHittable { app.swipeUp() }
+        cards.tap()
+        let down = app.buttons["Move down"].firstMatch
+        XCTAssertTrue(down.waitForExistence(timeout: 5))
+        checkTarget(down)
+        down.tap()
+        capture(app, "cards")
+    }
+
+    @MainActor
     func testProfileAndAdaptiveNavigation() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -9,47 +47,47 @@ final class FoundationUITests: XCTestCase {
         app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", scenario,
                                "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
         app.launch()
-        func capture(_ name: String) {
-            let attachment = XCTAttachment(screenshot: app.screenshot())
-            attachment.name = "synthetic-" + name
-            attachment.lifetime = .keepAlways
-            add(attachment)
-        }
         let create = app.buttons["create.profile"]
         XCTAssertTrue(create.waitForExistence(timeout: 15))
-        capture("welcome")
+        capture(app, "welcome")
+        if !create.isHittable { app.swipeUp() }
         create.tap()
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)",
             "Название", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("Sample")
-        capture("editor")
+        capture(app, "editor")
         app.buttons["Сохранить"].tap()
         let menu = app.buttons["profiles.menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 8))
-        capture("today")
+        checkTarget(menu)
+        capture(app, "today")
         app.tabBars.buttons["Ещё"].tap()
         for id in ["schedule", "earnings", "workspace"] {
             let toggle = app.switches["module." + id].firstMatch
             XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-            toggle.tap()
+            if !toggle.isHittable { app.swipeUp() }
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         }
         let tab = app.tabBars.buttons["График"]
         XCTAssertTrue(tab.waitForExistence(timeout: 6))
-        capture("settings")
+        capture(app, "settings")
         app.terminate()
         app.launch()
         XCTAssertTrue(menu.waitForExistence(timeout: 10))
         XCTAssertTrue(menu.label.contains("Sample"))
-        for name in ["График", "Заработок", "Работа"] {
+        for (name, screen) in [("График","schedule"), ("Заработок","earnings"), ("Работа","workspace")] {
             let item = app.tabBars.buttons[name]
             XCTAssertTrue(item.waitForExistence(timeout: 4))
             item.tap()
             XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 4))
+            capture(app, screen)
         }
         app.tabBars.buttons["Ещё"].tap()
-        app.switches["module.schedule"].firstMatch.tap()
+        let schedule = app.switches["module.schedule"].firstMatch
+        if !schedule.isHittable { app.swipeDown() }
+        schedule.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertTrue(tab.waitForNonExistence(timeout: 5))
         app.tabBars.buttons["Сегодня"].tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 5))

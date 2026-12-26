@@ -1,14 +1,18 @@
 """Export only explicit synthetic simulator screenshots. Drop ancillary PNG chunks."""
 import json
 import struct
+import sys
 from pathlib import Path
 
-base = Path('out/attachments')
+name = sys.argv[1]
+if name not in ('Tests', 'Compact'):
+    raise ValueError('Unknown suite')
+base = Path('out') / (name + '-attachments')
 out = Path('out/evidence')
 out.mkdir(exist_ok=True)
 for test in json.loads((base / 'manifest.json').read_text()):
     for item in test['attachments']:
-        for screen in ('welcome', 'editor', 'today', 'settings'):
+        for screen in ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings', 'workspace'):
             if not item.get('suggestedHumanReadableName', '').startswith('synthetic-' + screen):
                 continue
             path = base / item['exportedFileName']
@@ -26,4 +30,4 @@ for test in json.loads((base / 'manifest.json').read_text()):
                 if data[index+4:index+8] in (b'IHDR', b'PLTE', b'IDAT', b'IEND', b'tRNS', b'sRGB'):
                     clean.extend(data[index:index+size])
                 index += size
-            (out / (screen + '.png')).write_bytes(clean)
+            (out / (name + '-' + screen + '.png')).write_bytes(clean)

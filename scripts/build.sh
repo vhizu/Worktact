@@ -14,19 +14,26 @@ generate)
   xcodebuild "${common[@]}" -resolvePackageDependencies
   ;;
 test)
-  simulator=$(xcrun simctl list devices available -j | python3 -c '
+  runtime=$(xcrun simctl list runtimes available -j | python3 -c '
 import sys, json
-devices = json.load(sys.stdin)["devices"]
-for runtime in sorted(devices, reverse=True):
-    phones = [p for p in devices[runtime] if p["name"].startswith("iPhone")]
-    if "iOS-26-" in runtime and phones:
-        phone = next((p for p in phones if p["name"]=="iPhone 16 Pro"),phones[0])
-        print(phone["udid"])
-        break
-else: sys.exit("No iOS 26 iPhone simulator")')
-  xcrun simctl boot "$simulator" || xcrun simctl bootstatus "$simulator" -b
+choices = [r["identifier"] for r in json.load(sys.stdin)["runtimes"]
+           if "iOS-26-" in r["identifier"] and r["isAvailable"]]
+if not choices: sys.exit("No iOS 26 runtime")
+print(max(choices))')
+  echo "Testing $runtime, iPhone 16 Pro and iPhone SE (3rd generation)"
+  simulator=$(xcrun simctl create Worktact-Pro com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro "$runtime")
+  xcrun simctl bootstatus "$simulator" -b >/dev/null
+  xcrun simctl ui "$simulator" appearance light
   xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator" \
     -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet build test
+  xcrun simctl shutdown "$simulator"
+  compact=$(xcrun simctl create Worktact-Compact com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
+  xcrun simctl bootstatus "$compact" -b >/dev/null
+  xcrun simctl ui "$compact" appearance dark
+  xcrun simctl ui "$compact" content_size accessibility-large
+  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact" \
+    -parallel-testing-enabled NO -resultBundlePath out/Compact.xcresult \
+    -only-testing:WorktactUITests -quiet test-without-building
   ;;
 evidence)
   xcrun xcresulttool get test-results summary --path out/Tests.xcresult | python3 -c '
@@ -34,8 +41,12 @@ import json,sys
 result=json.load(sys.stdin)
 for key in ["result","passedTests","failedTests","skippedTests"]:
     print(key,result.get(key))'
-  xcrun xcresulttool export attachments --path out/Tests.xcresult --output-path out/attachments
-  python3 scripts/evidence.py
+  for name in Tests Compact; do
+    if [ -f "out/$name.xcresult/Info.plist" ]; then
+      xcrun xcresulttool export attachments --path "out/$name.xcresult" --output-path "out/$name-attachments"
+      python3 scripts/evidence.py "$name"
+    fi
+  done
   ;;
 device)
   xcodebuild "${common[@]}" -configuration LocalIPA -destination 'generic/platform=iOS' \
