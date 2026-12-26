@@ -1,0 +1,125 @@
+import Foundation
+
+/// User-defined local time band. There is no implicit legal definition of night.
+struct NightBand: Equatable, Codable, Sendable {
+    let start: WallTime
+    let end: WallTime
+
+    func periods(in range: WorkInterval, calendar: WorkCalendar) throws -> IntervalSet {
+        let lower = (start.hour,start.minute,start.second)
+        let upper = (end.hour,end.minute,end.second)
+        guard lower != upper else { throw PlanError.invalidPeriod }
+        let offset = lower > upper ? 1 : 0
+        guard let first = calendar.localDay(containing: range.start),
+              let last = calendar.localDay(containing: range.end) else { throw PlanError.invalidRange }
+        var day = first.adding(days: -offset) ?? first
+        var intervals: [WorkInterval] = []
+        while day <= last {
+            try Task.checkCancellation()
+            let date = try calendar.dayInterval(on: day)
+            if date.start >= range.end { break }
+            // Do not interpret a missing wall time outside the reported range.
+            if let limit = try? calendar.resolve(start, on: day), limit.date >= range.end { break }
+            if let endDay = day.adding(days: offset), let limit = try? calendar.resolve(end, on: endDay),
+               limit.date <= range.start {
+                // Incoming night ends before this page.
+            } else {
+                let interval = try calendar.interval(on: day, start: start, end: end, endDayOffset: offset)
+                if let clipped = interval.interval.intersection(range) { intervals.append(clipped) }
+            }
+            guard day < last, let next = day.adding(days: 1) else { break }
+            day = next
+        }
+        return IntervalSet(intervals)
+    }
+}
+
+struct WorkSummary: Equatable, Sendable {
+    let plan: PlanSummary
+    let shifts: Int
+    let starts: Int
+    let skipped: Int
+    let elapsed: TimeInterval
+    let recordedBreaks: TimeInterval
+    let worked: TimeInterval?
+    let nightWork: TimeInterval?
+    /// Elapsed work outside planned time. Does not classify or price overtime.
+    let outsidePlan: TimeInterval?
+    let overlapping: Set<UUID>
+    let needsCorrection: Set<UUID>
+
+    /// A bounded report for one profile. Each fact keeps its original work zone.
+    /// Overlap is reported even when the union prevents double-counting seconds.
+    init(profile: UUID, range: WorkInterval, plan window: PlanWindow, shifts items: [ActualShift],
+         night: NightBand?, now: Date) throws {
+        guard now.timeIntervalSinceReferenceDate.isFinite else { throw TrackingError.invalid }
+        let rows = window.periods.filter { $0.id.profile == profile }
+        let plans = PlanWindow(periods: rows, absences: [:], warnings: [])
+        plan = try plans.summary(in: range)
+        let planned = IntervalSet(rows.map(\.span)).clipped(to: range)
+        var ids: [UUID: ActualShift] = [:]
+        var uniqueKeys = Set<OccurrenceKey>()
+        var spans: [(UUID,WorkInterval)] = []
+        var work: [WorkInterval] = []
+        var breaks: [WorkInterval] = []
+        var nights: [WorkInterval] = []
+        var corrections = Set<UUID>()
+        var startCount = 0
+        var skippedCount = 0
+        for shift in items where shift.profile == profile {
+            if let prior = ids[shift.id] {
+                guard prior == shift else { throw TrackingError.duplicate }
+                continue
+            }
+            try shift.validate()
+            ids[shift.id] = shift
+            if let key = shift.planned?.id, !uniqueKeys.insert(key).inserted { throw TrackingError.duplicate }
+            if shift.phase == .skipped {
+                if let start = shift.planned?.span.start, range.contains(start) { skippedCount += 1 }
+                continue
+            }
+            guard shift.modified <= now else { throw RestError.invalidTime }
+            guard let full = shift.elapsed(at: now), let clipped = full.intersection(range) else { continue }
+            spans.append((shift.id,clipped))
+            if range.contains(full.start) { startCount += 1 }
+            let bounds = try shift.bounds(at: now)
+            let summary = try shift.rest.summary(in: bounds)
+            if let pending = summary.needsCorrection, pending.start < clipped.end {
+                corrections.insert(shift.id)
+            }
+            let sessionSpans = shift.rest.sessions.compactMap { rest -> WorkInterval? in
+                guard rest.end != nil || bounds.end == nil else { return nil }
+                return WorkInterval(start: rest.start, end: rest.end ?? now)?.intersection(clipped)
+            }
+            breaks += sessionSpans
+            let net = IntervalSet([clipped]).excluding(IntervalSet(sessionSpans))
+            work += net.spans
+            if let night {
+                guard let tz = TimeZone(identifier: shift.zone) else { throw PlanError.unknownZone }
+                let bands = try night.periods(in: clipped, calendar: WorkCalendar(timeZone: tz))
+                for band in bands.spans { nights += net.clipped(to: band).spans }
+            }
+        }
+        var concurrent = Set<UUID>()
+        var open: [(UUID,WorkInterval)] = []
+        for (id, span) in spans.sorted(by: { $0.1.start < $1.1.start }) {
+            open.removeAll { $0.1.end <= span.start }
+            if !open.isEmpty {
+                concurrent.insert(id)
+                concurrent.formUnion(open.map { $0.0 })
+            }
+            open.append((id,span))
+        }
+        let hours = IntervalSet(work)
+        shifts = spans.count
+        starts = startCount
+        skipped = skippedCount
+        elapsed = IntervalSet(spans.map { $0.1 }).seconds
+        recordedBreaks = IntervalSet(breaks).seconds
+        worked = corrections.isEmpty ? hours.seconds : nil
+        outsidePlan = corrections.isEmpty ? hours.excluding(planned).seconds : nil
+        nightWork = corrections.isEmpty && night != nil ? IntervalSet(nights).seconds : nil
+        overlapping = concurrent
+        needsCorrection = corrections
+    }
+}
