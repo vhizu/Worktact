@@ -52,6 +52,12 @@ extension WorkArchive {
             counts.add(item)
         }
         guard try FoundationDatabase.read(db) == replacement,
+              try Row.fetchOne(db, sql: """
+                SELECT 1 FROM trackingEvent WHERE category='actual'
+                GROUP BY target HAVING COUNT(*) != COUNT(DISTINCT revision) LIMIT 1
+                """) == nil,
+              try Int.fetchOne(db, sql: "SELECT COALESCE(SUM(revision),0) FROM actualShift")
+                == Int.fetchOne(db, sql: "SELECT COUNT(*) FROM trackingEvent WHERE category='actual'"),
               try Row.fetchOne(db, sql: "PRAGMA foreign_key_check") == nil,
               try matchesTracking(in: db) else { throw StoreFailure.damaged }
         return BackupReport(state: replacement, tracking: counts)

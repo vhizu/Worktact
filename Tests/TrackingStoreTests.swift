@@ -172,6 +172,21 @@ struct TrackingStoreTests {
         #expect(copy == original)
     }
 
+    @Test func fabricatedEventOwnerTargetReasonAndRevisionCannotPassPreview() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(500)
+        let original = try await db.commit(.save(profile), revision: 0)
+        for (target,reason,revision) in [("BAD",TrackingEvent.Reason.disable,42),
+                                         (UUID().uuidString,.manual,1), (profile.id.uuidString,.enable,2)] {
+            let bad = TrackingEvent(id: UUID(), profile: profile.id, category: .actual, target: target, reason: reason,
+                                    changed: Date(timeIntervalSinceReferenceDate: 400), revision: revision)
+            let input = try WorkArchive.encode(original) { try $0(.event(bad)) }
+            await #expect(throws: (any Error).self) { try await db.report(input) }
+        }
+        let state = try await db.open()
+        #expect(state == original)
+    }
+
     @Test func previewAndInterruptedImportCannotReplaceValidRows() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let db = try await store(20)

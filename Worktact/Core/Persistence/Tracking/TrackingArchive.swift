@@ -102,8 +102,47 @@ enum TrackingArchive {
                       plan.colorRGB <= 0xFFFFFF else { throw StoreFailure.invalid }
             }
             try ShiftDatabase.write(item, in: db, importing: true)
-        case .event(let item): try TrackingJournal.insert(item, in: db)
+        case .event(let item):
+            try checkEvent(item, in: db)
+            try TrackingJournal.insert(item, in: db)
         }
+    }
+
+    private static func checkEvent(_ item: TrackingEvent, in db: Database) throws {
+        try item.validate()
+        if item.category == .actual {
+            guard let id = UUID(uuidString: item.target), let row = try ShiftDatabase.fetch(id, in: db),
+                  row.profile == item.profile, item.revision <= row.revision,
+                  item.changed >= row.created, item.changed <= row.modified else { throw StoreFailure.invalid }
+            if item.revision == 1 {
+                guard item.changed == row.created,
+                      item.reason.rawValue == row.source.rawValue || (item.reason == .skipped && row.planned != nil)
+                else { throw StoreFailure.invalid }
+            }
+            if item.revision == row.revision {
+                let latest = row.change == .created ? row.source.rawValue : row.change.rawValue
+                guard item.changed == row.modified, item.reason.rawValue == latest else { throw StoreFailure.invalid }
+            }
+            return
+        }
+        guard let revision = try Int.fetchOne(db, sql: "SELECT revision FROM trackingPolicy WHERE profile=?",
+                                               arguments: [item.profile]),
+              revision >= item.revision else { throw StoreFailure.invalid }
+        let exists: Int?
+        switch item.category {
+        case .policy: return
+        case .rule:
+            exists = try Int.fetchOne(db, sql: "SELECT 1 FROM ruleVersion WHERE id=? AND profile=?",
+                                      arguments: [UUID(uuidString: item.target), item.profile])
+        case .type:
+            exists = try Int.fetchOne(db, sql: "SELECT 1 FROM shiftTypeVersion WHERE version=? AND profile=?",
+                                      arguments: [UUID(uuidString: item.target), item.profile])
+        case .exception:
+            exists = try Int.fetchOne(db, sql: "SELECT 1 FROM scheduleException WHERE occurrence=? AND profile=?",
+                                      arguments: [item.target, item.profile])
+        case .actual: throw StoreFailure.invalid
+        }
+        guard exists == 1 else { throw StoreFailure.invalid }
     }
 
     private static func verifyOrigin(_ key: OccurrenceKey, in db: Database) throws {

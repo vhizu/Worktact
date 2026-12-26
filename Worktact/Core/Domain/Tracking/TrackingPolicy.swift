@@ -58,6 +58,21 @@ struct TrackingEvent: Equatable, Codable, Identifiable, Sendable {
                   || $0 == 45 || $0 == 47 || $0 == 114 || $0 == 120 }) else {
             throw TrackingError.invalid
         }
+        let uuid = UUID(uuidString: target)?.uuidString == target
+        let valid: Bool
+        switch category {
+        case .actual:
+            let creation = [Reason.manual, .automatic, .confirmedHistory].contains(reason)
+            let change = [Reason.automaticEnd, .manualEnd, .adjustedStart, .adjustedEnd, .correction, .rest].contains(reason)
+            valid = uuid && (reason == .skipped || (revision == 1 ? creation : change))
+        case .policy:
+            valid = target == profile.uuidString && [.configure,.enable,.disable].contains(reason)
+        case .type: valid = uuid && [.insert,.revise].contains(reason)
+        case .rule: valid = uuid && [.insert,.revise,.cancel].contains(reason)
+        case .exception:
+            valid = target.hasPrefix(profile.uuidString + "/") && [.revise,.clear].contains(reason)
+        }
+        guard valid else { throw TrackingError.invalid }
     }
 }
 
