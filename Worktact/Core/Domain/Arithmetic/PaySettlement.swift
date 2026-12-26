@@ -93,7 +93,7 @@ struct PaySettlement: Equatable, Sendable {
         var unmatched = PayNumber.zero
         for row in adjustments {
             try check(row.id, row.amount)
-            guard row.amount.amount.decimal > 0, row.reason.hasPayLabel
+            guard row.amount.amount.decimal > 0, row.reason.hasPayReason
             else { throw Failure.invalidAdjustment }
             guard row.period == period else { continue }
             let value = row.amount.amount

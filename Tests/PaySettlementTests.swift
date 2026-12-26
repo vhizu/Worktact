@@ -13,7 +13,7 @@ struct PaySettlementTests {
         #expect(throws: PaySettlement.Failure.duplicate) {
             try JSONDecoder().decode(PaySettlement.Payment.self, from: Data(corrupted.utf8))
         }
-        for reason in ["\u{0}", "\u{FEFF}", "\u{200D}"] {
+        for reason in ["\u{0}", "\u{FEFF}", "\u{200D}", "\t \r\n", "\u{2800}", "A\0B"] {
             let row = try PaySettlement.Adjustment(id: UUID(), period: period, amount: money("3"),
                                                    direction: .increaseGross, reason: reason)
             #expect(throws: PaySettlement.Failure.invalidAdjustment) { try evaluate([], adjustments: [row]) }
@@ -47,6 +47,15 @@ struct PaySettlementTests {
         #expect(final.balance?.amount.decimal == -25 && final.paid.amount.decimal == 115)
         let unknown = try evaluate([first], earned: false)
         #expect(unknown.balance == nil && unknown.net == nil && unknown.paid == initial.paid)
+    }
+
+    @Test func explanationsKeepLineBreaksAndAdjustmentAmounts() throws {
+        for reason in ["A\nB", "A\r\nB", "A\tB"] {
+            let row = try PaySettlement.Adjustment(id: UUID(), period: period, amount: money("3"),
+                                                   direction: .increaseGross, reason: reason)
+            let total = try evaluate([], adjustments: [row])
+            #expect(total.gross?.amount.decimal == 103)
+        }
     }
 
     @Test func adjustmentsKeepDirectionAndPeriodDistinct() throws {

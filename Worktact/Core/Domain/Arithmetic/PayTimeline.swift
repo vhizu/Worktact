@@ -96,8 +96,8 @@ struct PayTimeline: Equatable, Sendable, Codable {
             historical = historical || version.effective < event.recorded
             list.insert(version, at: list.firstIndex(where: { $0.effective > version.effective }) ?? list.endIndex)
         }
-        if historical && event.historicalReason?.hasPayLabel != true { throw Issue.historyNeedsReview }
-        if let reason = event.historicalReason, !reason.hasPayLabel { throw Issue.invalidLabel }
+        if historical && event.historicalReason?.hasPayReason != true { throw Issue.historyNeedsReview }
+        if let reason = event.historicalReason, !reason.hasPayReason { throw Issue.invalidLabel }
         active = list
         seen.insert(event.id)
         if let version = event.replacement { seen.insert(version.id) }

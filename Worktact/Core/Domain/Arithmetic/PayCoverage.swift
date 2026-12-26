@@ -2,8 +2,14 @@ import Foundation
 
 extension String {
     var hasPayLabel: Bool {
-        guard rangeOfCharacter(from: .newlines) == nil,
-              !unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else { return false }
+        rangeOfCharacter(from: .newlines) == nil && !utf8.contains(9) && hasPayReason
+    }
+
+    /// Explanations may contain a multiline audit trail. Labels and codes may not.
+    var hasPayReason: Bool {
+        guard !unicodeScalars.contains(where: {
+            $0.properties.generalCategory == .control && $0.value != 9 && $0.value != 10 && $0.value != 13
+        }) else { return false }
         return unicodeScalars.contains { scalar in
             if scalar.properties.isWhitespace || scalar.properties.isDefaultIgnorableCodePoint || scalar.value == 0x2800 {
                 return false

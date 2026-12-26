@@ -30,6 +30,19 @@ struct PayTimelineTests {
         .init(id: UUID(), recorded: at(time), retiring: retiring, replacement: rule, historicalReason: reason)
     }
 
+    @Test func historyPreservesMultilineCorrectionExplanations() throws {
+        for separator in ["\n", "\r\n", "\t"] {
+            var book = PayTimeline(profile: profile)
+            let reason = "Correction" + separator + "Additional hour"
+            try book.apply(event(version(5), at: 20, reason: reason))
+            let data = try JSONEncoder().encode(book)
+            let restored = try JSONDecoder().decode(PayTimeline.self, from: data)
+            #expect(restored == book)
+            #expect(restored.history.first?.historicalReason == reason)
+            #expect(!reason.hasPayLabel)
+        }
+    }
+
     @Test func replacementAndCancellationPreserveAppliedSnapshots() throws {
         let first = try version(10)
         let next = try version(30, rate: "400")
