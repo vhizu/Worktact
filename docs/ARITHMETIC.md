@@ -26,6 +26,8 @@ A receipt can be allocated across periods up to its face value. The period balan
 
 ## Version and time boundaries
 
+`PayPeriodCalendar` accepts a day of month, a length in civil days with an anchor or an inclusive custom date range. A missing day of month is clamped to the last day of that month, then the next month is calculated from the original day. Recurring civil days extend in both directions from the anchor. Boundaries are resolved in the selected zone. Each configured payment date uses an explicit offset from the first or last included day, or a chosen day in a relative month. A missing local notification time raises an error. When the clock repeats, the earlier instant and its alternative are available for review. The schedule creates no payment transaction or system notification.
+
 Every active external eligibility condition needs a supplied interval set whenever paid work is present. An explicit empty set means zero eligible hours. An absent key raises `missingEligibility` and the caller must show incomplete information. The rule editor must reject malformed work zones and nonexistent special dates.
 
 `PayTimeline` keeps an ordered change log per profile. Adding, replacing or cancelling a version leaves old snapshots in the log. A change affecting the past needs a visible reason and must follow a separate impact review. No storage or historical recalculation is triggered by this code. Future cancellations reveal the preceding version. A gap before the first version has no known rate.

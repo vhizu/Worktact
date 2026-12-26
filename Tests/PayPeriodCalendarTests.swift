@@ -1,0 +1,106 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+struct PayPeriodCalendarTests {
+    private let utc = WorkCalendar(timeZone: .gmt)
+    private func day(_ year: Int, _ month: Int, _ day: Int) throws -> LocalDay {
+        try #require(LocalDay(year: year, month: month, day: day))
+    }
+
+    @Test func monthEndsDoNotDriftAndPaymentsAreSeparate() throws {
+        let first = PayDueRule(id: UUID(), label: "A", date: .relative(to: .first, days: 14), reminder: nil)
+        let time = try #require(WallTime(hour: 9, minute: 15))
+        let second = PayDueRule(id: UUID(), label: "B", date: .month(of: .last, offset: 1, day: 5),
+                                reminder: time)
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: .monthly(startDay: 31),
+                                             payments: [first, second])
+        let stamp = try utc.dayInterval(on: day(2024, 2, 1)).start
+        let jan = try #require(try calendar.period(containing: stamp))
+        #expect(try jan.first == day(2024, 1, 31))
+        #expect(try jan.last == day(2024, 2, 28))
+        let feb = try #require(try calendar.period(containing: jan.range.end))
+        #expect(try feb.first == day(2024, 2, 29))
+        #expect(try feb.last == day(2024, 3, 30))
+        #expect(try calendar.period(containing: feb.range.end)?.first == day(2024, 3, 31))
+        let due = try calendar.dueDates(for: jan)
+        #expect(try due.map(\.due) == [day(2024, 2, 14), day(2024, 3, 5)])
+        #expect(due.first?.reminder == nil)
+        let trigger = try #require(due.last?.reminder)
+        #expect(utc.wallTime(at: trigger) == WallTime(hour: 9, minute: 15))
+        let data = try JSONEncoder().encode(calendar)
+        #expect(try ArchiveJSON.decode(PayPeriodCalendar.self, from: data) == calendar)
+    }
+
+    @Test func everyMonthlyStartSharesOneBoundaryAcrossYearAndLeapDay() throws {
+        let reference = try utc.dayInterval(on: day(2023, 12, 31)).start
+        for start in 1...31 {
+            let book = try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: .monthly(startDay: start), payments: [])
+            var cursor = reference
+            for _ in 0..<16 {
+                let period = try #require(try book.period(containing: cursor))
+                let next = try #require(try book.period(containing: period.range.end))
+                #expect(period.range.end == next.range.start)
+                #expect(period.last.adding(days: 1) == next.first)
+                #expect(try book.period(containing: cursor) == period)
+                cursor = period.range.end
+            }
+        }
+    }
+
+    @Test func periodsUseCivilDaysBeforeTheAnchorAndAcrossDST() throws {
+        let zone = try #require(TimeZone(identifier: "America/New_York"))
+        let clock = WorkCalendar(timeZone: zone)
+        let anchor = try day(2024, 3, 11)
+        let book = try PayPeriodCalendar(id: UUID(), zone: zone.identifier,
+                                         scheme: .repeatingDays(anchor: anchor, length: 14), payments: [])
+        let end = try clock.dayInterval(on: anchor).start
+        let prior = try #require(try book.period(containing: end.addingTimeInterval(-1)))
+        #expect(try prior.first == day(2024, 2, 26))
+        #expect(prior.range.seconds == 335 * 3600)
+        #expect(try book.period(containing: end)?.range.seconds == 336 * 3600)
+        let fall = try clock.dayInterval(on: day(2024, 11, 3)).start
+        #expect(try book.period(containing: fall)?.range.seconds == 337 * 3600)
+    }
+
+    @Test func customPeriodRejectsOutsideInstantsAndExposesBothOffsets() throws {
+        let first = try day(2024, 11, 3)
+        let last = try day(2024, 11, 5)
+        let time = try #require(WallTime(hour: 1, minute: 30))
+        let event = PayDueRule(id: UUID(), label: "A", date: .relative(to: .first, days: 0),
+                               reminder: time)
+        let zone = "America/New_York"
+        let book = try PayPeriodCalendar(id: UUID(), zone: zone, scheme: .custom(first: first, last: last),
+                                         payments: [event])
+        let other = try PayPeriodCalendar(id: UUID(), zone: zone, scheme: book.scheme, payments: [])
+        let stamp = try utc.dayInterval(on: last).start
+        let period = try #require(try book.period(containing: stamp))
+        #expect(try book.period(containing: period.range.start.addingTimeInterval(-1)) == nil)
+        #expect(try book.period(containing: period.range.end) == nil)
+        let trigger = try #require(try book.dueDates(for: period).first)
+        let a = try #require(trigger.reminder)
+        let b = try #require(trigger.alternative)
+        #expect(b.timeIntervalSince(a) == 3600)
+        #expect(throws: PayPeriodCalendar.Problem.wrongPeriod) { try other.dueDates(for: period) }
+    }
+
+    @Test func gapAndDamagedConfigurationCannotProduceInventedReminders() throws {
+        let date = try day(2024, 3, 10)
+        let wall = try #require(WallTime(hour: 2, minute: 30))
+        let gap = PayDueRule(id: UUID(), label: "Test", date: .relative(to: .last, days: 0), reminder: wall)
+        let rule = PayPeriodCalendar.Scheme.custom(first: date, last: date)
+        let book = try PayPeriodCalendar(id: UUID(), zone: "America/New_York", scheme: rule, payments: [gap])
+        let instant = try utc.dayInterval(on: date).start.addingTimeInterval(43200)
+        let period = try #require(try book.period(containing: instant))
+        #expect(throws: WorkCalendar.ResolutionError.nonexistentTime(date, wall)) { try book.dueDates(for: period) }
+        #expect(throws: PayPeriodCalendar.Problem.invalidPayment) {
+            try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: rule, payments: [gap, gap])
+        }
+        for length in [0, -1, Int.max, Int.min] {
+            #expect(throws: PayPeriodCalendar.Problem.invalidRule) {
+                try PayPeriodCalendar(id: UUID(), zone: "UTC",
+                                      scheme: .repeatingDays(anchor: date, length: length), payments: [])
+            }
+        }
+    }
+}
