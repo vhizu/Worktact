@@ -128,6 +128,29 @@ struct TrackingStoreTests {
         #expect(confirmed.shifts.first?.source == .confirmedHistory)
     }
 
+    @Test func distantNextDayIncludesBothPartsOfASplitShift() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(100)
+        _ = try await db.commit(.save(profile), revision: 0)
+        var prefs = Preferences()
+        prefs.modules = [.schedule]
+        _ = try await db.commit(.configure(prefs), revision: 1)
+        let source = try await db.editor(for: profile.id)
+        let date = try #require(source.today.adding(days: 100))
+        let morning = try WallPeriod(id: UUID(), start: #require(WallTime(hour: 8)),
+                                     end: #require(WallTime(hour: 12)), endDayOffset: 0)
+        let evening = try WallPeriod(id: UUID(), start: #require(WallTime(hour: 16)),
+                                     end: #require(WallTime(hour: 20)), endDayOffset: 0)
+        let type = ShiftTypeSnapshot(typeID: UUID(), versionID: UUID(), name: "AB",
+                                     colorRGB: 10, periods: [morning,evening])
+        let slot = DaySlot(id: UUID(), type: type)
+        let version = PlanVersion(id: UUID(), effective: source.today, pattern: .manual([date:[slot]]))
+        let command = TrackingCommand(policy: source.policy, operation: .schedule(.insert(version), types: [type]))
+        let result = try await db.perform(command, revision: 2)
+        #expect(result.snapshot.periods.count == 2)
+        #expect(result.snapshot.periods.map(\.span.seconds) == [14400,14400])
+    }
+
     @Test func previewAndInterruptedImportCannotReplaceValidRows() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let db = try await store(20)

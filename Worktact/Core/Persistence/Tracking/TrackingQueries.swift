@@ -98,11 +98,24 @@ extension TrackingWriter {
             let plans = data.plan.periods.filter { $0.id.profile == id }
             let entries = facts.values.filter { $0.profile == id }
             let linked = Set(entries.compactMap { $0.planned?.id })
-            if scheduleEnabled, !plans.contains(where: { $0.span.start > now && !linked.contains($0.id) }) {
-                let resolver = try editable(policy)
-                if let next = try resolver.firstStart(onOrAfter: horizon.end, excluding: {
-                    try ShiftDatabase.linked($0, in: db) != nil
-                }) { upcoming.append(next) }
+            if scheduleEnabled, let tz = TimeZone(identifier: policy.zone) {
+                var next = plans.first { $0.span.start > now && !linked.contains($0.id) }
+                if next == nil {
+                    next = try editable(policy).firstStart(onOrAfter: horizon.end, excluding: {
+                        try ShiftDatabase.linked($0, in: db) != nil
+                    })
+                }
+                let calendar = WorkCalendar(timeZone: tz)
+                if let next, let day = calendar.localDay(containing: next.span.start) {
+                    let bounds = try calendar.dayInterval(on: day)
+                    if bounds.end > horizon.end {
+                        let source = try ScheduleDatabase.resolver(policy, range: bounds, in: db)
+                        for period in try source.resolve(in: bounds).periods
+                            where period.span.start >= horizon.end && bounds.contains(period.span.start) {
+                            if try ShiftDatabase.linked(period.id, in: db) == nil { upcoming.append(period) }
+                        }
+                    }
+                }
             }
             let planner = TrackingReminders(profile: id, options: policy.reminders, archived: false,
                                             scheduleEnabled: scheduleEnabled)
