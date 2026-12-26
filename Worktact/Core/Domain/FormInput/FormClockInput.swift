@@ -15,10 +15,13 @@ struct FormClockInput: Equatable, Sendable {
     }
 
     static func seed(_ kind: FormField.Kind, now: Date, zone: TimeZone) -> FormValue? {
-        let civil = calendar(zone).dateComponents([.year, .month, .day, .hour, .minute, .second], from: now)
+        guard now.timeIntervalSinceReferenceDate.isFinite else { return nil }
+        let civil = calendar(zone).dateComponents([.era, .year, .month, .day, .hour, .minute, .second], from: now)
         switch kind {
         case .date:
-            guard let year = civil.year, let month = civil.month, let day = civil.day else { return nil }
+            guard civil.era == 1, let year = civil.year, (1...9999).contains(year),
+                  let month = civil.month, (1...12).contains(month), let day = civil.day,
+                  (1...FormGregorian.monthLengths(year)[month - 1]).contains(day) else { return nil }
             return .date(year: year, month: month, day: day)
         case .time:
             guard let hour = civil.hour, let minute = civil.minute, let second = civil.second else { return nil }
@@ -61,6 +64,42 @@ struct FormClockInput: Equatable, Sendable {
     }
 
     var seconds: Int { Self.calendar(zone).component(.second, from: instant) }
+
+    /// The pickers run on UTC so a missing wall time remains selectable.
+    /// Resolve the requested components in the stored zone only after editing.
+    var face: Date { instant.addingTimeInterval(TimeInterval(zone.secondsFromGMT(for: instant))) }
+
+    /// Apple's historical Gregorian cutover can display a different civil date.
+    /// Keep the stored seconds and zone visible verbatim in that case.
+    var supportsPicker: Bool {
+        guard case .dateTime = value else { return true }
+        let wall = face.timeIntervalSince1970
+        return wall >= -12_219_292_800 && wall < 253_402_300_800
+    }
+
+    enum Part { case date, time }
+
+    func replacing(_ part: Part, with selection: Date, seconds override: Int? = nil) -> FormValue? {
+        guard supportsPicker else { return nil }
+        let neutral = WorkCalendar(timeZone: .gmt)
+        guard let day = neutral.localDay(containing: part == .date ? selection : face),
+              let clock = neutral.wallTime(at: part == .time ? selection : face),
+              let time = WallTime(hour: clock.hour, minute: clock.minute, second: override ?? seconds)
+        else { return nil }
+        switch value {
+        case .date: return Self.seed(.date, now: selection, zone: Self.utc)
+        case .time: return .time(hour: time.hour, minute: time.minute, second: time.second)
+        case .dateTime(_, let identifier):
+            guard day.year > 1582 || (day.year == 1582 && (day.month > 10 || (day.month == 10 && day.day >= 15))),
+                  let resolved = try? WorkCalendar(timeZone: zone).resolve(time, on: day) else { return nil }
+            if let later = resolved.secondOccurrence,
+               zone.secondsFromGMT(for: later) == zone.secondsFromGMT(for: instant) {
+                return Self.stamp(later, identifier: identifier)
+            }
+            return Self.stamp(resolved.date, identifier: identifier)
+        default: return nil
+        }
+    }
 
     func updating(_ date: Date, seconds override: Int? = nil) -> FormValue? {
         let second = override ?? seconds

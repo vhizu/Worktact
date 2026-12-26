@@ -13,7 +13,7 @@ enum FormEntrySource: Equatable, Sendable {
 }
 
 enum FormInputIssue: Error, Equatable, Sendable {
-    case missing, mismatch, syntax, sign, precision, range
+    case missing, mismatch, syntax, sign, precision, range, clock
     case title, choices, digits, unit, lowerBound, upperBound, inverted, hint, initial
 }
 
@@ -23,6 +23,7 @@ enum FormInputValue: Equatable, Sendable {
     case missing
     case raw(String)
     case selected(FormValue)
+    case invalidClock(previous: FormValue?)
 
     init(_ value: FormValue?, locale: Locale) {
         switch value {
@@ -44,6 +45,7 @@ enum FormInputValue: Equatable, Sendable {
     var selection: FormValue? {
         get {
             if case .selected(let value) = self { return value }
+            if case .invalidClock(let value) = self { return value }
             return nil
         }
         set { self = newValue.map(Self.selected) ?? .missing }
@@ -53,6 +55,7 @@ enum FormInputValue: Equatable, Sendable {
         let value: FormValue?
         switch (self, field.kind) {
         case (.missing, _): value = nil
+        case (.invalidClock, _): throw FormInputIssue.clock
         case (.raw(let string), .line), (.raw(let string), .paragraph):
             value = .text(string)
         case (.raw(let string), .number(let rule)):

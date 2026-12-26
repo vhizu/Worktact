@@ -30,6 +30,45 @@ struct FormClockInputTests {
         #expect(earlier.zone.identifier == zone)
     }
 
+    @Test func dateOnlyEditCannotMoveAMissingTimeForward() throws {
+        let field = FormField(label: "X", kind: .dateTime)
+        for (zone, month, day, minute) in [("America/New_York", 3, 10, 30), ("Europe/Berlin", 3, 31, 30),
+                                          ("Australia/Lord_Howe", 10, 6, 15)] {
+            let civil = try #require(LocalDay(year: 2024, month: month, day: day))
+            let prior = try #require(civil.adding(days: -1))
+            let wall = try #require(WallTime(hour: 2, minute: minute, second: 27))
+            let clock = try WorkCalendar(timeZone: #require(TimeZone(identifier: zone)))
+            let actual = try clock.resolve(wall, on: prior).date
+            let source = try #require(FormClockInput.seed(.dateTime, now: actual, zone: clock.timeZone))
+            let editor = try #require(FormClockInput(source))
+            let selected = try WorkCalendar(timeZone: .gmt).dayInterval(on: civil).start
+            #expect(editor.replacing(.date, with: selected) == nil)
+            let next = try #require(editor.replacing(.date, with: selected.addingTimeInterval(86400)))
+            let changed = try #require(FormClockInput(next))
+            #expect(clock.wallTime(at: changed.instant) == wall)
+            var draft = FormInputDraft(preview: FormDraft(title: "A", fields: [field]), locale: .current)
+            draft[field.id] = .invalidClock(previous: source)
+            #expect(draft.issues[field.id] == .clock)
+            #expect(throws: FormInputIssue.clock) { try draft.checkedAnswers() }
+            draft[field.id].selection = source
+            #expect(try draft.checkedAnswers().first?.value == source)
+        }
+    }
+
+    @Test func neutralPickersKeepFoldOffsetAndRejectNonGregorianDates() throws {
+        #expect(FormClockInput(.date(year: 1500, month: 2, day: 29)) == nil)
+        let lower = try #require(FormClockInput(.dateTime(unixSeconds: -62_135_596_800, zone: "UTC")))
+        let upper = try #require(FormClockInput(.dateTime(unixSeconds: 253_402_300_799, zone: "GMT+1800")))
+        #expect(!lower.supportsPicker && !upper.supportsPicker)
+        #expect(FormClockInput.seed(.date, now: Date(timeIntervalSince1970: -70_000_000_000), zone: .gmt) == nil)
+        for tick in [Int64(1_730_611_819), 1_730_615_419] {
+            let source = FormValue.dateTime(unixSeconds: tick, zone: "America/New_York")
+            let editor = try #require(FormClockInput(source))
+            #expect(editor.replacing(.date, with: editor.face) == source)
+            #expect(editor.replacing(.time, with: editor.face) == source)
+        }
+    }
+
     @Test func invalidOffsetsAndUnexpectedTimestampMagnitudesAreRejected() throws {
         #expect(FormClockInput(.dateTime(unixSeconds: .max, zone: "UTC")) == nil)
         #expect(FormClockInput(.dateTime(unixSeconds: 0, zone: "GMT+00:99")) == nil)

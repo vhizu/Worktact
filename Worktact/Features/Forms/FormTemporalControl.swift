@@ -4,14 +4,18 @@ struct FormTemporalControl: View {
     let field: FormField
     @Binding var input: FormInputValue
     let zone: TimeZone
-    @State private var invalid = false
 
     var body: some View {
-        if let value = input.selection, let clock = FormClockInput(value) {
+        if let value = input.selection, let clock = FormClockInput(value), clock.supportsPicker {
             editor(clock)
                 .environment(\.calendar, Calendar(identifier: .gregorian))
-                .environment(\.timeZone, clock.zone)
+                .environment(\.timeZone, .gmt)
         } else {
+            if case .dateTime(let seconds, let identifier) = input.selection {
+                LabeledContent("Секунды Unix", value: String(seconds))
+                Text(verbatim: identifier)
+                MonoWarning("Системный календарь не поддерживает эту дату. Сохранённое значение останется без изменений.")
+            }
             if case .date(let year, let month, let day) = input.selection {
                 // A date skipped by Foundation's historical calendar still belongs to the record.
                 Text(verbatim: String(format: "%04d-%02d-%02d", year, month, day))
@@ -25,7 +29,11 @@ struct FormTemporalControl: View {
             .buttonStyle(.borderless)
             .frame(minHeight: Mono.minimumTarget)
         }
-        if invalid { MonoNotice(.error, FormInputIssue.mismatch.message) }
+        if case .invalidClock(let previous) = input {
+            Button("Вернуться к прежнему значению") { input.selection = previous }
+                .buttonStyle(.borderless)
+                .frame(minHeight: Mono.minimumTarget)
+        }
     }
 
     private var addTitle: LocalizedStringKey {
@@ -37,17 +45,20 @@ struct FormTemporalControl: View {
     }
 
     @ViewBuilder private func editor(_ clock: FormClockInput) -> some View {
-        let date = Binding(get: { clock.instant }, set: { accept(clock.updating($0)) })
         if field.kind != .time {
-            DatePicker("Дата", selection: date, displayedComponents: [.date])
+            DatePicker("Дата", selection: Binding(get: { clock.face }, set: {
+                accept(clock.replacing(.date, with: $0))
+            }), displayedComponents: [.date])
                 .datePickerStyle(.compact)
         }
         if field.kind != .date {
-            DatePicker("Время", selection: date, displayedComponents: [.hourAndMinute])
+            DatePicker("Время", selection: Binding(get: { clock.face }, set: {
+                accept(clock.replacing(.time, with: $0))
+            }), displayedComponents: [.hourAndMinute])
                 .datePickerStyle(.compact)
             Stepper(value: Binding(
                 get: { clock.seconds },
-                set: { accept(clock.updating(clock.instant, seconds: $0)) }
+                set: { accept(clock.replacing(.time, with: clock.face, seconds: $0)) }
             ), in: 0...59) {
                 LabeledContent("Секунды") { Text(clock.seconds, format: .number) }
             }
@@ -72,10 +83,9 @@ struct FormTemporalControl: View {
 
     private func accept(_ proposed: FormValue?) {
         guard let proposed, (try? field.validate(proposed)) != nil else {
-            invalid = true
+            input = .invalidClock(previous: input.selection)
             return
         }
-        invalid = false
         input.selection = proposed
     }
 }
