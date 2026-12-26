@@ -7,9 +7,16 @@ from pathlib import Path
 
 app = Path('Payload/Worktact.app')
 info = plistlib.loads((app / 'Info.plist').read_bytes())
-if (info['CFBundleIdentifier'] != 'app.worktact.local' or info['CFBundleSupportedPlatforms'] != ['iPhoneOS']
-        or info['MinimumOSVersion'] != '26.0' or info['UIDeviceFamily'] != [1]):
-    sys.exit('Unexpected device metadata')
+expected = {
+    'CFBundleIdentifier': 'app.worktact.local',
+    'CFBundleSupportedPlatforms': ['iPhoneOS'],
+    'MinimumOSVersion': '26.0',
+    'UIDeviceFamily': [1],
+    'UISupportedInterfaceOrientations': ['UIInterfaceOrientationPortrait'],
+}
+wrong = [field for field, value in expected.items() if info.get(field) != value]
+if wrong:
+    sys.exit('Unexpected device metadata fields: ' + ', '.join(wrong))
 bad = re.compile(rb'(?i)-----BEGIN|github_pat_|gh[pousr]_[0-9a-z]{15}|[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z]{2,}|/Us' +
                  rb'ers/(?!runner/)|[A-Z]:\\Us' + rb'ers\\', re.S)
 for path in app.rglob('*'):

@@ -5,12 +5,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
 jobs:
-  verify:
+  device:
     runs-on: macos-15-intel
-    timeout-minutes: 40
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -37,8 +37,21 @@ jobs:
             out/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
+  simulator:
+    runs-on: macos-15-intel
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify source history before running tests
+        run: |
+          node scripts/privacy-test.mjs
+          node scripts/privacy.mjs history "$GITHUB_SHA"
+      - name: Generate and resolve
+        run: bash scripts/build.sh generate
       - name: Simulator build and tests
-        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: bash scripts/build.sh test
       - name: Prepare synthetic UI evidence
         if: always() && hashFiles('out/Tests.xcresult/Info.plist') != ''

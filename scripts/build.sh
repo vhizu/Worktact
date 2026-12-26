@@ -30,8 +30,10 @@ print(max(choices))')
   echo "Waiting for the Pro simulator"
   xcrun simctl bootstatus "$simulator" >/dev/null
   xcrun simctl ui "$simulator" appearance light
+  outcome=0
   xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
-    -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet test-without-building
+    -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet test-without-building || outcome=$?
+  python3 scripts/test-summary.py out/Tests.xcresult || outcome=$?
   xcrun simctl shutdown "$simulator"
   compact=$(xcrun simctl create Worktact-Compact com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
   echo "Waiting for the compact simulator"
@@ -40,20 +42,11 @@ print(max(choices))')
   xcrun simctl ui "$compact" content_size accessibility-large
   xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact,arch=$architecture" \
     -parallel-testing-enabled NO -resultBundlePath out/Compact.xcresult \
-    -only-testing:WorktactUITests -quiet test-without-building
+    -only-testing:WorktactUITests -quiet test-without-building || outcome=$?
+  python3 scripts/test-summary.py out/Compact.xcresult || outcome=$?
+  exit "$outcome"
   ;;
 evidence)
-  xcrun xcresulttool get test-results summary --path out/Tests.xcresult | python3 -c '
-import json,sys
-result=json.load(sys.stdin)
-for key in ["result","passedTests","failedTests","skippedTests"]:
-    print(key,result.get(key))
-import re
-for failure in result.get("testFailures",[]):
-    case=failure.get("testName","")
-    if re.fullmatch(r"[A-Za-z0-9._()/ ]{1,120}",case): print("Test failure",case)
-    for location in re.findall(r"[A-Za-z]+Tests[.]swift:[0-9]+",failure.get("failureText","")):
-        print("Assertion location",location)'
   for name in Tests Compact; do
     if [ -f "out/$name.xcresult/Info.plist" ]; then
       xcrun xcresulttool export attachments --path "out/$name.xcresult" --output-path "out/$name-attachments"

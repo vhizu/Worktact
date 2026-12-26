@@ -32,6 +32,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.worktact.local
+        TARGETED_DEVICE_FAMILY: "1"
+        IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+        SUPPORTS_MACCATALYST: NO
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
@@ -48,6 +51,7 @@ targets:
     sources: [Tests]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: app.worktact.tests
+      TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - target: Worktact
   WorktactUITests:
@@ -56,6 +60,7 @@ targets:
     sources: [UITests]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: app.worktact.uitests
+      TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - target: Worktact
 schemes:

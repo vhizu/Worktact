@@ -108,12 +108,14 @@ struct CardSettings: View {
                                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                 }
                                     .disabled(index == 0)
+                                    .opacity(index == 0 ? 0.38 : 1)
                                 Spacer()
                                 Button { move(from: IndexSet(integer: index), to: index + 2) } label: {
                                     Label("Ниже", systemImage: "arrow.down")
                                         .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                 }
                                     .disabled(index + 1 == available.count)
+                                    .opacity(index + 1 == available.count ? 0.38 : 1)
                             }.buttonStyle(.borderless).frame(minHeight: 44)
                         }
                     }
@@ -160,7 +162,7 @@ struct ModuleSetup: View {
                         else { Text("Добавьте описание работы в профиль.") }
                     }
                     Button("Изменить профиль") { session.editor = profile }
-                } header: { Text(verbatim: profile.name) }
+                }
             } else {
                 Button("Создать профиль") { session.editor = WorkProfile() }
             }

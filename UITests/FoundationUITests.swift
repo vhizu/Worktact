@@ -85,6 +85,8 @@ final class FoundationUITests: XCTestCase {
         cards.tap()
         let down = app.buttons["Move down"].firstMatch
         XCTAssertTrue(down.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Move up"].firstMatch.isEnabled)
+        XCTAssertTrue(down.isEnabled)
         checkTarget(down)
         down.tap()
         capture(app, "cards")
