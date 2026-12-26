@@ -1717,6 +1717,74 @@
           }
         }
       }
+    },
+    "Диагностика": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диагностика"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnostics"
+          }
+        }
+      }
+    },
+    "Содержимое отчёта": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Содержимое отчёта"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Report contents"
+          }
+        }
+      }
+    },
+    "Только версия, номер сборки, схема базы и состояние резервного копирования. Передача начнётся после выбора получателя.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только версия, номер сборки, схема базы и состояние резервного копирования. Передача начнётся после выбора получателя."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the version, build number, schema and backup status are included. Choose a destination to share the report."
+          }
+        }
+      }
+    },
+    "Поделиться отчётом": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поделиться отчётом"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share report"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

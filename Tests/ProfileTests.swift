@@ -3,6 +3,13 @@ import Testing
 @testable import Worktact
 
 struct ProfileTests {
+    @Test func diagnosticsNeverEchoUntrustedStrings() {
+        let report = Diagnostics(version: "Example Work", build: "A/B", backupIssue: true)
+        #expect(report.report == "Worktact\nversion=unknown\nbuild=unknown\nschema=1\nbackupWarning=true")
+        let valid = Diagnostics(version: "1.0", build: "42", backupIssue: false)
+        #expect(valid.report == "Worktact\nversion=1.0\nbuild=42\nschema=1\nbackupWarning=false")
+    }
+
     @Test func preferredProfileIsIndependentOfSelection() throws {
         var model = FoundationState()
         let a = WorkProfile(name: "  Alpha  ")

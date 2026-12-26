@@ -23,6 +23,19 @@ struct MigrationTests {
         return sqlite3_column_int(statement, 0)
     }
 
+    @Test func interruptedFirstMigrationCanRetry() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try inspect { db in
+            let sql = "CREATE TABLE grdb_migrations(identifier TEXT NOT NULL PRIMARY KEY)"
+            try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        let initial = try await LocalRepository(root: root).open()
+        #expect(initial == FoundationState())
+        try inspect { db in
+            #expect(try integer(db, "SELECT COUNT(*) FROM grdb_migrations") == 1)
+        }
+    }
+
     @Test func conflictingTableRollsBackEntireMigration() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try inspect { db in

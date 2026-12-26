@@ -38,6 +38,7 @@ struct SettingsView: View {
             }
             Section("Данные и безопасность") {
                 NavigationLink("Резервные копии") { BackupView() }
+                NavigationLink("Диагностика") { DiagnosticsView() }
             }
         }
         .navigationTitle("Ещё")

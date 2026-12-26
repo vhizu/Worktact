@@ -29,7 +29,8 @@ enum FoundationDatabase {
         try queue.read { db in
             if try db.tableExists("grdb_migrations") {
                 let ids = try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations")
-                guard ids == ["foundation-v1"] else { throw StoreFailure.unsupported }
+                // GRDB can create an empty ledger before the first migration rolls back.
+                guard ids.isEmpty || ids == ["foundation-v1"] else { throw StoreFailure.unsupported }
             }
         }
         try migrations.migrate(queue)

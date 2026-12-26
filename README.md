@@ -4,9 +4,11 @@ Native, local-first work tracking for iPhone, in development. See [development s
 
 ## Build
 
-Use Xcode 26.5, XcodeGen 2.49.1 and Node 22.13 or newer. Run `xcodegen generate`, open Worktact.xcodeproj, select the Worktact scheme and an iOS 26 iPhone simulator, then run or test. GRDB.swift 7.12.1 is pinned by revision. The project is generated locally. Only synthetic data may be used in tests.
+Use Xcode 26.3, XcodeGen 2.49.1 and Node 22.13 or newer. Run `xcodegen generate`, open Worktact.xcodeproj, select the Worktact scheme and an iOS 26 iPhone simulator, then run or test. GRDB.swift 7.12.1 is pinned by revision. The project is generated locally. Only synthetic data may be used in tests.
 
 Run `node scripts/schema-test.mjs` for an independent SQLite check. CI also runs `bash scripts/build.sh generate`, `bash scripts/build.sh test`, and after successful tests `bash scripts/build.sh device`. The last step requires a numeric GITHUB_RUN_NUMBER and builds an unsigned arm64 IPA for local signing. The unsigned file cannot be installed directly.
+
+For a supplemental Windows domain run, set WORKTACT_SWIFT to the Swift 6.3.3 toolchain root containing Toolchains and Platforms, with runtime DLLs on PATH. Run `node scripts/domain-tests.mjs`. It parses the Swift sources and compiles and runs the domain suites. Storage, migration and UI tests require the Xcode scheme.
 
 ## Foundation data
 
