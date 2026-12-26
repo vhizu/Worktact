@@ -4,7 +4,7 @@ import Foundation
 /// Snapshot the input to an app-controlled inode before parsing. Changes at
 /// the document provider cannot alter the bytes between preview and restore.
 enum ArchiveBuffer {
-    static let maximumBytes = 2 * 1024 * 1024 * 1024
+    static let maximumBytes = ArchiveFrames.fileLimit
 
     static func build(_ write: (FileHandle) throws -> Void) throws -> Data {
         let path = URL.temporaryDirectory.appending(path: UUID().uuidString)

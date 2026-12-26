@@ -30,6 +30,7 @@ enum ScheduleDatabase {
         } else {
             guard (revision ?? 0) == policy.revision - 1 else { throw StoreFailure.stale }
         }
+        try TrackingBudget.reserve(.policy(policy), in: db)
         let data = try JSONEncoder().encode(policy)
         try db.execute(sql: """
             INSERT INTO trackingPolicy(profile,revision,payload) VALUES(?,?,?)
@@ -58,6 +59,7 @@ enum ScheduleDatabase {
     static func insert(_ item: ShiftTypeRecord, in db: Database, importing: Bool = false) throws {
         try item.validate()
         let type = item.snapshot
+        try TrackingBudget.reserve(.type(item), in: db)
         let bytes = try JSONEncoder().encode(type)
         if !importing && item.current {
             try db.execute(sql: "UPDATE shiftTypeVersion SET current=0 WHERE profile=? AND typeID=? AND current=1",
@@ -88,6 +90,7 @@ enum ScheduleDatabase {
     static func insert(_ item: RuleRecord, in db: Database) throws {
         try item.validate()
         let rule = item.version
+        try TrackingBudget.reserve(.rule(item), in: db)
         let bytes = try JSONEncoder().encode(rule)
         let offset = try rule.largestOffset()
         try db.execute(sql: """
@@ -142,6 +145,7 @@ enum ScheduleDatabase {
             guard (prior?.revision ?? 0) + 1 == record.revision,
                   prior.map({ $0.modified <= record.modified }) ?? true else { throw StoreFailure.stale }
         }
+        try TrackingBudget.reserve(.exception(record), in: db)
         let data = try JSONEncoder().encode(record.change)
         try db.execute(sql: """
             INSERT INTO scheduleException(occurrence,profile,rule,originDay,begin,finish,revision,modified,retired,data)

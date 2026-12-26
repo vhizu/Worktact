@@ -4,6 +4,7 @@ import GRDB
 enum TrackingJournal {
     static func insert(_ entry: TrackingEvent, in db: Database) throws {
         try entry.validate()
+        try TrackingBudget.reserve(.event(entry), in: db)
         try db.execute(sql: """
             INSERT INTO trackingEvent(id,profile,category,target,reason,changed,revision) VALUES(?,?,?,?,?,?,?)
             """, arguments: [entry.id,entry.profile,entry.category.rawValue,entry.target,

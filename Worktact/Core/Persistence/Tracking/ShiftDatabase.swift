@@ -96,6 +96,7 @@ enum ShiftDatabase {
     }
 
     static func write(_ item: ActualShift, in db: Database, importing: Bool = false) throws {
+        try TrackingBudget.reserve(.shift(item), in: db)
         let projection = Projection(item)
         let header = try JSONEncoder().encode(item.header())
         let occurrence = item.planned?.id.storageKey

@@ -33,7 +33,7 @@ struct MigrationTests {
         #expect(initial == FoundationState())
         try inspect { db in
             let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
-            #expect(count == 2)
+            #expect(count == 3)
             let installed = try integer(db, "SELECT count(*) FROM sqlite_master WHERE name='actualShift'")
             #expect(installed == 1)
         }
@@ -54,7 +54,9 @@ struct MigrationTests {
                 DROP TABLE ruleVersion;
                 DROP TABLE shiftTypeVersion;
                 DROP TABLE trackingPolicy;
-                DELETE FROM grdb_migrations WHERE identifier='tracking-v2';
+                DROP TABLE archiveSize;
+                DROP TABLE archiveTotal;
+                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3');
                 CREATE TABLE actualShift(test INTEGER);
                 INSERT INTO actualShift VALUES(42);
                 """
@@ -73,6 +75,29 @@ struct MigrationTests {
         #expect(migrated == saved)
         let projection = try await retry.refreshTracking()
         #expect(projection.state == saved && projection.snapshot.shifts.isEmpty)
+    }
+
+    @Test func archiveCapacityRejectsWholeOperationBeforeOverrun() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = LocalRepository(root: root)
+        _ = try await db.open()
+        let profile = WorkProfile(name: "Sample", zone: "UTC")
+        let state = try await db.commit(.save(profile), revision: 0)
+        let result = try await db.refreshTracking()
+        let policy = try #require(result.snapshot.policies[profile.id])
+        try inspect { raw in
+            let sql = "UPDATE archiveTotal SET bytes=\(TrackingBudget.limit - 1)"
+            try #require(sqlite3_exec(raw, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        let command = TrackingCommand(policy: policy, operation: .start(plan: nil, at: nil, until: nil))
+        await #expect(throws: StoreFailure.tooLarge) { try await db.perform(command, revision: state.revision) }
+        let unchanged = try await db.refreshTracking()
+        #expect(unchanged.state == state && unchanged.snapshot.shifts.isEmpty)
+        try inspect { raw in
+            let events = try integer(raw, "SELECT COUNT(*) FROM trackingEvent")
+            let reservations = try integer(raw, "SELECT COUNT(*) FROM archiveSize")
+            #expect(events == 0 && reservations == 0)
+        }
     }
 
     @Test func conflictingTableRollsBackEntireMigration() async throws {

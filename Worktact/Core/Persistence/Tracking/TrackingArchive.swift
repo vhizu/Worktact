@@ -131,6 +131,8 @@ enum TrackingArchive {
             DELETE FROM ruleVersion;
             DELETE FROM shiftTypeVersion;
             DELETE FROM trackingPolicy;
+            DELETE FROM archiveSize;
+            UPDATE archiveTotal SET bytes=0 WHERE id=1;
             """)
     }
 }

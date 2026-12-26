@@ -6,6 +6,7 @@ import Foundation
 struct ArchiveFrames: Sendable {
     static let marker = Data("Worktact\nformat=2\nschema=2\n".utf8)
     static let frameLimit = 16 * 1024 * 1024
+    static let fileLimit = 2 * 1024 * 1024 * 1024
     private let bytes: Data
     private var cursor: Data.Index
 

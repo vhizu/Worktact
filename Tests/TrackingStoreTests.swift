@@ -151,6 +151,27 @@ struct TrackingStoreTests {
         #expect(result.snapshot.periods.map(\.span.seconds) == [14400,14400])
     }
 
+    @Test func oversizedExceptionRollsBackBeforeLosingExportOrSafetyCopies() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(0)
+        _ = try await db.commit(.save(profile), revision: 0)
+        var prefs = Preferences()
+        prefs.modules = [.schedule]
+        let original = try await db.commit(.configure(prefs), revision: 1)
+        let editor = try await db.editor(for: profile.id)
+        let range = try WorkCalendar(timeZone: .gmt).dayInterval(on: editor.today)
+        let change = PlanChange(id: OccurrenceKey(profile: profile.id, origin: .extra(UUID())),
+                                reason: String(repeating: "x", count: ArchiveFrames.frameLimit),
+                                operation: .extra("Sample", 2, range))
+        let command = TrackingCommand(policy: editor.policy, operation: .exception(change))
+        await #expect(throws: StoreFailure.tooLarge) { try await db.perform(command, revision: original.revision) }
+        let bytes = try await db.export()
+        let report = try await db.report(bytes)
+        #expect(report.state == original && report.tracking == TrackingCounts())
+        let copy = try await db.restore(bytes, revision: original.revision)
+        #expect(copy == original)
+    }
+
     @Test func previewAndInterruptedImportCannotReplaceValidRows() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let db = try await store(20)
