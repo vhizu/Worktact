@@ -47,6 +47,33 @@ struct AttendanceTests {
         #expect(resumed.isEmpty)
     }
 
+    @Test func historyKeepsOnlyChosenOccurrencesAcrossYears() throws {
+        let range = try span(1, 24 * 366 * 4)
+        var review = HistorySelection(range: range)
+        let first = try #require(review.page(from: time(1)))
+        let second = try #require(review.page(from: first.end))
+        #expect(review.previous(before: second.start) == first)
+        #expect(review.previous(before: first.start) == nil)
+        #expect(review.page(from: range.end) == nil)
+        #expect(second.start == time(673))
+        let rows = try [row(2,4), row(672,690), row(673,688)]
+        let a = try ledger(rows).preview(starts: first, now: range.end)
+        let b = try ledger(rows).preview(starts: second, now: range.end)
+        #expect(a.candidates.count == 2 && b.candidates.count == 1)
+        review.set(.asPlanned, for: rows[1], on: b)
+        #expect(review.count == 0)
+        review.set(.adjusted(try span(674,677)), for: rows[2], on: b)
+        review.set(.asPlanned, for: rows[0], on: a)
+        #expect(review.count == 2 && review.seconds == 5 * 3600)
+        let pages = try review.pages(for: profile, now: range.end)
+        #expect(pages.map { $0.preview.candidates } == [[rows[0]], [rows[2]]])
+        #expect(throws: TrackingError.outdatedPreview) { try review.pages(for: UUID(), now: range.end) }
+        #expect(throws: TrackingError.invalidWindow) { try review.pages(for: profile, now: time(680)) }
+        review.set(nil, for: rows[0], on: a)
+        let picked = try review.pages(for: profile, now: range.end)
+        #expect(picked.count == 1 && review.seconds == 3 * 3600)
+    }
+
     @Test func historyRequiresSelectionAndPreservesCorrections() throws {
         let rows = try [row(0,6), row(8,12), row(16,22), row(23,30)]
         let book = ledger(rows)

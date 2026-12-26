@@ -1,10 +1,5 @@
 import Foundation
 
-struct HistorySelection: Sendable {
-    let preview: HistoryPreview
-    let choices: [OccurrenceKey: HistoryPreview.Choice]
-}
-
 enum ShiftEdit: Sendable {
     case finish
     case endAt(Date)

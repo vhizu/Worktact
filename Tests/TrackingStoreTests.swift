@@ -120,12 +120,58 @@ struct TrackingStoreTests {
         let gap = try #require(WorkInterval(start: refreshed.snapshot.asOf, end: resumed.snapshot.asOf))
         let missing = try await later.history(for: profile.id, range: gap)
         try #require(missing.candidates.count == 5)
-        let choices = HistorySelection(preview: missing, choices: [missing.candidates[0].id: .asPlanned])
+        var choices = HistorySelection(range: gap)
+        choices.set(.asPlanned, for: missing.candidates[0], on: missing)
         let select = TrackingCommand(policy: current, operation: .enable(firstStart: nil, history: choices))
         _ = try await later.perform(select, revision: resumed.state.revision)
         let confirmed = try await later.page(for: [profile.id], range: gap)
         #expect(confirmed.shifts.count == 1)
         #expect(confirmed.shifts.first?.source == .confirmedHistory)
+    }
+
+    @Test func confirmedHistorySpansPagesAndRollsBackAsOneTransaction() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(0)
+        _ = try await db.commit(.save(profile), revision: 0)
+        var prefs = Preferences()
+        prefs.modules = [.schedule]
+        _ = try await db.commit(.configure(prefs), revision: 1)
+        var state = try await db.refreshTracking()
+        let source = try await db.editor(for: profile.id)
+        for n in [1, 49] {
+            let day = try #require(source.today.adding(days: n))
+            let span = try WorkCalendar(timeZone: .gmt).dayInterval(on: day)
+            let change = PlanChange(id: OccurrenceKey(profile: profile.id, origin: .extra(UUID())),
+                                    reason: "Sample", operation: .extra("A", 1, span))
+            let policy = try #require(state.snapshot.policies[profile.id])
+            state = try await db.perform(TrackingCommand(policy: policy, operation: .exception(change)),
+                                         revision: state.state.revision)
+        }
+        let later = try await store(60 * 86400)
+        let current = try await later.refreshTracking()
+        let policy = try #require(current.snapshot.policies[profile.id])
+        let gap = try #require(WorkInterval(start: state.snapshot.asOf, end: current.snapshot.asOf))
+        await #expect(throws: TrackingError.invalidWindow) { try await later.history(for: profile.id, range: gap) }
+        var selection = HistorySelection(range: gap)
+        let first = try #require(selection.page(from: gap.start))
+        let second = try #require(selection.page(from: first.end))
+        let a = try await later.history(for: profile.id, range: first)
+        let b = try await later.history(for: profile.id, range: second)
+        let one = try #require(a.candidates.first)
+        let two = try #require(b.candidates.first)
+        selection.set(.asPlanned, for: one, on: a)
+        selection.set(.adjusted(one.span), for: two, on: b)
+        let conflict = TrackingCommand(policy: policy, operation: .enable(firstStart: nil, history: selection))
+        await #expect(throws: TrackingIssue.conflict) { try await later.perform(conflict, revision: current.state.revision) }
+        let rolledBack = try await later.page(for: [profile.id], range: gap)
+        #expect(rolledBack.shifts.isEmpty)
+        selection.set(.asPlanned, for: two, on: b)
+        let approved = TrackingCommand(policy: policy, operation: .enable(firstStart: nil, history: selection))
+        _ = try await later.perform(approved, revision: current.state.revision)
+        _ = try await later.perform(approved, revision: current.state.revision)
+        let stored = try await later.page(for: [profile.id], range: gap)
+        #expect(stored.shifts.count == 2)
+        #expect(stored.shifts.allSatisfy { $0.source == .confirmedHistory })
     }
 
     @Test func distantNextDayIncludesBothPartsOfASplitShift() async throws {

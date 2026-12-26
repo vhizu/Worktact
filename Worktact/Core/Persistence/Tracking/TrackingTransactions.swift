@@ -87,6 +87,7 @@ extension TrackingWriter {
 
     func history(for id: UUID, range: WorkInterval) throws -> HistoryPreview {
         guard scheduleEnabled else { throw TrackingIssue.disabled }
+        guard range.seconds <= HistorySelection.pageLength else { throw TrackingError.invalidWindow }
         let policy = try policy(for: id)
         let input = try TrackingReplay.attendance(policy, in: range, db: db)
         return try input.preview(starts: range, now: now)

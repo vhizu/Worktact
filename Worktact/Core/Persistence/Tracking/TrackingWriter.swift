@@ -39,11 +39,14 @@ struct TrackingWriter {
             guard scheduleEnabled else { throw TrackingIssue.disabled }
             guard policy.consent == nil else { throw StoreFailure.stale }
             if let history {
-                let input = try TrackingReplay.attendance(policy, in: history.preview.starts, db: db)
-                let confirmed = try input.confirm(history.preview, choices: history.choices, now: now)
-                for item in confirmed {
-                    if !command.conflictsAccepted, try overlaps(item) { throw TrackingIssue.conflict }
-                    try TrackingJournal.record(item, in: db)
+                for page in try history.pages(for: profile, now: now) {
+                    try Task.checkCancellation()
+                    let input = try TrackingReplay.attendance(policy, in: page.preview.starts, db: db)
+                    let confirmed = try input.confirm(page.preview, choices: page.choices, now: now)
+                    for item in confirmed {
+                        if !command.conflictsAccepted, try overlaps(item) { throw TrackingIssue.conflict }
+                        try TrackingJournal.record(item, in: db)
+                    }
                 }
             }
             try policy.setConsent(firstStart: firstStart ?? now, now: now)

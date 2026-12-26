@@ -8,7 +8,7 @@ struct AutoTracking: View {
     @State private var start = Date.now.addingTimeInterval(86400)
     @State private var since = Date.now.addingTimeInterval(-86400)
     @State private var preview: HistoryPreview?
-    @State private var selected: [OccurrenceKey: HistoryPreview.Choice] = [:]
+    @State private var selected: HistorySelection?
     @State private var adjusting: PlannedPeriod?
     @State private var confirmed = false
     @State private var loading = false
@@ -23,7 +23,7 @@ struct AutoTracking: View {
         switch mode {
         case .now: return true
         case .future: return start > .now
-        case .history: return preview != nil
+        case .history: return preview != nil && selected != nil && error == nil
         }
     }
 
@@ -49,15 +49,17 @@ struct AutoTracking: View {
                     }
                     if mode == .history {
                         DatePicker("Включить начала смен с", selection: $since, in: ...Date.now)
-                        Button("Проверить пропущенные смены") { Task { await load() } }
-                            .disabled(loading)
+                        if preview == nil {
+                            Button("Проверить пропущенные смены") { Task { await load() } }
+                                .disabled(loading)
+                        }
                         if loading { ProgressView() }
                         if let error { MonoWarning(error) }
                     } else {
                         Text("Смены до выбранного момента не добавятся. Дата привязки цикла на это не влияет.")
                     }
                 } header: { Text("Начало учёта") }
-                if mode == .history, let preview { history(preview) }
+                if mode == .history, let preview, let selected { history(preview, selection: selected) }
             } else if let consent = policy.consent {
                 Section {
                     Text(consent.firstStart, format: .dateTime.year().month().day().hour().minute())
@@ -86,23 +88,30 @@ struct AutoTracking: View {
         .onChange(of: start) { _, _ in reset() }
         .onChange(of: selected) { _, _ in confirmed = false; accepted = false; overlap = false }
         .sheet(item: $adjusting) { row in
-            HistoryAdjustment(period: row, choice: selected[row.id]) { span in
-                selected[row.id] = .adjusted(span)
+            HistoryAdjustment(period: row, choice: selected?[row.id]) { span in
+                if let preview { selected?.set(.adjusted(span), for: row, on: preview) }
             }
         }
     }
 
     private func reset() {
         preview = nil
-        selected.removeAll()
+        selected = nil
         confirmed = false
         accepted = false
         overlap = false
         error = nil
     }
 
-    @ViewBuilder private func history(_ review: HistoryPreview) -> some View {
+    @ViewBuilder private func history(_ review: HistoryPreview, selection: HistorySelection) -> some View {
         Section {
+            if selection.range != review.starts {
+                Text(selection.range.start, format: .dateTime.year().month().day().hour().minute())
+                Text(selection.range.end, format: .dateTime.year().month().day().hour().minute())
+                Text("Период разделён на части. Выбор сохраняется при переходе между ними.")
+                pages(review, selection: selection)
+                Text("Текущая часть").font(.headline)
+            }
             Text(review.starts.start, format: .dateTime.year().month().day().hour().minute())
             Text(review.starts.end, format: .dateTime.year().month().day().hour().minute())
             LabeledContent("Пропущено", value: String(review.candidates.count))
@@ -117,47 +126,70 @@ struct AutoTracking: View {
         } header: { Text("Период проверки") }
         ForEach(review.candidates) { row in
             Section {
-                Toggle(isOn: Binding(get: { selected[row.id] != nil }, set: { value in
-                    selected[row.id] = value ? .asPlanned : nil
+                Toggle(isOn: Binding(get: { selected?[row.id] != nil }, set: { value in
+                    selected?.set(value ? .asPlanned : nil, for: row, on: review)
                 })) { Text(verbatim: row.title) }
                 let span = interval(row)
                 Text(span.start, format: .dateTime.year().month().day().hour().minute())
                 Text(span.end, format: .dateTime.year().month().day().hour().minute())
                 Text(verbatim: workDuration(span.seconds)).font(.subheadline)
-                if case .adjusted = selected[row.id] {
-                    Button("Вернуть время по плану") { selected[row.id] = .asPlanned }
+                if case .adjusted = selected?[row.id] {
+                    Button("Вернуть время по плану") { selected?.set(.asPlanned, for: row, on: review) }
                 }
                 Button("Уточнить факт") { adjusting = row }
             }
         }
         Section {
-            LabeledContent("Выбрано", value: String(selected.count))
-            let rows = review.candidates.filter { selected[$0.id] != nil }
-            LabeledContent("Сумма интервалов", value: workDuration(rows.reduce(0) { $0 + interval($1).seconds }))
+            if selection.range != review.starts {
+                pages(review, selection: selection)
+                Text("Итого за все части").font(.headline)
+            }
+            LabeledContent("Выбрано", value: String(selection.count))
+            LabeledContent("Сумма интервалов", value: workDuration(selection.seconds))
+        }
+    }
+
+    @ViewBuilder private func pages(_ page: HistoryPreview, selection: HistorySelection) -> some View {
+        if let previous = selection.previous(before: page.starts.start) {
+            Button("Предыдущая часть") { Task { await load(previous) } }.disabled(loading)
+        }
+        if let next = selection.page(from: page.starts.end) {
+            Button("Следующая часть") { Task { await load(next) } }.disabled(loading)
         }
     }
 
     private func interval(_ row: PlannedPeriod) -> WorkInterval {
-        if case .adjusted(let span) = selected[row.id] { return span }
+        if case .adjusted(let span) = selected?[row.id] { return span }
         return row.span
     }
 
-    private func load() async {
-        reset()
-        guard let range = WorkInterval(start: since, end: .now) else { return }
+    private func load(_ page: WorkInterval? = nil) async {
+        guard !loading else { return }
+        if page == nil {
+            reset()
+            guard let range = WorkInterval(start: since, end: .now) else {
+                error = "Проверьте время"
+                return
+            }
+            selected = HistorySelection(range: range)
+        }
+        guard let period = selected?.range, let range = page ?? selected?.page(from: since) else { return }
+        confirmed = false
+        error = nil
         loading = true
         defer { loading = false }
         do {
             let review = try await session.tracker.history(for: policy.profile, range: range)
-            if mode == .history, since == range.start { preview = review }
-        } catch { self.error = trackingMessage(error) }
+            if mode == .history, period == selected?.range { preview = review }
+        } catch {
+            if period == selected?.range { self.error = trackingMessage(error) }
+        }
     }
 
     private func save() async -> LocalizedStringKey? {
         guard ready else { return "Проверьте параметры автоучёта." }
-        let selection = preview.map { HistorySelection(preview: $0, choices: selected) }
         let operation: TrackingOperation = enabling
-            ? .enable(firstStart: mode == .future ? start : nil, history: mode == .history ? selection : nil)
+            ? .enable(firstStart: mode == .future ? start : nil, history: mode == .history ? selected : nil)
             : .disable
         do {
             try await session.submit(operation, policy: policy, acceptingConflicts: accepted)
