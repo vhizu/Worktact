@@ -8,6 +8,13 @@ struct ShiftTypeSnapshot: Codable, Equatable, Sendable {
     let name: String
     let colorRGB: UInt32
     let periods: [WallPeriod]
+
+    func validate() throws {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !periods.isEmpty, colorRGB <= 0xFFFFFF,
+              Set(periods.map(\.id)).count == periods.count else { throw PlanError.invalidType }
+        try periods.forEach { try $0.validate() }
+    }
 }
 
 struct WallPeriod: Identifiable, Codable, Equatable, Sendable {
@@ -19,7 +26,8 @@ struct WallPeriod: Identifiable, Codable, Equatable, Sendable {
     func validate() throws {
         let a = (start.hour, start.minute, start.second)
         let b = (end.hour, end.minute, end.second)
-        guard endDayOffset >= 0, endDayOffset > 0 || a < b else { throw PlanError.invalidPeriod }
+        guard (0...3_660_000).contains(endDayOffset), endDayOffset > 0 || a < b
+        else { throw PlanError.invalidPeriod }
     }
 }
 
@@ -45,13 +53,8 @@ struct PlanVersion: Identifiable, Codable, Equatable, Sendable {
             guard Set(slots.map(\.id)).count == slots.count else { throw PlanError.duplicate }
             for slot in slots {
                 let type = slot.type
-                guard !type.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                      !type.periods.isEmpty, type.colorRGB <= 0xFFFFFF,
-                      Set(type.periods.map(\.id)).count == type.periods.count else { throw PlanError.invalidType }
-                for period in type.periods {
-                    try period.validate()
-                    largest = max(largest, period.endDayOffset)
-                }
+                try type.validate()
+                for period in type.periods { largest = max(largest, period.endDayOffset) }
             }
         }
         return largest
