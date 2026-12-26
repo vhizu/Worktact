@@ -8194,6 +8194,57 @@
           }
         }
       }
+    },
+    "Только предстоящие смены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только предстоящие смены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upcoming shifts only"
+          }
+        }
+      }
+    },
+    "К ближайшей смене": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "К ближайшей смене"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to next shift"
+          }
+        }
+      }
+    },
+    "В этом месяце нет подходящих смен.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом месяце нет подходящих смен."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching shifts this month."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

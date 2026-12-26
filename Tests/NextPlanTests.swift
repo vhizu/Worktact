@@ -3,6 +3,30 @@ import Testing
 @testable import Worktact
 
 struct NextPlanTests {
+    @Test func upcomingListExcludesContinuationsOtherProfilesAndSkippedStarts() throws {
+        let month = try CalendarSlice.month(of: Date(timeIntervalSinceReferenceDate: 0), in: "UTC")
+        let owner = UUID()
+        func row(_ profile: UUID, _ start: Double) throws -> PlannedPeriod {
+            let instant = month.start.addingTimeInterval(start)
+            let span = try #require(WorkInterval(start: instant, end: instant.addingTimeInterval(7200)))
+            return PlannedPeriod(id: OccurrenceKey(profile: profile, origin: .extra(UUID())), title: "A",
+                                 colorRGB: 1, span: span, zone: "UTC", typeVersion: nil, source: .extra,
+                                 repeatedStart: nil, repeatedEnd: nil)
+        }
+        let rows = try [row(owner,-1), row(owner,100), row(UUID(),200), row(owner,300), row(owner,400)]
+        let skip = try ActualShift(id: UUID(), profile: owner, zone: "UTC", planned: rows[3], source: .manual,
+                                   phase: .skipped, policy: BreakPolicy(kinds: []), now: month.start)
+        let plan = PlanWindow(periods: rows, absences: [:], warnings: [])
+        let page = TrackingPage(range: month, plan: plan, shifts: [skip], exceptions: [], conflicts: [],
+                                factConflicts: [], asOf: month.start.addingTimeInterval(200))
+        let slice = try CalendarSlice(page: page, ids: [owner], zone: "UTC")
+        #expect(slice.starts(upcomingFrom: page.asOf) == [rows[4]])
+        #expect(slice.starts(upcomingFrom: nil) == [rows[1],rows[3],rows[4]])
+        #expect(slice.days.first?.continuationIDs.contains(rows[0].id) == true)
+        let all = try CalendarSlice(page: page, ids: [owner,rows[2].id.profile], zone: "UTC")
+        #expect(all.starts(upcomingFrom: page.asOf) == [rows[2],rows[4]])
+    }
+
     @Test func jumpToSparseFutureRuleAndIgnoreAlreadyLinkedWork() throws {
         let calendar = WorkCalendar(timeZone: .gmt)
         let start = try #require(LocalDay(year: 2027, month: 1, day: 1))

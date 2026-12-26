@@ -30,6 +30,17 @@ struct CalendarSlice: Sendable {
         days = try shown.month(containing: first, zone: zone)
     }
 
+    /// List pages own starts. Overnight continuations remain visible in
+    /// individual day details without becoming a second upcoming shift.
+    func starts(upcomingFrom cutoff: Date?) -> [PlannedPeriod] {
+        let linked = Set(page.shifts.compactMap { $0.planned?.id })
+        return page.plan.periods.filter { item in
+            guard ids.contains(item.id.profile), page.range.contains(item.span.start) else { return false }
+            guard let cutoff else { return true }
+            return item.span.start >= cutoff && !linked.contains(item.id)
+        }
+    }
+
     func facts(on day: PlanDay) -> [ActualShift] {
         guard let bounds = day.bounds else { return [] }
         return page.actuals(in: bounds).filter { ids.contains($0.profile) }

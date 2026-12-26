@@ -19,6 +19,7 @@ struct ScheduleHome: View {
     @State private var date = Date.now
     @State private var all = false
     @State private var list = false
+    @State private var upcomingOnly = true
     @State private var slice: CalendarSlice?
     @State private var source: EditorSource?
     @State private var sheet: ScheduleSheet?
@@ -49,6 +50,19 @@ struct ScheduleHome: View {
                     Text("Месяц").tag(false)
                     Text("Список").tag(true)
                 }.pickerStyle(.segmented)
+                if list {
+                    Toggle("Только предстоящие смены", isOn: $upcomingOnly)
+                        .tint(session.state.preferences.accent.switchTint)
+                    if upcomingOnly, let next = nearest {
+                        Button {
+                            query = ""
+                            date = next.span.start
+                        } label: {
+                            MonoRow(title: Text("К ближайшей смене"), symbol: "calendar.badge.clock",
+                                    detail: Text(verbatim: ShiftDisplay.stamp(next.span.start, zone: next.zone)))
+                        }
+                    }
+                }
             }
             if let error {
                 Section {
@@ -93,6 +107,17 @@ struct ScheduleHome: View {
             }
         }
         .task(id: request) { await load(request) }
+        .onChange(of: list && upcomingOnly) { _, show in
+            if show, let range = request.range, range.end <= .now { date = nearest?.span.start ?? .now }
+        }
+    }
+
+    private var nearest: PlannedPeriod? {
+        guard let snapshot = session.tracking else { return nil }
+        let linked = Set(snapshot.shifts.compactMap { $0.planned?.id })
+        return snapshot.periods.filter {
+            (all || $0.id.profile == profile.id) && $0.span.start >= snapshot.asOf && !linked.contains($0.id)
+        }.min { $0.span.start < $1.span.start }
     }
 
     private func load(_ key: Request) async {
@@ -117,6 +142,7 @@ struct ScheduleHome: View {
             Button { step(-1) } label: {
                 Image(systemName: "chevron.backward").frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Предыдущий месяц")
+                .disabled(list && upcomingOnly && (request.range?.start ?? .distantPast) <= .now)
             Spacer()
             Button { date = .now } label: {
                 Text(date, format: .dateTime.month(.wide).year()).font(.headline)
@@ -137,11 +163,14 @@ struct ScheduleHome: View {
 
     @ViewBuilder private func listPage(_ slice: CalendarSlice) -> some View {
         TextField("Поиск по типу или профилю", text: $query)
-        let rows = slice.page.plan.periods.filter { row in
-            slice.ids.contains(row.id.profile) && (query.isEmpty || row.title.localizedCaseInsensitiveContains(query)
-                || owner(row.id.profile).localizedCaseInsensitiveContains(query))
+        let now = session.tracking?.asOf ?? slice.page.asOf
+        let rows = slice.starts(upcomingFrom: upcomingOnly ? now : nil).filter { row in
+            query.isEmpty || row.title.localizedCaseInsensitiveContains(query)
+                || owner(row.id.profile).localizedCaseInsensitiveContains(query)
         }
-        if rows.isEmpty { Text("Нет плана").foregroundStyle(.secondary) }
+        if rows.isEmpty {
+            Text("В этом месяце нет подходящих смен.").foregroundStyle(.secondary)
+        }
         ForEach(rows) { row in
             Button {
                 date = max(row.span.start, slice.page.range.start)
