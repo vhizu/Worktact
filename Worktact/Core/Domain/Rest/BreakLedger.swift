@@ -45,6 +45,20 @@ struct BreakLedger: Codable, Equatable, Sendable {
         sessions = []
     }
 
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        policy = try c.decode(BreakPolicy.self, forKey: .policy)
+        sessions = try c.decode([BreakSession].self, forKey: .sessions)
+        try policy.validate()
+        // Reject impossible internal histories before any edit can target an ID.
+        // The owning shift must additionally validate its actual bounds on import.
+        guard Set(sessions.map(\.id)).count == sessions.count else { throw RestError.duplicate }
+        if let first = sessions.first, let last = sessions.last {
+            let extent = RestBounds(start: first.start, end: nil, now: last.end ?? last.start)
+            _ = try summary(in: extent)
+        }
+    }
+
     func summary(in bounds: RestBounds) throws -> RestSummary {
         try policy.validate()
         try bounds.validate()
@@ -116,7 +130,9 @@ struct BreakLedger: Codable, Equatable, Sendable {
     }
 
     mutating func remove(_ id: UUID, in bounds: RestBounds) throws {
-        guard sessions.contains(where: { $0.id == id }) else { throw RestError.unknownSession }
-        try replace(sessions.filter { $0.id != id }, in: bounds)
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { throw RestError.unknownSession }
+        var next = sessions
+        next.remove(at: index)
+        try replace(next, in: bounds)
     }
 }

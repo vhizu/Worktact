@@ -97,4 +97,19 @@ struct RestTests {
         policy.limitSeconds = -1
         #expect(throws: RestError.invalidRule) { try policy.validate() }
     }
+
+    @Test func rejectDuplicateIDsAndOverlapsDuringDecode() throws {
+        struct Fixture: Encodable {
+            let policy: BreakPolicy
+            let sessions: [BreakSession]
+        }
+        let policy = try ledger(limit: nil).policy
+        let first = BreakSession(id: UUID(), kindID: meal.id, start: at(1), end: at(8))
+        let duplicate = BreakSession(id: first.id, kindID: short.id, start: at(9), end: at(10))
+        let overlap = BreakSession(id: UUID(), kindID: short.id, start: at(7), end: at(10))
+        let bytes = try JSONEncoder().encode(Fixture(policy: policy, sessions: [first, duplicate]))
+        #expect(throws: RestError.duplicate) { try JSONDecoder().decode(BreakLedger.self, from: bytes) }
+        let invalid = try JSONEncoder().encode(Fixture(policy: policy, sessions: [first, overlap]))
+        #expect(throws: RestError.overlap) { try JSONDecoder().decode(BreakLedger.self, from: invalid) }
+    }
 }
