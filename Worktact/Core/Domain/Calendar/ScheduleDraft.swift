@@ -85,6 +85,11 @@ struct ScheduleProposal: Equatable, Sendable {
     /// boundaries never cause every intervening year to be materialized.
     let additionalRange: WorkInterval?
     let additionalWindow: PlanWindow?
+    /// Summarize the intervening pages separately instead of retaining years
+    /// of IDs. Conflicts includes the first conflicting page as a witness.
+    let interveningStartsAdded: Int
+    let interveningStartsRemoved: Int
+    let firstInterveningConflict: WorkInterval?
     let replaced: Set<OccurrenceKey>
     let added: Set<OccurrenceKey>
     let conflicts: Set<OccurrenceKey>
@@ -104,7 +109,7 @@ extension PlanResolver {
     /// Existing history is immutable. A first rule may describe past *plans*
     /// without ever granting permission to create past facts.
     func propose(_ edit: ScheduleEdit, now: Date, through days: Int = 14,
-                 otherProfiles: [PlannedPeriod] = []) throws -> ScheduleProposal {
+                 otherProfiles: (WorkInterval) throws -> [PlannedPeriod] = { _ in [] }) throws -> ScheduleProposal {
         guard let tz = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
         let calendar = WorkCalendar(timeZone: tz)
         guard let today = calendar.localDay(containing: now), days > 0 else { throw PlanError.invalidRange }
@@ -138,20 +143,43 @@ extension PlanResolver {
         let proposed = PlanResolver(profile: profile, zone: zone, versions: next, changes: changes)
         let after = try proposed.resolve(in: span)
         let extra = try additional.map { try proposed.resolve(in: $0) }
-        guard otherProfiles.allSatisfy({ $0.id.profile != profile }) else { throw PlanError.wrongProfile }
         let before = try resolve(in: span)
         var conflicts = Set<OccurrenceKey>()
         var old = Set(before.periods.map(\.id))
         var new = Set(after.periods.map(\.id))
-        func compare(_ window: PlanWindow, in range: WorkInterval) throws {
-            let others = otherProfiles.filter { $0.span.overlaps(range) }
-            conflicts.formUnion(try PlanWindow.conflicts(in: window.periods + others))
+        func compare(_ window: PlanWindow, in range: WorkInterval) throws -> Set<OccurrenceKey> {
+            let others = try otherProfiles(range).filter { $0.span.overlaps(range) }
+            guard others.allSatisfy({ $0.id.profile != profile }) else { throw PlanError.wrongProfile }
+            return try PlanWindow.conflicts(in: window.periods + others, involving: profile)
         }
-        try compare(after, in: span)
+        conflicts.formUnion(try compare(after, in: span))
+        var startsAdded = 0
+        var startsRemoved = 0
+        var firstConflict: WorkInterval?
         if let additional, let extra {
             old.formUnion(try resolve(in: additional).periods.map(\.id))
             new.formUnion(extra.periods.map(\.id))
-            try compare(extra, in: additional)
+            conflicts.formUnion(try compare(extra, in: additional))
+            var cursor = span.end
+            while cursor < additional.start {
+                try Task.checkCancellation()
+                guard let origin = calendar.localDay(containing: cursor),
+                      let distance = origin.distance(to: last), distance > 0 else { throw PlanError.invalidRange }
+                let page = try calendar.span(starting: origin, days: min(28, distance))
+                guard page.end > cursor, page.end <= additional.start else { throw PlanError.invalidRange }
+                let previous = try resolve(in: page)
+                let updated = try proposed.resolve(in: page)
+                let earlier = Set(previous.periods.filter { page.contains($0.span.start) }.map(\.id))
+                let later = Set(updated.periods.filter { page.contains($0.span.start) }.map(\.id))
+                startsAdded += later.subtracting(earlier).subtracting(new).count
+                startsRemoved += earlier.subtracting(later).subtracting(old).count
+                let overlap = try compare(updated, in: page)
+                if firstConflict == nil && !overlap.isEmpty {
+                    conflicts.formUnion(overlap)
+                    firstConflict = page
+                }
+                cursor = page.end
+            }
         }
         let unresolved = Set(after.warnings.compactMap { warning -> OccurrenceKey? in
             guard case .missingTarget(let key) = warning else { return nil }
@@ -165,6 +193,8 @@ extension PlanResolver {
         }
         return ScheduleProposal(versions: next, affectedSince: first, previewRange: span,
                                 window: after, additionalRange: additional, additionalWindow: extra,
+                                interveningStartsAdded: startsAdded, interveningStartsRemoved: startsRemoved,
+                                firstInterveningConflict: firstConflict,
                                 replaced: old.subtracting(new),
                                 added: new.subtracting(old), conflicts: conflicts, unresolved: unresolved,
                                 untilExclusive: next.first { $0.effective > last }?.effective)

@@ -14,7 +14,7 @@ struct PlanWindow: Equatable, Sendable {
     func active(at instant: Date) -> [PlannedPeriod] { periods.filter { $0.span.contains(instant) } }
     func next(after instant: Date) -> PlannedPeriod? { periods.first { $0.span.start > instant } }
 
-    static func conflicts(in periods: [PlannedPeriod]) throws -> Set<OccurrenceKey> {
+    static func conflicts(in periods: [PlannedPeriod], involving profile: UUID? = nil) throws -> Set<OccurrenceKey> {
         var open: [PlannedPeriod] = []
         var seen: [OccurrenceKey: PlannedPeriod] = [:]
         var conflicts = Set<OccurrenceKey>()
@@ -25,9 +25,10 @@ struct PlanWindow: Equatable, Sendable {
             }
             seen[item.id] = item
             open.removeAll { $0.span.end <= item.span.start }
-            if !open.isEmpty {
+            for previous in open {
+                if let profile, previous.id.profile != profile, item.id.profile != profile { continue }
                 conflicts.insert(item.id)
-                for previous in open { conflicts.insert(previous.id) }
+                conflicts.insert(previous.id)
             }
             open.append(item)
         }

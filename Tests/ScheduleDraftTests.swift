@@ -129,18 +129,28 @@ struct ScheduleDraftTests {
         let off = try ScheduleDraft(effective: day(3)).version()
         let delayed = try ScheduleDraft(effective: day(25)).version()
         let other = UUID()
-        let otherDay = try day(3)
+        let otherDay = try day(20)
         let otherSlot = try DaySlot(id: UUID(), type: type(10,11))
         let work = PlanVersion(id: UUID(), effective: otherDay, pattern: .manual([otherDay: [otherSlot]]))
         let overlap = try PlanResolver(profile: other, zone: "UTC", versions: [work], changes: [])
             .resolve(in: clock.dayInterval(on: otherDay))
         let now = try clock.dayInterval(on: day(2)).start
         let changed = try resolver([base,off]).propose(.revise(futureID: off.id, replacement: delayed),
-                                                       now: now, otherProfiles: overlap.periods)
+                                                       now: now, otherProfiles: { _ in overlap.periods })
         #expect(changed.conflicts.count == 2)
         #expect(changed.added.count == 14)
+        #expect(changed.interveningStartsAdded == 8)
+        #expect(changed.interveningStartsRemoved == 0)
+        #expect(changed.firstInterveningConflict != nil)
         #expect(changed.additionalWindow?.periods.isEmpty == true)
-        #expect(clock.localDay(containing: changed.previewRange.start) == otherDay)
+        #expect(clock.localDay(containing: changed.previewRange.start) == off.effective)
+        let earlier = try clock.dayInterval(on: off.effective)
+        let extra = PlanChange(id: OccurrenceKey(profile: other, origin: .extra(UUID())), reason: "Sample",
+                               operation: .extra("Early", 3, earlier))
+        let expected = try PlanResolver(profile: other, zone: "UTC", versions: [], changes: [extra]).resolve(in: earlier)
+        let both = try resolver([base,off]).propose(.revise(futureID: off.id, replacement: delayed), now: now,
+                                                    otherProfiles: { _ in expected.periods + overlap.periods })
+        #expect(both.conflicts.count == 4)
     }
 
     @Test func backdatedSetupShowsUpcomingDays() throws {

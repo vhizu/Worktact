@@ -13,9 +13,12 @@ struct ShiftTarget: Equatable, Sendable {
         revision = shift.revision
     }
 
-    func verify(_ shift: ActualShift) throws {
+    func verify(_ shift: ActualShift, now: Date) throws {
         guard shift.profile == profile else { throw TrackingError.wrongProfile }
         guard shift.id == id, shift.revision == revision else { throw TrackingError.stale }
+        guard now >= shift.modified else { throw TrackingError.invalid }
+        guard case .working(_, let deadline) = shift.phase,
+              deadline.map({ $0 > now }) ?? true else { throw TrackingError.inactive }
     }
 }
 
@@ -35,6 +38,7 @@ struct ShiftMeter: Equatable, Sendable {
     let excludingUnpaidRest: IntervalSet?
 
     init(_ shift: ActualShift, now: Date) throws {
+        guard now >= shift.modified else { throw RestError.invalidTime }
         let bounds = try shift.bounds(at: now)
         let rest = try shift.rest.summary(in: bounds)
         self.rest = rest

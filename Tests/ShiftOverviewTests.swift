@@ -24,10 +24,10 @@ struct ShiftOverviewTests {
         let choice = try ShiftOverview(profile: a, selectedID: second.id, shifts: all, periods: [], now: at(20))
         #expect(choice.active.count == 2 && choice.profile == b)
         let target = try #require(choice.target)
-        try target.verify(second)
-        #expect(throws: TrackingError.wrongProfile) { try target.verify(first) }
+        try target.verify(second, now: at(20))
+        #expect(throws: TrackingError.wrongProfile) { try target.verify(first, now: at(20)) }
         try second.finish(at: at(21), revision: 1, now: at(21))
-        #expect(throws: TrackingError.stale) { try target.verify(second) }
+        #expect(throws: TrackingError.stale) { try target.verify(second, now: at(21)) }
         let remaining = try ShiftOverview(profile: b, selectedID: second.id,
                                           shifts: [first, second], periods: [], now: at(22))
         #expect(remaining.selected == first && remaining.profile == a)
@@ -83,5 +83,17 @@ struct ShiftOverviewTests {
         #expect(after.currentPlan == [available] && after.active.isEmpty)
         #expect(after.last?.id == closed.id && after.last?.change == .automaticEnd)
         #expect(closed.revision == 1)
+    }
+
+    @Test func oldTargetCannotCommitAfterClockRollbackOrExpiration() throws {
+        var work = try manual(a)
+        try work.rescheduleEnd(at(120), revision: 1, now: at(50))
+        let view = try ShiftOverview(profile: a, selectedID: nil, shifts: [work], periods: [], now: at(60))
+        let target = try #require(view.target)
+        #expect(throws: TrackingError.invalid) { try target.verify(work, now: at(40)) }
+        #expect(throws: TrackingError.inactive) { try target.verify(work, now: at(120)) }
+        #expect(throws: RestError.invalidTime) { try ShiftMeter(work, now: at(40)) }
+        #expect(throws: TrackingError.invalid) { try work.finish(at: at(40), revision: 2, now: at(40)) }
+        #expect(work.modified == at(50) && work.revision == 2)
     }
 }

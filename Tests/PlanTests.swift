@@ -96,6 +96,10 @@ struct PlanTests {
         #expect(entry.span.seconds == 36 * 3600)
         let conflicts = try PlanWindow.conflicts(in: a.periods + b.periods)
         #expect(conflicts.count == 2)
+        let unrelated = try PlanWindow.conflicts(in: a.periods + b.periods, involving: UUID())
+        #expect(unrelated.isEmpty)
+        let relevant = try PlanWindow.conflicts(in: a.periods + b.periods, involving: profile)
+        #expect(relevant == conflicts)
     }
 
     @Test func gapAndFoldAreExplicit() throws {

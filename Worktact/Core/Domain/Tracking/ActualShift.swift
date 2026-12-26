@@ -54,7 +54,7 @@ struct ActualShift: Identifiable, Equatable, Codable, Sendable {
     }
 
     func validate() throws {
-        guard revision > 0, revision < Int.max, created.timeIntervalSinceReferenceDate.isFinite,
+        guard revision > 0, revision < Int.max, created <= modified, created.timeIntervalSinceReferenceDate.isFinite,
               modified.timeIntervalSinceReferenceDate.isFinite, TimeZone(identifier: zone) != nil,
               source == .manual || planned != nil else { throw TrackingError.invalid }
         if let planned {
@@ -95,6 +95,7 @@ struct ActualShift: Identifiable, Equatable, Codable, Sendable {
     private mutating func update(_ reason: Change, phase: Phase, rest: BreakLedger,
                                  revision expected: Int, now: Date) throws {
         guard revision == expected, revision < Int.max else { throw TrackingError.stale }
+        guard now >= modified else { throw TrackingError.invalid }
         var draft = self
         draft.phase = phase
         draft.rest = rest
