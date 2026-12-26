@@ -32,6 +32,8 @@ for failure in result.get('testFailures', []):
                       'waiting for application to quiesce', 'loading snapshot', 'launching', 'terminating',
                       'check-reveal', 'check-terminated', 'check-foreground', 'check-create', 'check-profile',
                       'check-draft', 'check-resume', 'check-resumed', 'check-discard', 'check-dismissed', 'check-appearance',
+                      'check-selected-day', 'check-trial-profile', 'check-trial-pay', 'check-trial-method',
+                      'check-trial-discard', 'check-trial-forms', 'check-trial-field',
                       'check-profile-ready', 'Failed to scroll', 'Failed to synthesize event', 'Failed to get matching snapshot'):
         if condition in text:
             print('Failure type:', condition)

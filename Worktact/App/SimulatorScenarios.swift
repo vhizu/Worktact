@@ -7,12 +7,13 @@ enum SimulatorScenarios {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("-SyntheticUITest"), initial == FoundationState(),
               let raw = UserDefaults.standard.string(forKey: "SyntheticScenario"), UUID(uuidString: raw) != nil,
-              args.contains("-OverlappingSamples") || args.contains("-EmptyCalendar") else { return }
+              args.contains("-OverlappingSamples") || args.contains("-EmptyCalendar") || args.contains("-Editors")
+        else { return }
         let a = WorkProfile(name: "Sample A", zone: "UTC")
         let saved = try await repository.commit(.save(a), revision: initial.revision)
-        if args.contains("-EmptyCalendar") {
+        if args.contains("-EmptyCalendar") || args.contains("-Editors") {
             var preferences = saved.preferences
-            preferences.modules = [.schedule]
+            preferences.modules = args.contains("-Editors") ? [.earnings, .workspace] : [.schedule]
             _ = try await repository.commit(.configure(preferences), revision: saved.revision)
             return
         }

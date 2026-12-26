@@ -80,11 +80,12 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
-    private func openNameField(in app: XCUIApplication) -> XCUIElement {
+    private func openNameField(in app: XCUIApplication, scrollToField: Bool = false) -> XCUIElement {
         let field = app.descendants(matching: .any).matching(NSPredicate(
             format: "label == %@ AND (elementType == %d OR elementType == %d)",
             "Название", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
         )).firstMatch
+        if scrollToField { reveal(field, in: app) }
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         return field
@@ -289,7 +290,8 @@ final class FoundationUITests: XCTestCase {
         tapAction("calendar.builder", in: app)
         tapAction("builder.addDay", in: app)
         let day = app.buttons["builder.day.1"].firstMatch
-        XCTAssertTrue(day.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        reveal(day, in: app)
+        XCTAssertTrue(day.wait(for: \.isSelected, toEqual: true, timeout: 8), "check-selected-day")
         capture(app, "custom")
         tapAction("builder.newType", in: app)
         let save = app.buttons["editor.save"]
@@ -373,6 +375,48 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["calendar.builder"].wait(for: \.isEnabled, toEqual: true, timeout: 12))
         capture(app, "calendar")
         reveal(app.buttons["calendar.extra"], in: app)
+    }
+
+    @MainActor
+    func testTemporaryEditorsAreIsolatedFromSavedRecords() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString, "-Editors",
+                               "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launch()
+        let earnings = app.tabBars.buttons["Заработок"]
+        XCTAssertTrue(earnings.waitForExistence(timeout: 20), "check-trial-profile")
+        earnings.tap()
+        tapAction("preview.earnings", in: app)
+        let close = app.buttons["editor.cancel"].firstMatch
+        let save = app.buttons["editor.save"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 10), "check-trial-pay")
+        XCTAssertFalse(save.exists)
+        let menu = app.buttons["pay.system"].firstMatch
+        reveal(menu, in: app)
+        capture(app, "payRules")
+        menu.tap()
+        let option = app.buttons["Почасовая"].firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 8), "check-trial-method")
+        option.tap()
+        let rate = openNameField(in: app, scrollToField: true)
+        rate.typeText("Rate")
+        capture(app, "payInput")
+        XCTAssertFalse(save.exists)
+        close.tap()
+        let discard = app.buttons["Не сохранять"].firstMatch
+        XCTAssertTrue(discard.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-trial-discard")
+        discard.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+        app.tabBars.buttons["Работа"].tap()
+        tapAction("preview.workspace", in: app)
+        XCTAssertTrue(close.waitForExistence(timeout: 10), "check-trial-forms")
+        XCTAssertFalse(save.exists)
+        capture(app, "template")
+        tapAction("forms.template.add", in: app)
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "check-trial-field")
+        XCTAssertFalse(save.isEnabled)
+        capture(app, "field")
     }
 
     @MainActor
