@@ -19,7 +19,7 @@ struct HistoryPreview: Equatable, Sendable {
     let candidates: [PlannedPeriod]
     let warnings: [PlanWindow.Warning]
 
-    enum Choice: Equatable { case asPlanned, adjusted(WorkInterval) }
+    enum Choice: Equatable, Sendable { case asPlanned, adjusted(WorkInterval) }
 }
 
 /// The caller supplies the bounded set of planned starts, existing records
