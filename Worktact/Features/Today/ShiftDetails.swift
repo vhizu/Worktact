@@ -57,8 +57,10 @@ struct ShiftDetails: View {
                     totals(shift, at: date)
                 }
             case .finished(let span):
-                ShiftLine("Фактическое время", Text(verbatim: ShiftDisplay.interval(span, zone: shift.zone, exact: true)))
+                ShiftLine("Фактическое время", Text(verbatim: ShiftDisplay.interval(span, zone: shift.zone, exact: true, fractions: true)))
                 totals(shift, at: .now)
+                Text("Длительность смены и перерывов показана в полных секундах. Для расчётов сохранено точное время.")
+                    .font(.footnote).foregroundStyle(.secondary)
             case .skipped:
                 Label("Пропущено", systemImage: "minus.circle")
             }
@@ -135,9 +137,9 @@ struct ShiftDetails: View {
                 ShiftLine("Оплата", kind.paid ? Text("Оплачиваемый") : Text("Неоплачиваемый"))
                 if kind.countsTowardLimit { Text("Входит в общий лимит").font(Mono.detail) }
             }
-            ShiftLine("Начало", Text(verbatim: ShiftDisplay.stamp(item.start, zone: shift.zone, exact: true)))
+            ShiftLine("Начало", Text(verbatim: ShiftDisplay.stamp(item.start, zone: shift.zone, exact: true, fractions: true)))
             if let end = item.end {
-                ShiftLine("Окончание", Text(verbatim: ShiftDisplay.stamp(end, zone: shift.zone, exact: true)))
+                ShiftLine("Окончание", Text(verbatim: ShiftDisplay.stamp(end, zone: shift.zone, exact: true, fractions: true)))
                 ShiftLine("Длительность", Text(verbatim: ShiftDisplay.duration(end.timeIntervalSince(item.start))))
             } else if case .working = shift.phase {
                 Text("Перерыв идёт")

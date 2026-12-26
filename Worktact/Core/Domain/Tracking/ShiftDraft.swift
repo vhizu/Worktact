@@ -20,9 +20,12 @@ enum ShiftDisplay {
         return String(format: "%02lld:%02lld:%02lld", Int64(total / 3600), Int64(minutes), Int64(remainder))
     }
 
-    static func stamp(_ date: Date, zone: String, exact: Bool = false) -> String {
+    static func stamp(_ date: Date, zone: String, exact: Bool = false, fractions: Bool = false) -> String {
         let tz = TimeZone(identifier: zone) ?? .gmt
         var style = Date.FormatStyle(date: .abbreviated, time: exact ? .standard : .shortened, timeZone: tz)
+        if exact && fractions && date.timeIntervalSinceReferenceDate.rounded(.down) != date.timeIntervalSinceReferenceDate {
+            style = style.secondFraction(.fractional(3))
+        }
         let calendar = WorkCalendar(timeZone: tz)
         if let day = calendar.localDay(containing: date), let time = calendar.wallTime(at: date),
            let resolved = try? calendar.resolve(time, on: day), resolved.secondOccurrence != nil {
@@ -31,8 +34,9 @@ enum ShiftDisplay {
         return date.formatted(style)
     }
 
-    static func interval(_ span: WorkInterval, zone: String, exact: Bool = false) -> String {
-        stamp(span.start, zone: zone, exact: exact) + " – " + stamp(span.end, zone: zone, exact: exact)
+    static func interval(_ span: WorkInterval, zone: String, exact: Bool = false, fractions: Bool = false) -> String {
+        stamp(span.start, zone: zone, exact: exact, fractions: fractions) + " – " +
+        stamp(span.end, zone: zone, exact: exact, fractions: fractions)
     }
 
     static func offDays(before next: PlannedPeriod, from now: Date) -> Int? {

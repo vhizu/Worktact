@@ -54,6 +54,16 @@ struct ShiftOverviewTests {
         }
     }
 
+    @Test func detailShowsSubsecondBoundariesWithoutChangingElapsedTime() throws {
+        let span = try #require(WorkInterval(start: at(54.875), end: at(91.125)))
+        let actual = ShiftDisplay.interval(span, zone: "UTC", exact: true, fractions: true)
+        #expect(actual.contains("875") && actual.contains("125"))
+        #expect(ShiftDisplay.duration(span.seconds) == "00:00:36")
+        #expect(span.seconds == 36.25)
+        #expect(ShiftDisplay.stamp(at(60), zone: "UTC", exact: true, fractions: true) ==
+                ShiftDisplay.stamp(at(60), zone: "UTC", exact: true))
+    }
+
     @Test func displaySecondsReconcileWithoutChangingTimeForCalculations() throws {
         var work = try manual(a)
         let session = UUID()

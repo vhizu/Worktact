@@ -13209,6 +13209,23 @@
           }
         }
       }
+    },
+    "Длительность смены и перерывов показана в полных секундах. Для расчётов сохранено точное время.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Длительность смены и перерывов показана в полных секундах. Для расчётов сохранено точное время."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shift and break durations show whole seconds. Calculations use the exact times."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
