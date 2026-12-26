@@ -33,7 +33,7 @@ enum ShiftDatabase {
         }
     }
 
-    private static func unpack(_ row: Row, in db: Database) throws -> ActualShift {
+    static func unpack(_ row: Row, in db: Database) throws -> ActualShift {
         let bytes: Data = try row.decode(forColumn: "header")
         let header = try JSONDecoder().decode(ActualShift.self, from: bytes)
         let indexed = Projection(header)
