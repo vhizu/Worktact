@@ -208,7 +208,7 @@ struct BuilderReview: View {
                     }
                     if let conflict = proposal.outsideConflict {
                         MonoWarning("Пересечение за пределами предпросмотра")
-                        span(conflict)
+                        Text(verbatim: ShiftDisplay.interval(conflict, zone: source.policy.zone))
                     }
                     if !request.types.isEmpty {
                         DisclosureGroup("Новые и изменённые типы") {

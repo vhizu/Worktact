@@ -42,6 +42,23 @@ struct ScheduleDraftTests {
         }
     }
 
+    @Test func differentSparseCyclesMeetBeyondASeasonalWindow() throws {
+        let start = try day(1)
+        let now = try clock.dayInterval(on: start).start
+        let slot = try DaySlot(id: UUID(), type: type())
+        func sparse(_ count: Int) -> PlanVersion {
+            let cycle = Array(repeating: [DaySlot](), count: count - 1) + [[slot]]
+            return PlanVersion(id: UUID(), effective: start, pattern: .cycle(anchor: start, days: cycle))
+        }
+        let peer = PlanResolver(profile: UUID(), zone: "UTC", versions: [sparse(29)], changes: [])
+        let proposal = try resolver([]).propose(.insert(sparse(23)), now: now, peers: [peer], otherProfiles: {
+            try peer.resolve(in: $0).periods
+        })
+        let witness = try #require(proposal.outsideConflict)
+        #expect(clock.localDay(containing: witness.start) == start.adding(days: 23 * 29 - 1))
+        #expect(proposal.conflicts.count == 2)
+    }
+
     @Test func outgoingNightStillConflictsAfterDistantVersionSwitch() throws {
         let start = try day(2)
         let now = try clock.dayInterval(on: day(1)).start

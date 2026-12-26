@@ -26,6 +26,16 @@ extension PlanResolver {
         }
         let own = length(rule)
         guard own > 0 else { return IntervalSet([]) }
+        func reviewLength(alongside other: Int) -> Int {
+            // Infrequent shifts on two different cycles may meet only after
+            // many repetitions. Search a joint cycle where practical, without
+            // making preview time unbounded for large coprime lengths.
+            var a = own, b = other
+            while b > 0 { (a, b) = (b, a % b) }
+            let (joint, overflow) = (own / a).multipliedReportingOverflow(by: other)
+            let paired = overflow ? 3660 : min(3660, joint)
+            return max(400, max(own, other, paired) + 2)
+        }
         let offset = try rule.largestOffset()
         if own > 14 || offset > 0 {
             include(start, start.addingTimeInterval(Double(max(400, own + 2)) * 86400))
@@ -61,7 +71,7 @@ extension PlanResolver {
                     }
                 } else {
                     let from = max(start, effective)
-                    let count = max(400, own + 2, length(version) + 2)
+                    let count = reviewLength(alongside: length(version))
                     include(from, from.addingTimeInterval(Double(count) * 86400))
                 }
             }
