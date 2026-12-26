@@ -128,6 +128,7 @@ struct MonoEditorSheet<Content: View>: View {
                             .labelStyle(.iconOnly)
                             .frame(minWidth: 44, minHeight: 44)
                     }
+                    .accessibilityIdentifier("editor.cancel")
                     .disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {

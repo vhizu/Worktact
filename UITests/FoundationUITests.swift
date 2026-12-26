@@ -25,6 +25,49 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    private func openNameField(in app: XCUIApplication) -> XCUIElement {
+        let field = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label == %@ AND (elementType == %d OR elementType == %d)",
+            "Название", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
+        )).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        return field
+    }
+
+    @MainActor
+    func testDismissDraftAndChangeAppearance() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString,
+                               "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launch()
+        let create = app.buttons["create.profile"]
+        XCTAssertTrue(create.waitForExistence(timeout: 15))
+        reveal(create, in: app)
+        create.tap()
+        openNameField(in: app).typeText("Draft")
+        app.buttons["editor.cancel"].tap()
+        let discard = app.buttons["Не сохранять"]
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        capture(app, "discard")
+        discard.tap()
+        XCTAssertTrue(create.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["profiles.menu"].exists)
+        app.tabBars.buttons["Ещё"].tap()
+        let appearance = app.buttons["settings.appearance"]
+        reveal(appearance, in: app)
+        appearance.tap()
+        for key in ["dark", "light", "system"] {
+            let option = app.buttons["theme." + key]
+            XCTAssertTrue(option.waitForExistence(timeout: 5))
+            option.tap()
+            XCTAssertTrue(option.wait(for: \.isSelected, toEqual: true, timeout: 5))
+            capture(app, key)
+        }
+    }
+
+    @MainActor
     func testEnglishAndCardControls() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -60,11 +103,7 @@ final class FoundationUITests: XCTestCase {
         capture(app, "welcome")
         if !create.isHittable { app.swipeUp() }
         create.tap()
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND (elementType == %d OR elementType == %d)",
-            "Название", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)).firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("Sample")
+        openNameField(in: app).typeText("Sample")
         capture(app, "editor")
         let save = app.buttons["editor.save"]
         XCTAssertEqual(save.label, "Сохранить")
@@ -74,6 +113,7 @@ final class FoundationUITests: XCTestCase {
         checkTarget(menu)
         capture(app, "today")
         app.tabBars.buttons["Ещё"].tap()
+        capture(app, "modules")
         for id in ["schedule", "earnings", "workspace"] {
             let toggle = app.switches["module." + id].firstMatch
             reveal(toggle, in: app)

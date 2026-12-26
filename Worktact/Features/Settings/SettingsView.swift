@@ -34,6 +34,7 @@ struct SettingsView: View {
             }
             Section("Приложение") {
                 NavigationLink("Оформление") { AppearanceView() }
+                    .accessibilityIdentifier("settings.appearance")
                 NavigationLink("Карточки сегодня") { CardSettings() }
             }
             Section("Данные и безопасность") {
@@ -49,11 +50,24 @@ struct AppearanceView: View {
     @Environment(Session.self) private var session
     var body: some View {
         Form {
-            Picker("Тема", selection: session.binding(\.theme)) {
+            Section("Тема") {
                 ForEach(Theme.allCases, id: \.self) { theme in
-                    Text(theme.title).tag(theme)
+                    let selected = theme == session.state.preferences.theme
+                    Button {
+                        if !selected { session.configure { $0.theme = theme } }
+                    } label: {
+                        HStack {
+                            Text(theme.title).foregroundStyle(.primary)
+                            Spacer()
+                            if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                        }
+                        .frame(minHeight: Mono.minimumTarget)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("theme." + theme.rawValue)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-            }.pickerStyle(.inline)
+            }
             Picker("Акцент", selection: session.binding(\.accent)) {
                 ForEach(Accent.allCases, id: \.self) { accent in
                     Label { Text(accent.title) } icon: {

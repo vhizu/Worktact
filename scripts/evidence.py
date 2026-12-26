@@ -12,7 +12,8 @@ out = Path('out/evidence')
 out.mkdir(exist_ok=True)
 for test in json.loads((base / 'manifest.json').read_text()):
     for item in test['attachments']:
-        for screen in ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings', 'workspace'):
+        for screen in ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings',
+                       'workspace', 'modules', 'dark', 'light', 'system', 'discard'):
             if not item.get('suggestedHumanReadableName', '').startswith('synthetic-' + screen):
                 continue
             path = base / item['exportedFileName']
