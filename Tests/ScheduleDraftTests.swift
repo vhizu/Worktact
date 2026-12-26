@@ -81,6 +81,26 @@ struct ScheduleDraftTests {
         #expect(proposal.conflicts.count == 2 && proposal.checkedUntil < witness.start)
     }
 
+    @Test func splitShiftGapsAndUTCNamesPreserveSupplementalSearchBudget() throws {
+        let start = try day(1)
+        let now = try clock.dayInterval(on: start).start
+        let shared = try DaySlot(id: UUID(), type: type(9, 10))
+        let early = try DaySlot(id: UUID(), type: type(6, 7))
+        let late = try DaySlot(id: UUID(), type: type(18, 19))
+        let other = try DaySlot(id: UUID(), type: type(16, 17))
+        let own = PlanVersion(id: UUID(), effective: start, pattern: .cycle(
+            anchor: start, days: Array(repeating: [early, late], count: 60) + [[shared]]))
+        let next = PlanVersion(id: UUID(), effective: start, pattern: .cycle(
+            anchor: start, days: Array(repeating: [other], count: 66) + [[shared]]))
+        let peer = PlanResolver(profile: UUID(), zone: "GMT", versions: [next], changes: [])
+        let proposal = try resolver([]).propose(.insert(own), now: now, peers: [peer], otherProfiles: {
+            try peer.resolve(in: $0).periods
+        })
+        let witness = try #require(proposal.outsideConflict)
+        #expect(clock.localDay(containing: witness.start) == start.adding(days: 4086))
+        #expect(proposal.conflicts.count == 2)
+    }
+
     @Test func outgoingNightStillConflictsAfterDistantVersionSwitch() throws {
         let start = try day(2)
         let now = try clock.dayInterval(on: day(1)).start

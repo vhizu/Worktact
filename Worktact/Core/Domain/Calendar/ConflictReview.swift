@@ -79,14 +79,19 @@ extension PlanResolver {
                         // both real work zones, including overrides and folds.
                         let ownDays = try rule.occupancy(starting: first)
                         let peerDays = try version.occupancy(starting: first)
-                        let spread = zone == resolver.zone ? 0 : 2
+                        let fixedZero: Set<String> = ["UTC", "GMT", "Etc/UTC", "Etc/GMT", "GMT+0000", "UTC+0000"]
+                        let sameZone = tz == peerZone || (fixedZero.contains(zone) && fixedZero.contains(resolver.zone))
+                        let spread = sameZone ? 0 : 2
                         var budget = 128
                         for day in (count - 2)..<(joint + 2) {
                             if day % 1024 == 0 { try Task.checkCancellation() }
-                            guard let hours = ownDays[day % ownDays.count] else { continue }
+                            let hours = ownDays[day % ownDays.count]
+                            guard !hours.isEmpty else { continue }
                             guard ((day - spread)...(day + spread)).contains(where: {
-                                guard let otherHours = peerDays[$0 % peerDays.count] else { return false }
-                                return spread != 0 || hours.overlaps(otherHours)
+                                let otherHours = peerDays[$0 % peerDays.count]
+                                guard !otherHours.isEmpty else { return false }
+                                if spread != 0 { return true }
+                                return hours.contains { own in otherHours.contains { own.overlaps($0) } }
                             }) else { continue }
                             guard let date = first.adding(days: day) else { break }
                             if let stop, date >= stop { break }
@@ -104,10 +109,9 @@ extension PlanResolver {
 }
 
 private extension PlanVersion {
-    /// Coarse wall-clock envelope for each cycle position. Ignore disjoint
-    /// windows only when both jobs share a zone. A spillover from the previous
-    /// repetition reserves the whole day here. Only real intervals decide.
-    func occupancy(starting day: LocalDay) throws -> [Range<Int>?] {
+    /// Keep separate periods separate. Otherwise the gap in a split shift
+    /// would consume the supplementary search budget every day.
+    func occupancy(starting day: LocalDay) throws -> [[Range<Int>]] {
         let slots: [[DaySlot]]
         let position: Int
         switch pattern {
@@ -121,22 +125,23 @@ private extension PlanVersion {
             position = weekday - 1
         case .manual: throw PlanError.invalidRange
         }
-        var last = -1
+        var carry = 0
         func seconds(_ time: WallTime) -> Int { (time.hour * 60 + time.minute) * 60 + time.second }
-        var windows = Array<Range<Int>?>(repeating: nil, count: slots.count)
+        var windows = Array(repeating: [Range<Int>](), count: slots.count)
         for i in 0..<(slots.count * 2) {
             let index = (position + i) % slots.count
-            let continuation = last >= i
-            var lower = continuation ? 0 : 86400
-            var upper = continuation ? 86400 : 0
+            var hours: [Range<Int>] = []
+            if carry > 0 { hours.append(0..<min(carry, 86400)) }
+            carry = max(0, carry - 86400)
             for slot in slots[index] {
                 for period in slot.type.periods {
-                    last = max(last, i + period.endDayOffset)
-                    lower = min(lower, seconds(period.start))
-                    upper = max(upper, period.endDayOffset > 0 ? 86400 : seconds(period.end))
+                    try period.validate()
+                    let upper = period.endDayOffset * 86400 + seconds(period.end)
+                    hours.append(seconds(period.start)..<min(86400, upper))
+                    carry = max(carry, upper - 86400)
                 }
             }
-            if i >= slots.count && lower < upper { windows[i - slots.count] = lower..<upper }
+            if i >= slots.count { windows[i - slots.count] = hours }
         }
         return windows
     }
