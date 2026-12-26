@@ -23,10 +23,10 @@ enum FoundationArchive {
 
     static func decode(_ data: Data) throws -> FoundationState {
         guard data.count <= maximumBytes else { throw StoreFailure.invalid }
-        let box = try JSONDecoder().decode(Envelope.self, from: data)
+        let box = try ArchiveJSON.decode(Envelope.self, from: data)
         guard box.format == "Worktact", box.version == 1, box.schema == 1 else { throw StoreFailure.unsupported }
         guard Data(SHA256.hash(data: box.payload)) == box.digest else { throw StoreFailure.damaged }
-        let state = try JSONDecoder().decode(FoundationState.self, from: box.payload)
+        let state = try ArchiveJSON.decode(FoundationState.self, from: box.payload)
         try state.validate()
         return state
     }

@@ -60,7 +60,7 @@ struct WorkArchive: Sendable {
     mutating func next() throws -> TrackingRecord? {
         try Task.checkCancellation()
         guard let data = try rows?.next() else { return nil }
-        return try JSONDecoder().decode(TrackingRecord.self, from: data)
+        return try ArchiveJSON.decode(TrackingRecord.self, from: data)
     }
 
     static func encode(_ state: FoundationState,

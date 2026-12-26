@@ -3,6 +3,15 @@ import Testing
 @testable import Worktact
 
 struct WorkArchiveTests {
+    @Test func duplicateOrUnknownEnvelopeKeysAreRejectedEvenWithValidDigest() throws {
+        let data = try FoundationArchive.encode(FoundationState())
+        let original = String(decoding: data, as: UTF8.self)
+        for extra in [#""schema":1"#, #""sch\u0065ma":1"#, #""futureFlag":false"#] {
+            let corrupt = Data(("{" + extra + "," + original.dropFirst()).utf8)
+            #expect(throws: StoreFailure.damaged) { try WorkArchive(data: corrupt) }
+        }
+    }
+
     @Test func protectedMappingStreamsBeyondSingleRecordLimit() throws {
         var state = FoundationState()
         let profile = WorkProfile(name: "Sample", zone: "UTC")

@@ -3,6 +3,22 @@ import Testing
 @testable import Worktact
 
 struct FormHistoryTests {
+    @Test func archiveBoundaryRejectsRepeatedAnswerPropertiesAndExtraData() throws {
+        let value = FormValue.text("a:,[]\\\"{}🙂")
+        let stored = try JSONEncoder().encode(value)
+        #expect(try ArchiveJSON.decode(FormValue.self, from: stored) == value)
+        for raw in [
+            #"{"text":{"_0":"A","_0":"B"}}"#,
+            #"{"text":{"_0":"A","\u005f0":"B"}}"#,
+            #"{"text":{"_0":"A","other":"B"}}"#,
+            #"{"text":{"_0":"A"},"unknown":[]}"#
+        ] {
+            #expect(throws: StoreFailure.damaged) { try ArchiveJSON.decode(FormValue.self, from: Data(raw.utf8)) }
+        }
+        let repeated = Data(#"["schedule","schedule"]"#.utf8)
+        #expect(throws: StoreFailure.damaged) { try ArchiveJSON.decode(Set<Module>.self, from: repeated) }
+    }
+
     @Test func syntheticHourlyInspectionSurvivesRenameReorderAndRestart() throws {
         let fields = [
             FormField(label: "Ручей", kind: .line, required: true),
