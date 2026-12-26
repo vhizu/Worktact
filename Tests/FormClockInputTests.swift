@@ -55,6 +55,30 @@ struct FormClockInputTests {
         }
     }
 
+    @Test func historicalZoneWithOffsetSecondsRetainsTheDisplayedInstant() throws {
+        let source = FormValue.dateTime(unixSeconds: -2_615_690_416, zone: "Europe/Berlin")
+        let editor = try #require(FormClockInput(source))
+        #expect(editor.supportsPicker)
+        #expect(editor.replacing(.date, with: editor.face) == source)
+        #expect(editor.replacing(.time, with: editor.face) == source)
+    }
+
+    @Test func rollbackThroughMidnightPreservesLaterOccurrenceOnPreviousDate() throws {
+        let source = FormValue.dateTime(unixSeconds: 1_289_097_060, zone: "America/St_Johns")
+        let editor = try #require(FormClockInput(source))
+        #expect(editor.replacing(.date, with: editor.face) == source)
+        #expect(editor.replacing(.time, with: editor.face) == source)
+        let clock = WorkCalendar(timeZone: editor.zone)
+        let day = try #require(clock.localDay(containing: editor.instant))
+        let time = try #require(clock.wallTime(at: editor.instant))
+        let resolved = try clock.resolve(time, on: day)
+        #expect(resolved.date == editor.instant || resolved.secondOccurrence == editor.instant)
+        if let first = editor.alternate, let original = FormClockInput(first), original.instant < editor.instant {
+            #expect(resolved.date == original.instant)
+            #expect(resolved.secondOccurrence == editor.instant)
+        }
+    }
+
     @Test func neutralPickersKeepFoldOffsetAndRejectNonGregorianDates() throws {
         #expect(FormClockInput(.date(year: 1500, month: 2, day: 29)) == nil)
         let lower = try #require(FormClockInput(.dateTime(unixSeconds: -62_135_596_800, zone: "UTC")))

@@ -90,8 +90,21 @@ struct FormClockInput: Equatable, Sendable {
         case .date: return Self.seed(.date, now: selection, zone: Self.utc)
         case .time: return .time(hour: time.hour, minute: time.minute, second: time.second)
         case .dateTime(_, let identifier):
-            guard day.year > 1582 || (day.year == 1582 && (day.month > 10 || (day.month == 10 && day.day >= 15))),
-                  let resolved = try? WorkCalendar(timeZone: zone).resolve(time, on: day) else { return nil }
+            guard day.year > 1582 || (day.year == 1582 && (day.month > 10 || (day.month == 10 && day.day >= 15)))
+            else { return nil }
+            let originalOffset = zone.secondsFromGMT(for: instant)
+            let local = WorkCalendar(timeZone: zone)
+            // A repeated wall time can lie outside the first contiguous civil
+            // day. Preserve the current offset when it still maps exactly.
+            if let midnight = try? neutral.dayInterval(on: day).start {
+                let delta = time.hour * 3600 + time.minute * 60 + time.second - originalOffset
+                let candidate = midnight.addingTimeInterval(TimeInterval(delta))
+                if zone.secondsFromGMT(for: candidate) == originalOffset,
+                   local.localDay(containing: candidate) == day, local.wallTime(at: candidate) == time {
+                    return Self.stamp(candidate, identifier: identifier)
+                }
+            }
+            guard let resolved = try? local.resolve(time, on: day) else { return nil }
             if let later = resolved.secondOccurrence,
                zone.secondsFromGMT(for: later) == zone.secondsFromGMT(for: instant) {
                 return Self.stamp(later, identifier: identifier)

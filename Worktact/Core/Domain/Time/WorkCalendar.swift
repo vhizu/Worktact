@@ -78,7 +78,8 @@ struct WorkCalendar: Sendable {
                 matchingPolicy: .strict,
                 repeatedTimePolicy: policy,
                 direction: .forward
-            ), bounds.contains(date), calendar.date(date, matchesComponents: components)
+            ), bounds.contains(date), calendar.date(date, matchesComponents: components),
+               localDay(containing: date) == day
             else { return nil }
             return date
         }
@@ -89,12 +90,21 @@ struct WorkCalendar: Sendable {
         // side of the transition and round-trip the local clock explicitly.
         let before = timeZone.secondsFromGMT(for: bounds.start)
         let after = timeZone.secondsFromGMT(for: bounds.end.addingTimeInterval(-1))
-        if before != after, let origin = wallTime(at: bounds.start) {
-            let delta = (time.hour - origin.hour) * 3600
-                + (time.minute - origin.minute) * 60 + time.second - origin.second
-            for offset in [before, after] {
-                let candidate = bounds.start.addingTimeInterval(TimeInterval(delta + before - offset))
-                if bounds.contains(candidate), wallTime(at: candidate) == time, localDay(containing: candidate) == day {
+        // Some historical zones used offsets containing seconds, which can
+        // also produce no strict matches on an otherwise ordinary day.
+        // A rollback just after midnight may repeat the preceding date outside
+        // Foundation's first contiguous day interval. Check neighbouring offsets.
+        let tomorrow = timeZone.secondsFromGMT(for: bounds.end.addingTimeInterval(86400))
+        let yesterday = timeZone.secondsFromGMT(for: bounds.start.addingTimeInterval(-86400))
+        if before != after || after != tomorrow || before != yesterday || matches.isEmpty {
+            var neutral = calendar
+            neutral.timeZone = .gmt
+            let civil = DateComponents(year: day.year, month: day.month, day: day.day,
+                                       hour: time.hour, minute: time.minute, second: time.second)
+            guard let wall = neutral.date(from: civil) else { throw ResolutionError.nonexistentTime(day, time) }
+            for offset in Set([before, after, tomorrow, yesterday]) {
+                let candidate = wall.addingTimeInterval(TimeInterval(-offset))
+                if wallTime(at: candidate) == time, localDay(containing: candidate) == day {
                     matches.append(candidate)
                 }
             }
