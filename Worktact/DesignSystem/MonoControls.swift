@@ -1,0 +1,160 @@
+import SwiftUI
+
+struct MonoPrimaryStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    enum Emphasis {
+        case primary, secondary
+    }
+
+    private let emphasis: Emphasis
+
+    init(emphasis: Emphasis = .primary) {
+        self.emphasis = emphasis
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Mono.controlRadius, style: .continuous)
+        let destructive = configuration.role == .destructive
+        let filled = emphasis == .primary && !destructive
+        let inverse: Color = scheme == .dark ? .black : .white
+        let ink = destructive ? Mono.Status.error.color(in: scheme) : Mono.ink
+        return configuration.label
+            .font(Mono.action)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Mono.Space.inset)
+            .padding(.vertical, Mono.Space.row)
+            .frame(minWidth: Mono.minimumTarget, maxWidth: .infinity, minHeight: Mono.minimumTarget)
+            .foregroundStyle(filled ? inverse : ink)
+            .background(filled ? Mono.ink : Mono.surface, in: shape)
+            .overlay {
+                if !filled {
+                    shape.strokeBorder(ink.opacity(contrast == .increased ? 1 : 0.42))
+                }
+            }
+            .contentShape(shape)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.5)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+struct MonoField: View {
+    private let label: LocalizedStringKey
+    @Binding private var text: String
+    private let issue: LocalizedStringKey?
+
+    init(_ label: LocalizedStringKey, text: Binding<String>, issue: LocalizedStringKey? = nil) {
+        self.label = label
+        _text = text
+        self.issue = issue
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Mono.Space.tight) {
+            Text(label)
+                .font(Mono.detail)
+                .foregroundStyle(Mono.muted)
+                .accessibilityHidden(true)
+            TextField("", text: $text, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(1...5)
+                .frame(minHeight: Mono.minimumTarget)
+                .accessibilityLabel(Text(label))
+            if let issue {
+                MonoNotice(.error, issue)
+            }
+        }
+    }
+}
+
+/// The caller owns an isolated draft. A non-nil message keeps the sheet open on failure.
+struct MonoEditorSheet<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmingExit = false
+    @State private var saving = false
+    @State private var failure: LocalizedStringKey?
+    @State private var showingFailure = false
+    private let title: LocalizedStringKey
+    private let hasChanges: Bool
+    private let isValid: Bool
+    private let save: @MainActor () async -> LocalizedStringKey?
+    private let content: Content
+
+    init(
+        _ title: LocalizedStringKey,
+        hasChanges: Bool,
+        isValid: Bool,
+        save: @escaping @MainActor () async -> LocalizedStringKey?,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.title = title
+        self.hasChanges = hasChanges
+        self.isValid = isValid
+        self.save = save
+        self.content = content()
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                content
+            }
+            .disabled(saving)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена", role: .cancel) {
+                        if hasChanges {
+                            confirmingExit = true
+                        } else {
+                            dismiss()
+                        }
+                    }
+                    .disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if saving {
+                        ProgressView()
+                    } else {
+                        Button("Сохранить", action: commit)
+                            .disabled(!isValid || !hasChanges)
+                    }
+                }
+            }
+            .confirmationDialog("Сохранить изменения?", isPresented: $confirmingExit, titleVisibility: .visible) {
+                if isValid {
+                    Button("Сохранить", action: commit)
+                }
+                Button("Не сохранять", role: .destructive) { dismiss() }
+                Button("Продолжить редактирование", role: .cancel) { confirmingExit = false }
+            }
+            .alert("Ошибка", isPresented: $showingFailure, presenting: failure) { _ in
+                Button("Продолжить редактирование", role: .cancel) { showingFailure = false }
+            } message: { message in
+                Text(message)
+            }
+        }
+        .interactiveDismissDisabled(hasChanges || saving)
+    }
+
+    private func commit() {
+        guard isValid, hasChanges, !saving else { return }
+        saving = true
+        failure = nil
+        Task { @MainActor in
+            failure = await save()
+            saving = false
+            if failure == nil {
+                dismiss()
+            } else {
+                showingFailure = true
+            }
+        }
+    }
+}

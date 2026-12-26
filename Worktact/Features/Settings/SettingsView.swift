@@ -1,0 +1,149 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        List {
+            Section("Рабочие профили") {
+                NavigationLink {
+                    ProfilesView()
+                } label: {
+                    MonoRow(title: Text("Профили"), symbol: "briefcase",
+                            detail: session.state.current.map { Text(verbatim: $0.name) })
+                }
+            }
+            Section {
+                ForEach(Module.allCases, id: \.self) { module in
+                    Toggle(isOn: Binding(
+                        get: { session.state.preferences.modules.contains(module) },
+                        set: { enabled in
+                            session.configure {
+                                if enabled { $0.modules.insert(module) } else { $0.modules.remove(module) }
+                            }
+                        }
+                    )) {
+                        Label(module.title, systemImage: module.symbol)
+                    }
+                    .accessibilityIdentifier("module." + module.rawValue)
+                }
+            } header: {
+                Text("Модули")
+            } footer: {
+                Text("При отключении раздела его данные сохраняются.")
+            }
+            Section("Приложение") {
+                NavigationLink("Оформление") { AppearanceView() }
+                NavigationLink("Карточки сегодня") { CardSettings() }
+            }
+            Section("Данные и безопасность") {
+                NavigationLink("Резервные копии") { BackupView() }
+            }
+        }
+        .navigationTitle("Ещё")
+    }
+}
+
+struct AppearanceView: View {
+    @Environment(Session.self) private var session
+    var body: some View {
+        Form {
+            Picker("Тема", selection: session.binding(\.theme)) {
+                ForEach(Theme.allCases, id: \.self) { theme in
+                    Text(theme.title).tag(theme)
+                }
+            }.pickerStyle(.inline)
+            Picker("Акцент", selection: session.binding(\.accent)) {
+                ForEach(Accent.allCases, id: \.self) { accent in
+                    Label { Text(accent.title) } icon: {
+                        Image(systemName: "circle.fill").foregroundStyle(accent.color)
+                    }.tag(accent)
+                }
+            }.pickerStyle(.inline)
+            Toggle("Тактильный отклик", isOn: session.binding(\.haptics))
+            Button("Сбросить оформление") {
+                session.configure { $0.theme = .system; $0.accent = .mono }
+            }
+        }.navigationTitle("Оформление")
+    }
+}
+
+struct CardSettings: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        let available = session.state.preferences.availableCards
+        List {
+            Section {
+                ForEach(available) { card in
+                    VStack(alignment: .leading) {
+                    Toggle(isOn: Binding(get: { card.visible }, set: { value in
+                        session.configure { prefs in
+                            if let index = prefs.cards.firstIndex(where: { $0.id == card.id }) {
+                                prefs.cards[index].visible = value
+                            }
+                        }
+                    })) {
+                        Text(card.id.title)
+                    }
+                    if let index = available.firstIndex(of: card) {
+                        HStack {
+                            Button("Выше", systemImage: "arrow.up") { move(from: IndexSet(integer: index), to: index - 1) }
+                                .disabled(index == 0)
+                            Spacer()
+                            Button("Ниже", systemImage: "arrow.down") { move(from: IndexSet(integer: index), to: index + 2) }
+                                .disabled(index + 1 == available.count)
+                        }.buttonStyle(.borderless).frame(minHeight: 44)
+                    }
+                    }
+                }.onMove(perform: move)
+            } footer: {
+                Text("Карточки появляются, когда для них есть данные. Скрытие не выключает модуль.")
+            }
+            Button("Сбросить расположение") { session.configure { $0.cards = CardPlacement.initial } }
+        }
+        .navigationTitle("Карточки сегодня")
+        .toolbar { EditButton() }
+    }
+
+    private func move(from source: IndexSet, to destination: Int) {
+        session.configure { prefs in
+            var cards = prefs.availableCards
+            let ids = Set(cards.map(\.id))
+            cards.move(fromOffsets: source, toOffset: destination)
+            var order = cards.makeIterator()
+            prefs.cards = prefs.cards.map { ids.contains($0.id) ? order.next() ?? $0 : $0 }
+        }
+    }
+}
+
+struct ModuleSetup: View {
+    @Environment(Session.self) private var session
+    let module: Module
+    var body: some View {
+        List {
+            ProfileMenu()
+            if let profile = session.state.current {
+                Section {
+                    switch module {
+                    case .schedule:
+                        LabeledContent("Часовой пояс", value: profile.zone)
+                    case .earnings:
+                        if let currency = profile.currency {
+                            LabeledContent("Валюта", value: currency)
+                        } else {
+                            Text("Валюта не выбрана")
+                        }
+                    case .workspace:
+                        if !profile.notes.isEmpty { Text(verbatim: profile.notes) }
+                        else { Text("Добавьте описание работы в профиль.") }
+                    }
+                    Button("Изменить профиль") { session.editor = profile }
+                } header: { Text(verbatim: profile.name) }
+            } else {
+                Button("Создать профиль") { session.editor = WorkProfile() }
+            }
+        }
+        .navigationTitle(module.title)
+    }
+}

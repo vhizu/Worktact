@@ -1,0 +1,56 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct BackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.data] }
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents else { throw StoreFailure.invalid }
+        data = bytes
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+struct BackupView: View {
+    @Environment(Session.self) private var session
+    var body: some View {
+        List {
+            Section {
+                Button("Экспортировать копию") { Task { await session.prepareExport() } }
+                Button("Восстановить копию") { session.importing = true }
+            } footer: {
+                Text("Копия содержит профили и настройки без шифрования. Сохраните её в надёжном месте вне приложения. Удаление приложения может удалить локальные копии.")
+            }
+        }
+        .navigationTitle("Резервные копии")
+    }
+}
+
+struct BackupActions: ViewModifier {
+    @Bindable var session: Session
+    func body(content: Content) -> some View {
+        content
+            .fileExporter(isPresented: $session.exporting, document: session.exportFile, contentType: .data,
+                          defaultFilename: "Worktact.worktact") { result in
+                if case .failure = result { session.failure = "Не удалось записать копию" }
+                session.exportFile = nil
+            }
+            .fileImporter(isPresented: $session.importing, allowedContentTypes: [.data]) { result in
+                switch result {
+                case .success(let url): Task { await session.inspect(url) }
+                case .failure: session.failure = "Не удалось открыть файл"
+                }
+            }
+            .confirmationDialog("Заменить локальные данные?", isPresented: Binding(
+                get: { session.incoming != nil }, set: { if !$0 { session.incoming = nil } }
+            ), titleVisibility: .visible, presenting: session.incoming) { snapshot in
+                Button("Восстановить", role: .destructive) { Task { await session.restore(snapshot) } }
+                Button("Отмена", role: .cancel) {}
+            } message: { snapshot in
+                Text("Профилей в копии: \(snapshot.count). Перед заменой будет создана защитная копия.")
+            }
+    }
+}

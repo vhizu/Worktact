@@ -1,0 +1,71 @@
+name: Worktact
+options:
+  minimumXcodeGenVersion: 2.49.1
+  developmentLanguage: ru
+  deploymentTarget:
+    iOS: "26.0"
+configs:
+  Debug: debug
+  Release: release
+  LocalIPA: release
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift.git
+    revision: ba709ef3c4976c5bde0eea7e997d6a7e31ac1c8d
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: 1
+targets:
+  Worktact:
+    type: application
+    platform: iOS
+    sources: [Worktact]
+    dependencies:
+      - package: GRDB
+        product: GRDB
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.worktact.local
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        SWIFT_EMIT_LOC_STRINGS: YES
+      configs:
+        LocalIPA:
+          CODE_SIGNING_ALLOWED: NO
+          CODE_SIGNING_REQUIRED: NO
+          COPY_PHASE_STRIP: YES
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+  WorktactTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.worktact.tests
+    dependencies:
+      - target: Worktact
+  WorktactUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: app.worktact.uitests
+    dependencies:
+      - target: Worktact
+schemes:
+  Worktact:
+    build:
+      targets:
+        Worktact: all
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - WorktactTests
+        - WorktactUITests
