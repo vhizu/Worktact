@@ -1,6 +1,12 @@
 # Development checkpoint
 
-Foundation in progress. Initial privacy controls at 51f90a7. No gate has passed.
+Foundation PASS. Core in progress. Initial privacy controls at 51f90a7.
+
+## Accepted Foundation
+
+- Candidate 32cf74ba00902f77d2a1e1bf70908178e62ac8d8, [run 52005837597](https://github.com/vhizu/Worktact/actions/runs/52005837597). Independent Technical PASS, UI/UX PASS, coordinator PASS. Xcode 26.3, iOS 26.2. Pro 92/92 (76 pure, 9 storage, 4 migration, 3 UI), compact SE 3 3/3, zero failures or skips. Device build 8 unsigned arm64 passed. Scanned 36 commits, 175 file versions, seven packaged files, both languages and 28 synthetic screenshots.
+- UI-F05 through UI-F11 verified on both sizes, native profile editing, adaptive tabs, themes, module and card preferences, restart. UI-F12 low risk, wait for enabled launch controls before capturing the first screenshot. VoiceOver, Reduce Motion, extended accent and long-name matrix, real Files provider, device signing and physical installation remain for Integration and QA.
+- [7165e86](https://github.com/vhizu/Worktact/actions/runs/52009780169) checks isolated storage additions. Next connect tracking-v2, transactional backup and repository, implement calendar, editor, Today, rest and reminder flows, collect new native evidence and submit Core for separate reviews. Later gates remain open.
 
 ## Review record
 

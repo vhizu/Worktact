@@ -18,4 +18,4 @@ The Actions artifact Worktact-unsigned contains Worktact.ipa and SHA256SUMS. It 
 - Export, preview, cancel and confirm a restore using synthetic data. Check recovery through the local safety snapshot.
 - Check persistence after updating with the same team and identifier.
 
-Build 6 has local profiles, configuration, navigation and basic backup. The build has no extensions, cloud containers, shared groups or other privileged capabilities. App Store distribution, physical installation, re-signing, entitlements and upgrade continuity have not been validated.
+Build 8 is the accepted Foundation candidate with local profiles, configuration, navigation and basic backup. The build has no extensions, cloud containers, shared groups or other privileged capabilities. App Store distribution, physical installation, re-signing, entitlements and upgrade continuity have not been validated.
