@@ -169,11 +169,28 @@ struct CardSettings: View {
 
 struct ModuleSetup: View {
     @Environment(Session.self) private var session
+    @State private var preview: WorkProfile?
     let module: Module
     var body: some View {
         List {
             ProfileMenu()
             if let profile = session.state.current {
+                if module != .schedule {
+                    Section {
+                        Button { preview = profile } label: {
+                            if module == .earnings {
+                                MonoRow(title: Text("Проверить расчёт"), symbol: "function",
+                                        detail: Text("Ставки, надбавки, перерывы и удержания"))
+                            } else {
+                                MonoRow(title: Text("Собрать пробную форму"), symbol: "list.bullet.rectangle",
+                                        detail: Text("Настройка полей и пробное заполнение"))
+                            }
+                        }
+                        .accessibilityIdentifier("preview." + module.rawValue)
+                    } footer: {
+                        Text("Пробный режим. Данные не сохраняются.")
+                    }
+                }
                 Section {
                     switch module {
                     case .schedule:
@@ -195,5 +212,12 @@ struct ModuleSetup: View {
             }
         }
         .navigationTitle(module.title)
+        .sheet(item: $preview) { profile in
+            if module == .earnings {
+                PayRulesEditor(profileName: profile.name, zone: profile.zone, currencyCode: profile.currency, source: nil)
+            } else if module == .workspace, let zone = TimeZone(identifier: profile.zone) {
+                FormTemplateSheet(profileName: profile.name, zone: zone)
+            }
+        }
     }
 }

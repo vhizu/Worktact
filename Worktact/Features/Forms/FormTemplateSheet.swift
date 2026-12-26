@@ -75,13 +75,13 @@ struct FormTemplateSheet: View {
     @State private var preview = false
     @State private var ordering: EditMode = .inactive
     private let photos: FormPhotoAccess?
-    private let save: @MainActor (FormVersion?, FormDraft) async -> LocalizedStringKey?
+    private let save: (@MainActor (FormVersion?, FormDraft) async -> LocalizedStringKey?)?
 
     /// Use a nil base for a new template. A copy can supply a draft with fresh field IDs.
     init(
         profileName: String, zone: TimeZone, base: FormVersion? = nil, draft: FormDraft? = nil,
         photos: FormPhotoAccess? = nil,
-        save: @escaping @MainActor (FormVersion?, FormDraft) async -> LocalizedStringKey?
+        save: (@MainActor (FormVersion?, FormDraft) async -> LocalizedStringKey?)? = nil
     ) {
         _profileName = State(initialValue: profileName)
         _zone = State(initialValue: zone)
@@ -100,8 +100,11 @@ struct FormTemplateSheet: View {
 
     var body: some View {
         let valid = (try? draft.validate()) != nil && nextVersion != nil
-        MonoEditorSheet("Редактор шаблона", hasChanges: changed, isValid: valid, save: commit) {
+        MonoEditorSheet("Редактор шаблона", hasChanges: changed, isValid: valid, previewOnly: save == nil, save: commit) {
             Section {
+                if save == nil {
+                    MonoNotice(.info, "Пробный шаблон и введённые значения исчезнут при закрытии редактора.")
+                }
                 LabeledContent("Профиль") { Text(verbatim: profileName) }
                 MonoField("Название шаблона", text: $draft.title,
                           issue: !changed || draft.title.isFormLabel ? nil : FormInputIssue.title.message)
@@ -133,7 +136,9 @@ struct FormTemplateSheet: View {
                 }
             }
             Section {
-                if let nextVersion {
+                if save == nil {
+                    if valid { MonoNotice(.success, "Структура проверена. Откройте предпросмотр, чтобы заполнить форму.") }
+                } else if let nextVersion {
                     LabeledContent("Версия после сохранения") {
                         Text(changed ? nextVersion : (base?.number ?? 1), format: .number)
                     }
@@ -143,7 +148,7 @@ struct FormTemplateSheet: View {
                 } else {
                     MonoWarning("Невозможно создать следующую версию.")
                 }
-                if valid && changed {
+                if save != nil && valid && changed {
                     MonoNotice(.success, "Структура проверена. Можно сохранить шаблон.")
                 } else if !valid && !draft.fields.isEmpty && draft.title.isFormLabel {
                     MonoWarning("Проверьте параметры полей шаблона.")
@@ -212,7 +217,7 @@ struct FormTemplateSheet: View {
     }
 
     private func commit() async -> LocalizedStringKey? {
-        guard changed, nextVersion != nil, (try? draft.validate()) != nil else {
+        guard let save, changed, nextVersion != nil, (try? draft.validate()) != nil else {
             return "Проверьте параметры полей шаблона."
         }
         return await save(base, draft)

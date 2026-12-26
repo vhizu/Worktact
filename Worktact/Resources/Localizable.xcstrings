@@ -13005,6 +13005,159 @@
           }
         }
       }
+    },
+    "Закрыть пробный редактор и удалить введённые данные?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть пробный редактор и удалить введённые данные?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the preview and discard your input?"
+          }
+        }
+      }
+    },
+    "Пробный шаблон и введённые значения исчезнут при закрытии редактора.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробный шаблон и введённые значения исчезнут при закрытии редактора."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closing the editor discards this sample template and your input."
+          }
+        }
+      }
+    },
+    "Структура проверена. Откройте предпросмотр, чтобы заполнить форму.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Структура проверена. Откройте предпросмотр, чтобы заполнить форму."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The template is valid. Open the preview to try filling it in."
+          }
+        }
+      }
+    },
+    "Пробный расчёт не меняет начисления. Правила и пример исчезнут при закрытии.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробный расчёт не меняет начисления. Правила и пример исчезнут при закрытии."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This example has no effect on your earnings. Closing the editor discards the rules and the example."
+          }
+        }
+      }
+    },
+    "Проверить расчёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить расчёт"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try a calculation"
+          }
+        }
+      }
+    },
+    "Ставки, надбавки, перерывы и удержания": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ставки, надбавки, перерывы и удержания"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rates, premiums, breaks and deductions"
+          }
+        }
+      }
+    },
+    "Собрать пробную форму": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Собрать пробную форму"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try the form builder"
+          }
+        }
+      }
+    },
+    "Настройка полей и пробное заполнение": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройка полей и пробное заполнение"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configure fields and try filling them in"
+          }
+        }
+      }
+    },
+    "Пробный режим. Данные не сохраняются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробный режим. Данные не сохраняются."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview only. Your input is not saved."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

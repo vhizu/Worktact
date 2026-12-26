@@ -5,7 +5,7 @@ struct PayRulesEditor: View {
     let source: PayTimeline.Version?
     private let liveZone: String
     private let liveCurrency: String?
-    let save: @MainActor (PayTimeline.Version) async -> LocalizedStringKey?
+    let save: (@MainActor (PayTimeline.Version) async -> LocalizedStringKey?)?
     @State private var initial: PayVersionDraft
     @State private var initialSource: PayTimeline.Version?
     @State private var initialCurrency: String?
@@ -18,7 +18,7 @@ struct PayRulesEditor: View {
     @State private var specialDate: Date
 
     init(profileName: String, zone: String, currencyCode: String?, source: PayTimeline.Version?,
-         save: @escaping @MainActor (PayTimeline.Version) async -> LocalizedStringKey?) {
+         save: (@MainActor (PayTimeline.Version) async -> LocalizedStringKey?)? = nil) {
         self.profileName = profileName
         self.source = source
         liveZone = zone
@@ -57,8 +57,12 @@ struct PayRulesEditor: View {
             && draft.confirmed && draft.isFuture(.now)
             && (!draft.currencyChanged || draft.currencyConfirmed)
             && (!draft.zoneChanged || draft.zoneConfirmed)
-        MonoEditorSheet("Правила оплаты", hasChanges: draft != initial, isValid: valid, save: commit) {
+        let edited = draft != initial || sample != PayCheckSample(start: initial.effective)
+        MonoEditorSheet("Правила оплаты", hasChanges: edited, isValid: valid, previewOnly: save == nil, save: commit) {
             Section {
+                if save == nil {
+                    MonoNotice(.info, "Пробный расчёт не меняет начисления. Правила и пример исчезнут при закрытии.")
+                }
                 MonoRow(title: Text(verbatim: initialName), symbol: "briefcase",
                         detail: Text(verbatim: draft.zone))
                 if changedExternally { MonoWarning(conflictMessage) }
@@ -91,7 +95,7 @@ struct PayRulesEditor: View {
                         MonoWarning(validationMessage)
                     }
                 }
-                applicability
+                if save != nil { applicability }
             }
         }
         .environment(\.timeZone, zone)
@@ -109,7 +113,7 @@ struct PayRulesEditor: View {
     }
 
     private func commit() async -> LocalizedStringKey? {
-        guard !changedExternally else { return conflictMessage }
+        guard let save, !changedExternally else { return conflictMessage }
         do {
             let version = try draft.version(forSaveAt: .now)
             guard outcome?.request == PayCheckRequest(version: version, sample: sample),

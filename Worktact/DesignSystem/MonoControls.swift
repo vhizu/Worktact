@@ -83,6 +83,7 @@ struct MonoEditorSheet<Content: View>: View {
     private let title: LocalizedStringKey
     private let hasChanges: Bool
     private let isValid: Bool
+    private let previewOnly: Bool
     private let save: @MainActor () async -> LocalizedStringKey?
     private let content: Content
 
@@ -90,14 +91,20 @@ struct MonoEditorSheet<Content: View>: View {
         _ title: LocalizedStringKey,
         hasChanges: Bool,
         isValid: Bool,
+        previewOnly: Bool = false,
         save: @escaping @MainActor () async -> LocalizedStringKey?,
         @ViewBuilder content: () -> Content
     ) {
         self.title = title
         self.hasChanges = hasChanges
         self.isValid = isValid
+        self.previewOnly = previewOnly
         self.save = save
         self.content = content()
+    }
+
+    private var exitTitle: LocalizedStringKey {
+        previewOnly ? "Закрыть пробный редактор и удалить введённые данные?" : "Сохранить изменения?"
     }
 
     var body: some View {
@@ -135,22 +142,24 @@ struct MonoEditorSheet<Content: View>: View {
                     .accessibilityIdentifier("editor.cancel")
                     .disabled(saving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    if saving {
-                        ProgressView()
-                    } else {
-                        Button(action: commit) {
-                            Label("Сохранить", systemImage: "checkmark")
-                                .labelStyle(.iconOnly)
-                                .frame(minWidth: 44, minHeight: 44)
+                if !previewOnly {
+                    ToolbarItem(placement: .confirmationAction) {
+                        if saving {
+                            ProgressView()
+                        } else {
+                            Button(action: commit) {
+                                Label("Сохранить", systemImage: "checkmark")
+                                    .labelStyle(.iconOnly)
+                                    .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .accessibilityIdentifier("editor.save")
+                            .disabled(!isValid || !hasChanges)
                         }
-                        .accessibilityIdentifier("editor.save")
-                        .disabled(!isValid || !hasChanges)
                     }
                 }
             }
-            .confirmationDialog("Сохранить изменения?", isPresented: $confirmingExit, titleVisibility: .visible) {
-                if isValid {
+            .confirmationDialog(exitTitle, isPresented: $confirmingExit, titleVisibility: .visible) {
+                if isValid && !previewOnly {
                     Button("Сохранить", action: commit)
                 }
                 Button("Не сохранять", role: .destructive) { dismiss() }
@@ -166,7 +175,7 @@ struct MonoEditorSheet<Content: View>: View {
     }
 
     private func commit() {
-        guard isValid, hasChanges, !saving else { return }
+        guard !previewOnly, isValid, hasChanges, !saving else { return }
         saving = true
         failure = nil
         Task { @MainActor in
