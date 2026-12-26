@@ -148,11 +148,31 @@ extension PlanResolver {
         var conflicts = Set<OccurrenceKey>()
         var old = Set(before.periods.map(\.id))
         var new = Set(after.periods.map(\.id))
+        var checkedEdges = Set<OccurrenceKey>()
         func compare(_ window: PlanWindow, in range: WorkInterval) throws -> Set<OccurrenceKey> {
             let others = try otherProfiles(range).filter { $0.span.overlaps(range) }
             guard others.allSatisfy({ $0.id.profile != profile }) else { throw PlanError.wrongProfile }
             let plans = try PlanWindow.conflicts(in: window.periods + others, involving: profile)
-            return try plans.union(factConflicts(window.periods, range))
+            var result = try plans.union(factConflicts(window.periods, range))
+            // A shift on the last preview day can overlap a different job
+            // which starts only after midnight, beyond the visible window.
+            for item in window.periods where item.span.end > range.end && checkedEdges.insert(item.id).inserted {
+                var cursor = range.end
+                while cursor < item.span.end {
+                    try Task.checkCancellation()
+                    let end = min(item.span.end, cursor.addingTimeInterval(28 * 86400))
+                    guard let tail = WorkInterval(start: cursor, end: end) else { throw PlanError.invalidRange }
+                    let rest = try proposed.resolve(in: tail).periods + otherProfiles(tail)
+                    let collisions = rest.filter { $0.id != item.id && $0.span.overlaps(tail) }
+                    if !collisions.isEmpty {
+                        result.insert(item.id)
+                        result.formUnion(collisions.map(\.id))
+                    }
+                    result.formUnion(try factConflicts([item], tail))
+                    cursor = end
+                }
+            }
+            return result
         }
         conflicts.formUnion(try compare(after, in: span))
         var startsAdded = 0
@@ -195,13 +215,13 @@ extension PlanResolver {
                       previous.last(where: { $0.effective <= day })?.id != rule.id else { continue }
                 let visible = try calendar.dayInterval(on: day)
                 let sample = try proposed.resolve(in: visible)
-                for period in sample.periods {
-                    guard case let .rule(version, origin, _, _) = period.id.origin,
-                          version == rule.id, origin == day else { continue }
-                    let full = try proposed.resolve(in: period.span)
-                    let matches = try compare(full, in: period.span)
-                    if matches.contains(period.id) { conflicts.formUnion(matches) }
+                let targets = sample.periods.filter {
+                    guard case let .rule(version, origin, _, _) = $0.id.origin else { return false }
+                    return version == rule.id && origin == day
                 }
+                guard !targets.isEmpty else { continue }
+                let matches = try compare(sample, in: visible)
+                if targets.contains(where: { matches.contains($0.id) }) { conflicts.formUnion(matches) }
             }
         }
         let unresolved = Set(after.warnings.compactMap { warning -> OccurrenceKey? in

@@ -122,6 +122,24 @@ struct ScheduleDraftTests {
         #expect(throws: PlanError.invalidRange) { try draft.version() }
     }
 
+    @Test func nightAtEndOfPreviewChecksTheFollowingMorning() throws {
+        let start = try day(1)
+        let night = try DaySlot(id: UUID(), type: type(20,8,offset: 1))
+        let cycle = Array(repeating: [DaySlot](), count: 13) + [[night]]
+        let otherDay = try clock.dayInterval(on: day(15))
+        let other = UUID()
+        let span = try #require(WorkInterval(start: otherDay.start.addingTimeInterval(7 * 3600),
+                                             end: otherDay.start.addingTimeInterval(9 * 3600)))
+        let row = PlanChange(id: OccurrenceKey(profile: other, origin: .extra(UUID())),
+                             reason: "Example", operation: .extra("Day", 2, span))
+        let job = PlanResolver(profile: other, zone: "UTC", versions: [], changes: [row])
+        let now = try clock.dayInterval(on: start).start
+        let version = PlanVersion(id: UUID(), effective: start, pattern: .cycle(anchor: start, days: cycle))
+        let result = try resolver([]).propose(.insert(version), now: now, otherProfiles: { try job.resolve(in: $0).periods })
+        #expect(result.conflicts.count == 2 && result.conflicts.contains(row.id))
+        #expect(!span.overlaps(result.previewRange))
+    }
+
     @Test func cancellingFutureDaysOffChecksRestoredManualWorkOutsidePreview() throws {
         let later = try day(25)
         let slot = try DaySlot(id: UUID(), type: type(11,13))
