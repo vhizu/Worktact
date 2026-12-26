@@ -32,6 +32,35 @@ struct PayPeriodCalendarTests {
         #expect(try ArchiveJSON.decode(PayPeriodCalendar.self, from: data) == calendar)
     }
 
+    @Test func monthlyPayrollAndSpecialDaysUseTheExactCalendarDate() throws {
+        let zone = "America/St_Johns"
+        let book = try PayPeriodCalendar(id: UUID(), zone: zone, scheme: .monthly(startDay: 1), payments: [])
+        let special = try day(2009, 10, 31)
+        let anchor = try utc.dayInterval(on: day(2009, 11, 1)).start.addingTimeInterval(9000)
+        let work = try #require(WorkInterval(start: anchor.addingTimeInterval(-60), end: anchor.addingTimeInterval(120)))
+        let oct = try #require(try book.period(containing: work.end))
+        let nov = try #require(try book.period(containing: anchor))
+        #expect(oct.last == special && !oct.coverage.contains(anchor))
+        #expect(nov.first == special.adding(days: 1) && !nov.coverage.contains(work.start))
+        let currency = try PayCurrency("USD")
+        let rate = try PayMoney(amount: PayNumber("60"), currency: currency)
+        let base = UUID(), extra = UUID()
+        let rules = try PayRules(currency: currency, rounding: PayRounding(scale: 2, mode: .nearestEven),
+                                 overlap: .stack, bases: [.init(id: base, formula: .hourly(rate))],
+                                 additions: [.init(id: extra, formula: .premium(requiring: [.specialDay], rate: .hourly(rate)))],
+                                 deductions: [])
+        let v = PayTimeline.Version(id: UUID(), effective: oct.range.start, rules: rules, zone: zone,
+                                    night: nil, specialDays: [special], labels: [.init(component: base, text: "Rate"),
+                                                                              .init(component: extra, text: "Extra")])
+        let history = try v.editorTimeline()
+        for (period, expected) in [(oct, "4"), (nov, "1")] {
+            let pages = try PayClock.project(in: period, timeline: history, work: [.init(interval: work, breaks: [])],
+                                             eligibility: [:])
+            let result = try PayCalculator(snapshot: v).calculate(PayFacts(segments: pages.flatMap(\.segments)))
+            #expect(try result.net?.amount == PayNumber(expected))
+        }
+    }
+
     @Test func everyMonthlyStartSharesOneBoundaryAcrossYearAndLeapDay() throws {
         let reference = try utc.dayInterval(on: day(2023, 12, 31)).start
         for start in 1...31 {

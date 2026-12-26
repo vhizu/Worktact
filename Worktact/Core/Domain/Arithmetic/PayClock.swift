@@ -23,6 +23,15 @@ struct PayClock: Sendable {
         let segments: [PaySegment]
     }
 
+    /// Keep disjoint time fragments in their civil period. A period-based
+    /// component must be assessed once after accumulating all its segments.
+    static func project(in period: PayPeriodCalendar.Period, timeline: PayTimeline, work: [Work],
+                        eligibility: [PayMark: IntervalSet]) throws -> [Portion] {
+        try period.coverage.spans.flatMap {
+            try project(in: $0, timeline: timeline, work: work, eligibility: eligibility)
+        }
+    }
+
     /// The caller resolves overtime and custom eligibility from its explicit
     /// policies. Local night and special dates belong to the applied version.
     static func project(in period: WorkInterval, timeline: PayTimeline, work: [Work],
@@ -100,8 +109,10 @@ struct PayClock: Sendable {
             if !version.specialDays.isEmpty {
                 guard let first = clock.localDay(containing: span.start),
                       let last = clock.localDay(containing: span.end) else { throw Issue.unstableTime }
-                let dates = try version.specialDays.filter { first <= $0 && $0 <= last }
-                    .map { try clock.dayInterval(on: $0) }
+                let from = min(first, last).adding(days: -1) ?? min(first, last)
+                let through = max(first, last).adding(days: 1) ?? max(first, last)
+                let dates = try version.specialDays.filter { from <= $0 && $0 <= through }
+                    .flatMap { try clock.coverage(from: $0, through: $0).spans }
                 mark(.specialDay, IntervalSet(dates))
             }
         }

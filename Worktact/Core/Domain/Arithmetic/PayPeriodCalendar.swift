@@ -16,7 +16,9 @@ struct PayPeriodCalendar: Identifiable, Sendable, Equatable, Codable {
         let calendar: UUID
         let first: LocalDay
         let last: LocalDay
+        /// Only for reading candidate rows. Use coverage when assigning money.
         let range: WorkInterval
+        let coverage: IntervalSet
     }
 
     let id: UUID
@@ -96,12 +98,11 @@ struct PayPeriodCalendar: Identifiable, Sendable, Equatable, Codable {
             first = begin
             last = end
         }
-        let a = try calendar.dayInterval(on: first)
-        let b = try calendar.dayInterval(on: last)
-        guard let range = WorkInterval(start: a.start, end: b.end), range.contains(instant) else {
+        let coverage = try calendar.coverage(from: first, through: last)
+        guard let range = coverage.envelope, coverage.contains(instant) else {
             throw Problem.invalidDate
         }
-        return Period(calendar: id, first: first, last: last, range: range)
+        return Period(calendar: id, first: first, last: last, range: range, coverage: coverage)
     }
 
     func dueDates(for period: Period) throws -> [PayDueRule.Occurrence] {
