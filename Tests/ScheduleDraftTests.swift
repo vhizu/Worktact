@@ -42,6 +42,30 @@ struct ScheduleDraftTests {
         }
     }
 
+    @Test func outgoingNightStillConflictsAfterDistantVersionSwitch() throws {
+        let start = try day(2)
+        let now = try clock.dayInterval(on: day(1)).start
+        let boundary = try #require(start.adding(days: 1500))
+        let midnight = try clock.dayInterval(on: boundary).start
+        let off = PlanVersion(id: UUID(), effective: boundary, pattern: .manual([:]))
+        let slot = try DaySlot(id: UUID(), type: type(20, 8, offset: 1))
+        let rule = PlanVersion(id: UUID(), effective: start, pattern: .cycle(anchor: start, days: [[slot]]))
+        let other = UUID()
+        let key = OccurrenceKey(profile: other, origin: .extra(UUID()))
+        for hour in [7, 8] {
+            let range = try #require(WorkInterval(start: midnight.addingTimeInterval(Double(hour) * 3600),
+                                                 end: midnight.addingTimeInterval(9 * 3600)))
+            let extra = PlanChange(id: key, reason: "Test", operation: .extra("Extra", 0, range))
+            let peer = PlanResolver(profile: other, zone: "UTC", versions: [], changes: [extra])
+            let proposal = try resolver([off]).propose(.insert(rule), now: now, peers: [peer], otherProfiles: {
+                try peer.resolve(in: $0).periods
+            })
+            #expect(proposal.conflicts.contains(key) == (hour == 7))
+            #expect(proposal.conflicts.count == (hour == 7 ? 2 : 0))
+            if hour == 7 { #expect(proposal.outsideConflict?.end == midnight.addingTimeInterval(8 * 3600)) }
+        }
+    }
+
     @Test func sampleIsOnlyADraftAndTemplateEditDoesNotRewriteHistory() throws {
         let initial = try type()
         let later = try type(20,8,offset: 1,id: initial.typeID)

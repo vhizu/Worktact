@@ -175,6 +175,14 @@ struct TrackingStoreTests {
     }
 
     @Test func distantOtherProfileBlocksAnOverlappingRecurringRuleUntilConfirmed() async throws {
+        try await verifyDistantConflict(stopAtMidnight: false)
+    }
+
+    @Test func outgoingNightRequiresConsentEvenAfterAnotherVersionStarts() async throws {
+        try await verifyDistantConflict(stopAtMidnight: true)
+    }
+
+    private func verifyDistantConflict(stopAtMidnight: Bool) async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let db = try await store(0)
         let peer = WorkProfile(name: "B", zone: "UTC")
@@ -188,14 +196,21 @@ struct TrackingStoreTests {
         let range = try WorkCalendar(timeZone: .gmt).dayInterval(on: future)
         let extra = PlanChange(id: OccurrenceKey(profile: peer.id, origin: .extra(UUID())),
                                reason: "A", operation: .extra("Sample", 2, range))
-        let saved = try await db.perform(TrackingCommand(policy: other.policy, operation: .exception(extra)),
+        var saved = try await db.perform(TrackingCommand(policy: other.policy, operation: .exception(extra)),
                                          revision: state.revision)
+        if stopAtMidnight {
+            let off = PlanVersion(id: UUID(), effective: future, pattern: .manual([:]))
+            let plan = TrackingOperation.schedule(.insert(off), types: [])
+            let command = try await TrackingCommand(policy: db.editor(for: profile.id).policy, operation: plan)
+            saved = try await db.perform(command, revision: saved.state.revision)
+        }
         let owner = try await db.editor(for: profile.id)
-        let period = try WallPeriod(id: UUID(), start: #require(WallTime(hour: 7)),
-                                    end: #require(WallTime(hour: 8)), endDayOffset: 0)
+        let period = try WallPeriod(id: UUID(), start: #require(WallTime(hour: stopAtMidnight ? 20 : 7)),
+                                    end: #require(WallTime(hour: 8)), endDayOffset: stopAtMidnight ? 1 : 0)
         let type = ShiftTypeSnapshot(typeID: UUID(), versionID: UUID(), name: "X", colorRGB: 4, periods: [period])
         let slot = DaySlot(id: UUID(), type: type)
-        let rule = PlanVersion(id: UUID(), effective: owner.today, pattern: .cycle(anchor: owner.today, days: [[slot]]))
+        let day = try #require(owner.today.adding(days: stopAtMidnight ? 1 : 0))
+        let rule = PlanVersion(id: UUID(), effective: day, pattern: .cycle(anchor: owner.today, days: [[slot]]))
         let review = try await db.preview(.insert(rule), policy: owner.policy)
         #expect(review.conflicts.contains(extra.id))
         let operation = TrackingOperation.schedule(.insert(rule), types: [type])

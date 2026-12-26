@@ -30,6 +30,12 @@ extension PlanResolver {
         if own > 14 || offset > 0 {
             include(start, start.addingTimeInterval(Double(max(400, own + 2)) * 86400))
         }
+        if stop != nil, offset > 0 {
+            // Resolve the final instant under the outgoing rule. This picks up
+            // every interval still crossing the boundary, including multi-day
+            // ones. The proposal checks their entire tails against plans and facts.
+            include(limit.addingTimeInterval(-1), limit)
+        }
         for resolver in peers + [self] {
             try Task.checkCancellation()
             for change in resolver.changes {
