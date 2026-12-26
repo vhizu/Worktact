@@ -40,7 +40,7 @@ jobs:
           retention-days: 7
   simulator:
     runs-on: macos-15-intel
-    timeout-minutes: 65
+    timeout-minutes: 85
     strategy:
       fail-fast: false
       matrix:

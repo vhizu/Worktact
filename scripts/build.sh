@@ -46,13 +46,27 @@ print(max(choices))')
   else
     compact="$simulator"
   fi
-  xcrun simctl ui "$compact" appearance dark
-  xcrun simctl ui "$compact" content_size accessibility-large
-  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact,arch=$architecture" \
-    -parallel-testing-enabled NO -resultBundlePath out/Compact.xcresult \
-    -only-testing:WorktactUITests -quiet test-without-building || outcome=$?
-  python3 scripts/test-summary.py out/Compact.xcresult || outcome=$?
-  xcrun simctl shutdown "$compact"
+  for attempt in 1 2; do
+    xcrun simctl ui "$compact" appearance dark
+    xcrun simctl ui "$compact" content_size accessibility-large
+    buildStatus=0
+    reportStatus=0
+    xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact,arch=$architecture" \
+      -parallel-testing-enabled NO -resultBundlePath out/Compact.xcresult \
+      -only-testing:WorktactUITests -quiet test-without-building || buildStatus=$?
+    python3 scripts/test-summary.py out/Compact.xcresult || reportStatus=$?
+    xcrun simctl shutdown "$compact"
+    if [ "$attempt" = 1 ] && [ "$reportStatus" = 75 ] && [ "$buildStatus" != 0 ]; then
+      echo "One fresh simulator after accessibility startup failure, running the entire Compact suite"
+      mv out/Compact.xcresult out/InitializationFailure.xcresult
+      compact=$(xcrun simctl create Worktact-Compact-Retry "$compactDevice" "$runtime")
+      xcrun simctl bootstatus "$compact" -b >/dev/null
+      continue
+    fi
+    if [ "$buildStatus" != 0 ]; then outcome=$buildStatus; fi
+    if [ "$reportStatus" != 0 ]; then outcome=$reportStatus; fi
+    break
+  done
   exit "$outcome"
   ;;
 evidence)

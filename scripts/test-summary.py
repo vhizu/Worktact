@@ -38,6 +38,13 @@ for failure in result.get('testFailures', []):
 if result.get('failedTests'):
     for tree in report('tests').get('testNodes', []):
         walk(tree)
+    failures = result.get('testFailures') or []
+    if (Path(sys.argv[1]).name == 'Compact.xcresult' and result.get('passedTests') == 0
+            and result.get('skippedTests') == 0 and result['failedTests'] == 1 and len(failures) == 1
+            and (failures[0].get('testName') or '').startswith('WorktactUITests-Runner (')
+            and 'Timed out waiting for AX loaded notification' in (failures[0].get('failureText') or '')):
+        print('Simulator accessibility initialization failed before any UI scenario')
+        sys.exit(75)
     sys.exit('One or more tests failed')
 if not result.get('passedTests') or result.get('skippedTests'):
     sys.exit('Missing tests or skipped scenarios')
