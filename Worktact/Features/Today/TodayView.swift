@@ -24,6 +24,11 @@ struct TodayView: View {
                         Button("Обновить") { Task { await session.refreshWork() } }
                             .buttonStyle(MonoPrimaryStyle())
                     }
+                    NavigationLink {
+                        WorkHistory(profile: profile)
+                    } label: {
+                        MonoRow(title: Text("История смен"), symbol: "clock.arrow.circlepath")
+                    }.accessibilityIdentifier("work.history")
                     Button("Изменить профиль") { session.editor = profile }
                         .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
                     NavigationLink { CardSettings() } label: {

@@ -92,6 +92,7 @@ struct ProfilesView: View {
                             Label("Основной профиль", systemImage: "star")
                         }
                         Button("Изменить профиль") { session.editor = profile }
+                        NavigationLink("История смен") { WorkHistory(profile: profile) }
                         Button("Архивировать", role: .destructive) { pending = profile }
                     } label: {
                         MonoRow(title: Text(verbatim: profile.name), symbol: profile.icon.rawValue,
@@ -107,6 +108,7 @@ struct ProfilesView: View {
                         DisclosureGroup(profile.name) {
                             Text(verbatim: profile.notes)
                             Text(verbatim: profile.zone)
+                            NavigationLink("История смен") { WorkHistory(profile: profile) }
                             Button("Вернуть в работу") { session.send(.archive(profile.id, false)) }
                         }
                     }

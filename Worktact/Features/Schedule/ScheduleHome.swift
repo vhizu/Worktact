@@ -289,6 +289,7 @@ struct ScheduleHome: View {
                         LabeledContent("Отработано", value: summary.worked.map(workDuration) ?? "—")
                         if !summary.needsCorrection.isEmpty { MonoWarning("Уточните время перерывов") }
                     }
+                    NavigationLink("Статистика за период") { WorkStatistics(profile: item) }
                 } else { MonoWarning("Проверьте системное время и обновите данные.") }
             }
         }
