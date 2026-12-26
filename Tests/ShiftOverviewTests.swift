@@ -1,0 +1,87 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+struct ShiftOverviewTests {
+    private let a = UUID()
+    private let b = UUID()
+    private let kind = UUID()
+    private func at(_ seconds: Double) -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
+
+    private func manual(_ profile: UUID, paid: Bool = false, end: Date? = nil) throws -> ActualShift {
+        let sample = BreakKind(id: kind, name: "Sample", paid: paid, countsTowardLimit: true, targetSeconds: 10)
+        return try ActualShift(id: UUID(), profile: profile, zone: "UTC", planned: nil, source: .manual,
+                               phase: .working(start: at(0), deadline: end),
+                               policy: BreakPolicy(kinds: [sample], defaultKind: kind), now: at(0))
+    }
+
+    @Test func simultaneousShiftsRequireAnExplicitTarget() throws {
+        let first = try manual(a)
+        var second = try manual(b)
+        let all = [first,second]
+        let empty = try ShiftOverview(profile: a, selectedID: nil, shifts: all, periods: [], now: at(20))
+        #expect(empty.needsSelection && empty.target == nil)
+        let choice = try ShiftOverview(profile: a, selectedID: second.id, shifts: all, periods: [], now: at(20))
+        #expect(choice.active.count == 2 && choice.profile == b)
+        let target = try #require(choice.target)
+        try target.verify(second)
+        #expect(throws: TrackingError.wrongProfile) { try target.verify(first) }
+        try second.finish(at: at(21), revision: 1, now: at(21))
+        #expect(throws: TrackingError.stale) { try target.verify(second) }
+        let remaining = try ShiftOverview(profile: b, selectedID: second.id,
+                                          shifts: [first, second], periods: [], now: at(22))
+        #expect(remaining.selected == first && remaining.profile == a)
+        #expect(remaining.target != target)
+    }
+
+    @Test func activeRestOverridesShiftCountdownAndKeepsSignedOverrun() throws {
+        for paid in [false, true] {
+            var work = try manual(a, paid: paid, end: at(100))
+            let before = try ShiftMeter(work, now: at(10))
+            #expect(before.primary == .working(elapsed: 10, remaining: 90))
+            let id = UUID()
+            try work.editRest(revision: 1, now: at(20)) { ledger, bounds in
+                try ledger.start(id: id, kind: kind, in: bounds)
+            }
+            let during = try ShiftMeter(work, now: at(50))
+            #expect(during.primary == .resting(elapsed: 30, targetRemaining: -20))
+            #expect(during.workSeconds == 20 && during.progress == 0.5)
+            #expect(during.rest.remainingSeconds == nil)
+            #expect(during.excludingUnpaidRest?.seconds == (paid ? 50 : 20))
+            let ended = try ShiftMeter(work, now: at(110))
+            #expect(ended.primary == .finished && ended.rest.needsCorrection?.id == id)
+            #expect(ended.excludingUnpaidRest == nil && ended.workSeconds == nil)
+        }
+    }
+
+    @Test func manualUnknownEndAndBackwardsClock() throws {
+        let work = try manual(a)
+        let meter = try ShiftMeter(work, now: at(40))
+        #expect(meter.primary == .working(elapsed: 40, remaining: nil))
+        #expect(meter.progress == nil && meter.rest.limitSeconds == nil)
+        let earlier = try ShiftOverview(profile: a, selectedID: nil, shifts: [work], periods: [], now: at(-1))
+        #expect(earlier.clockIssues == [work.id] && earlier.target == nil)
+        #expect(throws: RestError.invalidTime) { try ShiftMeter(work, now: at(-1)) }
+    }
+
+    @Test func closedOrSkippedPlanDoesNotBecomeUpcomingAgain() throws {
+        let span = try #require(WorkInterval(start: at(10), end: at(20)))
+        func planned(_ profile: UUID) -> PlannedPeriod {
+            PlannedPeriod(id: OccurrenceKey(profile: profile, origin: .extra(UUID())),
+                          title: "Example", colorRGB: 0, span: span, zone: "UTC",
+                          typeVersion: nil, source: .extra, repeatedStart: nil, repeatedEnd: nil)
+        }
+        let skipped = planned(a)
+        let available = planned(a)
+        let fact = try ActualShift(id: UUID(), profile: a, zone: "UTC", planned: skipped, source: .manual,
+                                   phase: .skipped, policy: BreakPolicy(kinds: []), now: at(0))
+        let rows = [skipped, available, available, planned(b)]
+        let upcoming = try ShiftOverview(profile: a, selectedID: nil, shifts: [fact], periods: rows, now: at(5))
+        #expect(upcoming.upcoming == available && upcoming.last == nil)
+        let closed = try manual(a, end: at(12))
+        let after = try ShiftOverview(profile: a, selectedID: nil, shifts: [fact,closed], periods: rows, now: at(13))
+        #expect(after.currentPlan == [available] && after.active.isEmpty)
+        #expect(after.last?.id == closed.id && after.last?.change == .automaticEnd)
+        #expect(closed.revision == 1)
+    }
+}
