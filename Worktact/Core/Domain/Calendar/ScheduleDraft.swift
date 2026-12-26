@@ -81,6 +81,10 @@ struct ScheduleProposal: Equatable, Sendable {
     let affectedSince: LocalDay
     let previewRange: WorkInterval
     let window: PlanWindow
+    /// When a version moves, also preview the other boundary. Distant
+    /// boundaries never cause every intervening year to be materialized.
+    let additionalRange: WorkInterval?
+    let additionalWindow: PlanWindow?
     let replaced: Set<OccurrenceKey>
     let added: Set<OccurrenceKey>
     let conflicts: Set<OccurrenceKey>
@@ -128,18 +132,27 @@ extension PlanResolver {
         }
         next.sort { $0.effective < $1.effective }
         guard let first = affected.min(), let last = affected.max() else { throw PlanError.invalidRange }
-        let previewStart = incoming?.effective ?? first
-        guard let limit = previewStart.adding(days: days),
-              let span = try WorkInterval(start: calendar.dayInterval(on: previewStart).start,
-                                          end: calendar.dayInterval(on: limit).start)
-        else { throw PlanError.invalidRange }
-        let before = try resolve(in: span)
+        let previewStart = max(first, today)
+        let span = try calendar.span(starting: previewStart, days: days)
+        let additional = last > previewStart ? try calendar.span(starting: last, days: days) : nil
         let proposed = PlanResolver(profile: profile, zone: zone, versions: next, changes: changes)
         let after = try proposed.resolve(in: span)
+        let extra = try additional.map { try proposed.resolve(in: $0) }
         guard otherProfiles.allSatisfy({ $0.id.profile != profile }) else { throw PlanError.wrongProfile }
-        let conflicts = try PlanWindow.conflicts(in: after.periods + otherProfiles.filter { $0.span.overlaps(span) })
-        let old = Set(before.periods.map(\.id))
-        let new = Set(after.periods.map(\.id))
+        let before = try resolve(in: span)
+        var conflicts = Set<OccurrenceKey>()
+        var old = Set(before.periods.map(\.id))
+        var new = Set(after.periods.map(\.id))
+        func compare(_ window: PlanWindow, in range: WorkInterval) throws {
+            let others = otherProfiles.filter { $0.span.overlaps(range) }
+            conflicts.formUnion(try PlanWindow.conflicts(in: window.periods + others))
+        }
+        try compare(after, in: span)
+        if let additional, let extra {
+            old.formUnion(try resolve(in: additional).periods.map(\.id))
+            new.formUnion(extra.periods.map(\.id))
+            try compare(extra, in: additional)
+        }
         let unresolved = Set(after.warnings.compactMap { warning -> OccurrenceKey? in
             guard case .missingTarget(let key) = warning else { return nil }
             return key
@@ -151,8 +164,36 @@ extension PlanResolver {
             }
         }
         return ScheduleProposal(versions: next, affectedSince: first, previewRange: span,
-                                window: after, replaced: old.subtracting(new),
+                                window: after, additionalRange: additional, additionalWindow: extra,
+                                replaced: old.subtracting(new),
                                 added: new.subtracting(old), conflicts: conflicts, unresolved: unresolved,
                                 untilExclusive: next.first { $0.effective > last }?.effective)
+    }
+}
+
+extension WorkCalendar {
+    /// Resolve civil dates inside the window, avoiding a dependency on the
+    /// existence of the following day (e.g. the dateline change in Apia).
+    func span(starting first: LocalDay, days: Int) throws -> WorkInterval {
+        guard days > 0, let last = first.adding(days: days - 1) else { throw PlanError.invalidRange }
+        var left = first
+        var right = last
+        while left <= right {
+            let start: Date
+            do { start = try dayInterval(on: left).start }
+            catch ResolutionError.nonexistentDay {
+                guard let next = left.adding(days: 1) else { break }
+                left = next
+                continue
+            }
+            do {
+                if let span = try WorkInterval(start: start, end: dayInterval(on: right).end) { return span }
+                break
+            } catch ResolutionError.nonexistentDay {
+                guard let prior = right.adding(days: -1) else { break }
+                right = prior
+            }
+        }
+        throw PlanError.invalidRange
     }
 }

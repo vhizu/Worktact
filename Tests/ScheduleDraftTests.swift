@@ -48,7 +48,7 @@ struct ScheduleDraftTests {
         draft.anchor = try day(1)
         try draft.fill(.twoTwo, with: type())
         let version = try draft.version()
-        let now = try clock.dayInterval(on: day(10)).start
+        let now = try clock.dayInterval(on: day(3)).start
         let proposed = try resolver([]).propose(.insert(version), now: now)
         let preview = try resolver(proposed.versions).resolve(in: proposed.previewRange)
         #expect(preview == proposed.window)
@@ -120,5 +120,46 @@ struct ScheduleDraftTests {
         draft.mode = .manual
         draft.manual[try day(1)] = []
         #expect(throws: PlanError.invalidRange) { try draft.version() }
+    }
+
+    @Test func movingAChangeLaterIncludesConflictsOnRestoredDays() throws {
+        let first = try day(1)
+        let slot = try DaySlot(id: UUID(), type: type())
+        let base = PlanVersion(id: UUID(), effective: first, pattern: .cycle(anchor: first, days: [[slot]]))
+        let off = try ScheduleDraft(effective: day(3)).version()
+        let delayed = try ScheduleDraft(effective: day(25)).version()
+        let other = UUID()
+        let otherDay = try day(3)
+        let otherSlot = try DaySlot(id: UUID(), type: type(10,11))
+        let work = PlanVersion(id: UUID(), effective: otherDay, pattern: .manual([otherDay: [otherSlot]]))
+        let overlap = try PlanResolver(profile: other, zone: "UTC", versions: [work], changes: [])
+            .resolve(in: clock.dayInterval(on: otherDay))
+        let now = try clock.dayInterval(on: day(2)).start
+        let changed = try resolver([base,off]).propose(.revise(futureID: off.id, replacement: delayed),
+                                                       now: now, otherProfiles: overlap.periods)
+        #expect(changed.conflicts.count == 2)
+        #expect(changed.added.count == 14)
+        #expect(changed.additionalWindow?.periods.isEmpty == true)
+        #expect(clock.localDay(containing: changed.previewRange.start) == otherDay)
+    }
+
+    @Test func backdatedSetupShowsUpcomingDays() throws {
+        let now = try clock.dayInterval(on: day(31)).start
+        let version = try ScheduleDraft(effective: day(1)).version()
+        let proposal = try resolver([]).propose(.insert(version), now: now)
+        #expect(proposal.previewRange.start == now)
+        #expect(proposal.previewRange.seconds == 14 * 24 * 3600)
+        #expect(proposal.affectedSince == version.effective)
+    }
+
+    @Test func missingExclusiveEndDoesNotBreakPreview() throws {
+        let zone = try #require(TimeZone(identifier: "Pacific/Apia"))
+        let local = WorkCalendar(timeZone: zone)
+        let start = try #require(LocalDay(year: 2011, month: 12, day: 16))
+        let range = try local.span(starting: start, days: 14)
+        #expect(range.seconds == 14 * 24 * 3600)
+        #expect(local.localDay(containing: range.end)?.day == 31)
+        let withMissingDay = try local.span(starting: start, days: 15)
+        #expect(range == withMissingDay)
     }
 }
