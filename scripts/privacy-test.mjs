@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -30,13 +30,32 @@ try {
   const email = '1+vhizu' + '@' + 'users.noreply.github.com'
   git('config','user.email',email)
   git('config','worktact.publicAuthor',email)
+  mkdirSync('Tests')
+  // Span two object batches. Exercise both renamed and already tracked content.
+  for (let i=0; i<35; i++) writeFileSync('Tests/Fixture'+i+'.swift','Synthetic '+i)
+  git('add','Tests')
+  git('commit','-m','Synthetic batches')
+  history(git('rev-parse','HEAD'))
+  writeFileSync('forbidden.db','Synthetic 1')
+  git('add','forbidden.db')
+  git('commit','-m','Same blob at different path')
+  assert.throws(()=>history(git('rev-parse','HEAD')),/path/)
+  git('checkout','-b','tracked','HEAD^')
   for (const value of ['clean',marker,'removed']) {
     writeFileSync('README.md', value)
     git('add','README.md')
     git('commit','-m','Synthetic history')
     const head = git('rev-parse','HEAD')
     if (value==='clean') history(head)
-    else assert.throws(()=>history(head),/content rule/)
+    else {
+      assert.throws(()=>history(head),/content rule/)
+      if (value===marker) {
+        const original = git('rev-parse','HEAD:README.md')
+        const safe = git('rev-parse','HEAD^:README.md')
+        git('replace',original,safe)
+        assert.throws(()=>history(head),/content rule/)
+      }
+    }
   }
 } finally {
   process.chdir(start)
