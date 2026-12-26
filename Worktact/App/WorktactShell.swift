@@ -13,7 +13,13 @@ struct WorktactShell: View {
             }
             ForEach(Module.allCases.filter(modules.contains), id: \.self) { module in
                 Tab(value: Page.module(module)) {
-                    NavigationStack { ModuleSetup(module: module) }
+                    NavigationStack {
+                        if module == .schedule, let profile = session.state.current {
+                            ScheduleHome(profile: profile).id(profile.id)
+                        } else {
+                            ModuleSetup(module: module)
+                        }
+                    }
                 } label: {
                     Label(module.title, systemImage: module.symbol)
                 }

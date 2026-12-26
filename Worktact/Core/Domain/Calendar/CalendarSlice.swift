@@ -1,0 +1,50 @@
+import Foundation
+
+struct CalendarSlice: Sendable {
+    let page: TrackingPage
+    let days: [PlanDay]
+    let ids: Set<UUID>
+    let zone: String
+
+    static func month(of date: Date, in zone: String) throws -> WorkInterval {
+        guard let tz = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
+        let clock = WorkCalendar(timeZone: tz)
+        guard let day = clock.localDay(containing: date),
+              let first = LocalDay(year: day.year, month: day.month, day: 1),
+              let count = (28...31).last(where: { LocalDay(year: day.year, month: day.month, day: $0) != nil })
+        else { throw PlanError.invalidRange }
+        return try clock.span(starting: first, days: count)
+    }
+
+    init(page: TrackingPage, ids: Set<UUID>, zone: String) throws {
+        guard let tz = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
+        let calendar = WorkCalendar(timeZone: tz)
+        guard let first = calendar.localDay(containing: page.range.start),
+              try Self.month(of: page.range.start, in: zone) == page.range else { throw PlanError.invalidRange }
+        self.page = page
+        self.ids = ids
+        self.zone = zone
+        let shown = PlanWindow(periods: page.plan.periods.filter { ids.contains($0.id.profile) },
+                               absences: page.plan.absences.filter { ids.contains($0.key.profile) },
+                               warnings: page.plan.warnings)
+        days = try shown.month(containing: first, zone: zone)
+    }
+
+    func facts(on day: PlanDay) -> [ActualShift] {
+        guard let bounds = day.bounds else { return [] }
+        return page.actuals(in: bounds).filter { ids.contains($0.profile) }
+    }
+
+    func changes(on day: PlanDay) -> [PlanChange] {
+        page.exceptions.filter { change in
+            guard ids.contains(change.id.profile) else { return false }
+            if case .rule(_, let date, _, _) = change.id.origin, date == day.id { return true }
+            return day.periods.contains { $0.id == change.id }
+        }
+    }
+
+    func hasConflict(on day: PlanDay) -> Bool {
+        day.periods.contains { page.conflicts.contains($0.id) }
+            || facts(on: day).contains { page.factConflicts.contains($0.id) }
+    }
+}
