@@ -57,6 +57,20 @@ struct WorkspaceReminderTests {
         }
     }
 
+    @Test func fractionalBoundariesAreComparedBeforeAnyRounding() throws {
+        func at(_ seconds: Double) -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
+        func due(_ timing: Reminder.Timing, _ start: Double, _ end: Double, _ now: Double = 99) throws -> [Date] {
+            let item = Reminder.Shift(profile: profile, id: shift, zone: "UTC", start: at(start), end: at(end))
+            return try Reminder.project(rule(timing), shift: item, now: at(now), until: at(201), capacity: 3).requests.map(\.fire)
+        }
+        let time = try #require(WallTime(hour: 0, minute: 1, second: 40))
+        #expect(try due(.daily(time), 100.0004, 200).isEmpty)
+        #expect(try due(.beforeEnd(seconds: 100), 100.0004, 200).isEmpty)
+        #expect(try due(.afterStart(seconds: 0), 100.0004, 200) == [at(100.0004)])
+        #expect(try due(.beforeEnd(seconds: 0), 100.0004, 200.0006) == [at(200.0006)])
+        #expect(try due(.every(seconds: 60), 100, 200, 159.9997) == [at(160)])
+    }
+
     @Test func dailyAlarmIncludesAnInterveningDateAcrossMidnightRollback() throws {
         let anchor = try #require(ISO8601DateFormatter().date(from: "2009-11-01T02:30:00Z"))
         let from = anchor.addingTimeInterval(-10)
@@ -83,6 +97,7 @@ struct WorkspaceReminderTests {
         let late = fold.date.addingTimeInterval(60)
         #expect(try due(early, early).requests.map(\.fire) == [fold.date])
         #expect(try due(early, late).requests.isEmpty)
+        #expect(try due(early, late).warnings.isEmpty)
         #expect(try due(late, late).requests.map(\.fire) == [second])
         #expect(try due(late, late).warnings == [.repeated(day, chosen: second)])
         let spring = try #require(LocalDay(year: 2024, month: 3, day: 10))
@@ -91,6 +106,10 @@ struct WorkspaceReminderTests {
         let gap = try #require(WallTime(hour: 2, minute: 15))
         let result = try Reminder.project(rule(.daily(gap)), shift: one, now: range.start, until: range.end, capacity: 3)
         #expect(result.requests.isEmpty && result.warnings == [.gap(spring)])
+        let before = range.start.addingTimeInterval(-36000)
+        let prior = Reminder.Shift(profile: profile, id: shift, zone: zone, start: before, end: range.end)
+        let outside = try Reminder.project(rule(.daily(gap)), shift: prior, now: before, until: range.start, capacity: 3)
+        #expect(outside.requests.isEmpty && outside.warnings.isEmpty)
     }
 
     @Test func reconciliationIsScopedAndRouteChangesReplaceTheSameIdentifier() throws {

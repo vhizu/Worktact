@@ -82,24 +82,26 @@ struct WorkspaceReminder: Identifiable, Equatable, Sendable {
         let stop = min(until, shift.end ?? until)
         guard rule.enabled, capacity > 0, stop > now, shift.start < until else { return result }
         let scope = Scope(profile: shift.profile, shift: shift.id, rule: rule.id)
-        // Use one millisecond grid for both end-relative and start-relative
-        // computations so arithmetic noise cannot trigger replacements.
-        func instant(_ date: Date) -> Date {
-            Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate * 1000).rounded(.toNearestOrEven) / 1000)
+        // Preserve precise anchors. For anchors already on the millisecond
+        // grid, remove noise from adding an integral number of seconds.
+        func shifted(_ anchor: Date, by delta: Double) -> Date {
+            let value = anchor.timeIntervalSinceReferenceDate
+            let ticks = (value * 1000).rounded(.toNearestOrEven)
+            guard ticks / 1000 == value else { return anchor.addingTimeInterval(delta) }
+            return Date(timeIntervalSinceReferenceDate: (ticks + delta * 1000) / 1000)
         }
-        func append(_ raw: Date, key: String, allowEnd: Bool = false) {
-            let fire = instant(raw)
-            guard instant(now) < fire, fire >= instant(shift.start), fire < instant(until),
-                  fire < instant(stop) || (allowEnd && fire == shift.end.map(instant))
+        func append(_ fire: Date, key: String, allowEnd: Bool = false) {
+            guard now < fire, fire >= shift.start, fire < until,
+                  fire < stop || (allowEnd && fire == shift.end)
             else { return }
             result.requests.append(Self(scope: scope, key: key, fire: fire, target: rule.destination))
         }
         switch rule.timing {
         case .afterStart(let seconds):
-            append(shift.start.addingTimeInterval(Double(seconds)), key: "start")
+            append(shifted(shift.start, by: Double(seconds)), key: "start")
         case .beforeEnd(let seconds):
             guard let end = shift.end else { result.warnings.append(.missingEnd); return result }
-            append(end.addingTimeInterval(-Double(seconds)), key: "end", allowEnd: true)
+            append(shifted(end, by: -Double(seconds)), key: "end", allowEnd: true)
         case .every(let seconds):
             let step = Double(seconds)
             let elapsed = max(0, now.timeIntervalSince(shift.start))
@@ -108,7 +110,7 @@ struct WorkspaceReminder: Identifiable, Equatable, Sendable {
             var index = max(1, n)
             while result.requests.count < capacity {
                 try Task.checkCancellation()
-                let fire = shift.start.addingTimeInterval(Double(index) * step)
+                let fire = shifted(shift.start, by: Double(index) * step)
                 guard fire < stop else { break }
                 append(fire, key: "interval." + String(index))
                 index += 1
@@ -128,13 +130,18 @@ struct WorkspaceReminder: Identifiable, Equatable, Sendable {
                     // A shift starting between the two occurrences can still get the second.
                     // Reopening after the first fired must never send a second copy.
                     let chosen = next.date < shift.start ? next.secondOccurrence ?? next.date : next.date
-                    if next.secondOccurrence != nil, chosen >= shift.start, chosen < stop {
+                    if next.secondOccurrence != nil, chosen >= shift.start, chosen > now, chosen < stop {
                         result.warnings.append(.repeated(day, chosen: chosen))
                     }
                     let key = "day.\(day.year).\(day.month).\(day.day)"
                     append(chosen, key: key)
                 } else if first <= day, day <= final {
-                    result.warnings.append(.gap(day))
+                    let start = max(now, shift.start)
+                    let neutral = WorkCalendar(timeZone: .gmt)
+                    let missing = try neutral.resolve(time, on: day).date
+                    let lowerLabel = start.addingTimeInterval(Double(zone.secondsFromGMT(for: start)))
+                    let upperLabel = stop.addingTimeInterval(Double(zone.secondsFromGMT(for: stop)))
+                    if lowerLabel < missing && missing < upperLabel { result.warnings.append(.gap(day)) }
                 }
                 guard day < last, let tomorrow = day.adding(days: 1) else { break }
                 day = tomorrow
