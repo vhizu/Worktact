@@ -23,8 +23,9 @@ struct TodayView: View {
                     }
                     Button("Изменить профиль") { session.editor = profile }
                         .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
-                    NavigationLink("Карточки сегодня") { CardSettings() }
-                        .frame(minHeight: 44)
+                    NavigationLink { CardSettings() } label: {
+                        Text("Карточки сегодня").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
                 } else {
                     MonoCard(inverted: true) {
                         VStack(alignment: .leading, spacing: Mono.Space.section) {
@@ -38,8 +39,9 @@ struct TodayView: View {
                         .buttonStyle(MonoPrimaryStyle())
                         .accessibilityIdentifier("create.profile")
                     if !session.state.profiles.isEmpty {
-                        NavigationLink("Архив профилей") { ProfilesView() }
-                            .frame(minHeight: 44)
+                        NavigationLink { ProfilesView() } label: {
+                            Text("Архив профилей").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }
                     }
                     Button("Восстановить копию") { session.importing = true }
                         .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))

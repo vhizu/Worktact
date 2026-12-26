@@ -9,7 +9,8 @@ const marker = 'gh' + 'p_' + 'X'.repeat(36)
 for (const bad of ['db.sqlite','old.zip','x.mobileprovision','.env','Tests/photo.jpg','docs/.secret.md','a\n.swift']) {
   assert.throws(()=>file(bad, Buffer.from('synthetic')), /path/)
 }
-for (const bad of [marker,'/Us'+'ers/Synthetic/Example','dummy'+'@example.invalid','\0','api'+'_key = test1234']) {
+for (const bad of [marker,'/Us'+'ers/Synthetic/Example','dummy'+'@example.invalid','\0','api'+'_key = test1234',
+  'PERSONAL_TO'+'KEN=synthetic1234', 'to'+'ken = synthetic1234', '"to'+'ken": "synthetic1234"']) {
   assert.throws(()=>file('README.md', Buffer.from(bad)), /content/)
 }
 const start = process.cwd()

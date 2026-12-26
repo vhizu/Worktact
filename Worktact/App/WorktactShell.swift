@@ -46,34 +46,54 @@ struct ProfileMenu: View {
             }
             Button("Новый профиль", systemImage: "plus") { session.editor = WorkProfile() }
         } label: {
-            if let profile = session.state.current {
-                Label(profile.name, systemImage: profile.icon.rawValue)
-                    .foregroundStyle(profile.color.color)
-                    .multilineTextAlignment(.leading)
-            } else {
-                Label("Рабочие профили", systemImage: "briefcase")
+            Group {
+                if let profile = session.state.current {
+                    Label(profile.name, systemImage: profile.icon.rawValue)
+                        .foregroundStyle(profile.color.color)
+                        .multilineTextAlignment(.leading)
+                } else {
+                    Label("Рабочие профили", systemImage: "briefcase")
+                }
             }
+            .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
         .accessibilityIdentifier("profiles.menu")
     }
 }
 
 #if DEBUG
+private struct ShellExample: View {
+    let populated: Bool
+    @State private var session = Session(repository: LocalRepository(
+        root: URL.temporaryDirectory.appending(path: UUID().uuidString)))
+    @State private var ready = false
+
+    var body: some View {
+        Group {
+            if ready { RootView(session: session) } else { ProgressView() }
+        }
+        .task {
+            guard !ready else { return }
+            await session.load()
+            if populated {
+                let sample = WorkProfile(name: "Пример · Длинное название рабочего профиля")
+                _ = await session.save(.save(sample), revision: session.state.revision)
+                var settings = session.state.preferences
+                settings.modules = Set(Module.allCases)
+                _ = await session.save(.configure(settings), revision: session.state.revision)
+            }
+            ready = true
+        }
+    }
+}
+
 #Preview("Все разделы") {
-    let repo = LocalRepository(root: URL.temporaryDirectory.appending(path: UUID().uuidString))
-    let sample: FoundationState = {
-        var state = FoundationState()
-        try? state.apply(.save(WorkProfile(name: "Пример · Длинное название рабочего профиля")))
-        state.preferences.modules = Set(Module.allCases)
-        return state
-    }()
-    RootView(session: Session(repository: repo, initial: sample))
+    ShellExample(populated: true)
 }
 
 #Preview("Первый запуск") {
-    RootView(session: Session(repository: LocalRepository(root: URL.temporaryDirectory.appending(path: UUID().uuidString)),
-                              initial: FoundationState()))
+    ShellExample(populated: false)
         .preferredColorScheme(.dark)
         .dynamicTypeSize(.accessibility2)
 }

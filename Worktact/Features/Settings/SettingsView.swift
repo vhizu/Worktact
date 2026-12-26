@@ -77,24 +77,30 @@ struct CardSettings: View {
             Section {
                 ForEach(available) { card in
                     VStack(alignment: .leading) {
-                    Toggle(isOn: Binding(get: { card.visible }, set: { value in
-                        session.configure { prefs in
-                            if let index = prefs.cards.firstIndex(where: { $0.id == card.id }) {
-                                prefs.cards[index].visible = value
+                        Toggle(isOn: Binding(get: { card.visible }, set: { value in
+                            session.configure { prefs in
+                                if let index = prefs.cards.firstIndex(where: { $0.id == card.id }) {
+                                    prefs.cards[index].visible = value
+                                }
                             }
+                        })) {
+                            Text(card.id.title)
                         }
-                    })) {
-                        Text(card.id.title)
-                    }
-                    if let index = available.firstIndex(of: card) {
-                        HStack {
-                            Button("Выше", systemImage: "arrow.up") { move(from: IndexSet(integer: index), to: index - 1) }
-                                .disabled(index == 0)
-                            Spacer()
-                            Button("Ниже", systemImage: "arrow.down") { move(from: IndexSet(integer: index), to: index + 2) }
-                                .disabled(index + 1 == available.count)
-                        }.buttonStyle(.borderless).frame(minHeight: 44)
-                    }
+                        if let index = available.firstIndex(of: card) {
+                            HStack {
+                                Button { move(from: IndexSet(integer: index), to: index - 1) } label: {
+                                    Label("Выше", systemImage: "arrow.up")
+                                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                                }
+                                    .disabled(index == 0)
+                                Spacer()
+                                Button { move(from: IndexSet(integer: index), to: index + 2) } label: {
+                                    Label("Ниже", systemImage: "arrow.down")
+                                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                                }
+                                    .disabled(index + 1 == available.count)
+                            }.buttonStyle(.borderless).frame(minHeight: 44)
+                        }
                     }
                 }.onMove(perform: move)
             } footer: {

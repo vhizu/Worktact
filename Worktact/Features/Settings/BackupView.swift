@@ -24,8 +24,26 @@ struct BackupView: View {
             } footer: {
                 Text("Копия содержит профили и настройки без шифрования. Сохраните её в надёжном месте вне приложения. Удаление приложения может удалить локальные копии.")
             }
+            Section {
+                if session.backupIssue {
+                    MonoWarning("Не удалось обновить локальные копии")
+                    Button("Повторить") { Task { await session.refreshCopies() } }
+                }
+                ForEach(session.localCopies) { copy in
+                    Button { Task { await session.inspect(copy) } } label: {
+                        MonoRow(title: copy.kind == .safety ? Text("Защитная копия") : Text("Автоматическая копия"),
+                                symbol: "clock.arrow.circlepath",
+                                detail: Text(copy.created, format: .dateTime.day().month().year().hour().minute().second()))
+                    }
+                }
+            } header: {
+                Text("На этом iPhone")
+            } footer: {
+                Text("Приложение сохраняет до семи ежедневных копий при открытии. Защитные копии перед восстановлением хранятся отдельно. Выберите копию для проверки.")
+            }
         }
         .navigationTitle("Резервные копии")
+        .task { await session.refreshCopies() }
     }
 }
 

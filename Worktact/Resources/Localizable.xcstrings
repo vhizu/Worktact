@@ -1615,6 +1615,108 @@
           }
         }
       }
+    },
+    "Не удалось обновить локальные копии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось обновить локальные копии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not update local backups"
+          }
+        }
+      }
+    },
+    "Защитная копия": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Защитная копия"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safety backup"
+          }
+        }
+      }
+    },
+    "Автоматическая копия": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматическая копия"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic backup"
+          }
+        }
+      }
+    },
+    "На этом iPhone": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом iPhone"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On this iPhone"
+          }
+        }
+      }
+    },
+    "Приложение сохраняет до семи ежедневных копий при открытии. Защитные копии перед восстановлением хранятся отдельно. Выберите копию для проверки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложение сохраняет до семи ежедневных копий при открытии. Защитные копии перед восстановлением хранятся отдельно. Выберите копию для проверки."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app keeps up to seven daily backups when opened. Safety backups are stored separately. Select a backup to verify it."
+          }
+        }
+      }
+    },
+    "Размер копии превысит 16 МБ. Сократите текст перед сохранением.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер копии превысит 16 МБ. Сократите текст перед сохранением."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This backup would exceed 16 MB. Shorten the text before saving."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

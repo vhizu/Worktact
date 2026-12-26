@@ -15,7 +15,7 @@ const dangers = [
   /\+\d[\d ()-]{8,}\d/,
   /(?:gh[pousr]_|github_pat_|sk-live-|sk-proj-|xox[baprs]-|AKIA|ASIA|AIza)[\w-]{10,}/,
   /-----BEGIN [A-Z ]*(?:KEY|CERTIFICATE)-----/,
-  /(?:password|passwd|api[_-]?key|access[_-]?token|secret|development_team|provisioning_profile\w*)["']?\s*[:=]\s*["']?[\w./+-]{3,}/i,
+  /(?:password|passwd|api[_-]?key|token|secret|development_team|provisioning_profile\w*)["']?\s*[:=]\s*["']?[\w./+-]{3,}/i,
   /(?:authorization:\s*(?:Basic|Bearer)|https?:\/\/[^/\s]+:[^/\s]+@)/i,
   /(?:^|[^\w])[A-Za-z0-9+/]{90,}={0,2}(?!\w)/,
   /\b(?:latitude|longitude|gpsposition|appleid|udid|serialnumber)\s*[:=]/i,

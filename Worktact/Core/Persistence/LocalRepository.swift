@@ -3,9 +3,13 @@ import GRDB
 
 actor LocalRepository: FoundationRepository {
     private let root: URL
+    private let clock: any WorkClock
     private var queue: DatabaseQueue?
 
-    init(root: URL) { self.root = root }
+    init(root: URL, clock: any WorkClock = SystemWorkClock()) {
+        self.root = root
+        self.clock = clock
+    }
 
     private var files: SnapshotFiles { SnapshotFiles(directory: root.appending(path: "Snapshots")) }
 
@@ -29,13 +33,23 @@ actor LocalRepository: FoundationRepository {
             var state = try FoundationDatabase.read(db)
             guard state.revision == revision else { throw StoreFailure.stale }
             try state.apply(change)
+            // Preserve the ability to create a protective copy before every restore.
+            _ = try FoundationArchive.encode(state)
             try FoundationDatabase.save(state, in: db)
-            return try FoundationDatabase.read(db)
+            let saved = try FoundationDatabase.read(db)
+            guard state == saved else { throw StoreFailure.damaged }
+            return saved
         }
     }
 
     func export() throws -> Data {
         try FoundationArchive.encode(open())
+    }
+
+    func snapshots() throws -> [LocalSnapshot] { try files.list() }
+    func data(for snapshot: LocalSnapshot) throws -> Data { try files.read(snapshot) }
+    func maintainBackups() throws {
+        try files.rotate(open(), now: clock.now())
     }
 
     func preview(_ data: Data) throws -> FoundationState {
@@ -53,6 +67,7 @@ actor LocalRepository: FoundationRepository {
             if next == original { return original }
             try snapshots.protect(original)
             next.revision += 1
+            _ = try FoundationArchive.encode(next)
             try FoundationDatabase.save(next, in: db, replacing: true)
             let saved = try FoundationDatabase.read(db)
             guard saved == next else { throw StoreFailure.damaged }

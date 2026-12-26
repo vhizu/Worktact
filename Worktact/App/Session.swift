@@ -12,11 +12,13 @@ final class Session {
     var exporting = false
     var exportFile: BackupDocument?
     var incoming: IncomingSnapshot?
+    private(set) var localCopies: [LocalSnapshot] = []
+    private(set) var backupIssue = false
+    private(set) var successfulWrites = 0
 
-    init(repository: any FoundationRepository, initial: FoundationState? = nil) {
+    init(repository: any FoundationRepository) {
         self.repository = repository
-        state = initial ?? FoundationState()
-        loaded = initial != nil
+        state = FoundationState()
     }
 
     func load() async {
@@ -25,7 +27,9 @@ final class Session {
         defer { busy = false }
         do {
             state = try await repository.open()
+            failure = nil
             loaded = true
+            await refreshCopies()
         } catch {
             failure = "Не удалось открыть данные. Хранилище сохранено."
         }
@@ -37,7 +41,10 @@ final class Session {
         defer { busy = false }
         do {
             state = try await repository.commit(change, revision: revision)
+            successfulWrites += 1
             return nil
+        } catch StoreFailure.tooLarge {
+            return "Размер копии превысит 16 МБ. Сократите текст перед сохранением."
         } catch StoreFailure.stale {
             return "Данные изменились. Проверьте черновик перед повторным сохранением."
         } catch {
@@ -76,7 +83,28 @@ final class Session {
         busy = true
         defer { busy = false }
         do {
-            let data = try await Task.detached { try SnapshotFiles(directory: url.deletingLastPathComponent()).load(url) }.value
+            let data = try await Task.detached { try SnapshotFiles.load(url) }.value
+            let snapshot = try await repository.preview(data)
+            incoming = IncomingSnapshot(data: data, count: snapshot.profiles.count, revision: state.revision)
+        } catch { failure = "Не удалось проверить копию. Данные не изменены." }
+    }
+
+    func refreshCopies() async {
+        guard loaded else { return }
+        do {
+            try await repository.maintainBackups()
+            backupIssue = false
+        } catch { backupIssue = true }
+        do { localCopies = try await repository.snapshots() }
+        catch { backupIssue = true }
+    }
+
+    func inspect(_ local: LocalSnapshot) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let data = try await repository.data(for: local)
             let snapshot = try await repository.preview(data)
             incoming = IncomingSnapshot(data: data, count: snapshot.profiles.count, revision: state.revision)
         } catch { failure = "Не удалось проверить копию. Данные не изменены." }
@@ -88,6 +116,8 @@ final class Session {
         defer { busy = false }
         do {
             state = try await repository.restore(snapshot.data, revision: snapshot.revision)
+            successfulWrites += 1
+            await refreshCopies()
         } catch { failure = "Не удалось восстановить копию. Данные не изменены." }
     }
 }

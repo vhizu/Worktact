@@ -86,8 +86,11 @@ struct TimeTests {
         let firstDay = try utc.dayInterval(on: december)
         let nextDay = try utc.dayInterval(on: january)
         #expect(night.seconds == 12 * 3600)
-        #expect(night.intersection(firstDay)?.seconds == 4 * 3600)
-        #expect(night.intersection(nextDay)?.seconds == 8 * 3600)
+        let firstPart = try #require(night.intersection(firstDay))
+        let nextPart = try #require(night.intersection(nextDay))
+        #expect(firstPart.seconds == 4.0 * 3600)
+        #expect(nextPart.seconds == 8.0 * 3600)
+        #expect(firstPart.seconds + nextPart.seconds == night.seconds)
         #expect(!firstDay.overlaps(nextDay))
     }
 

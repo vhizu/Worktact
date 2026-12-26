@@ -85,6 +85,40 @@ struct StorageTests {
         let url = try #require(files.first)
         let protected = try FoundationArchive.decode(Data(contentsOf: url))
         #expect(protected == after)
+        let listed = try await store.snapshots()
+        let local = try #require(listed.first)
+        let recovered = try await store.restore(store.data(for: local), revision: 3)
+        #expect(recovered.profiles == after.profiles)
+        #expect(recovered.preferences == after.preferences)
+    }
+
+    @Test func failBeforeLosingAbilityToBackUp() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        let original = try await store.open()
+        var large = WorkProfile(name: "Large")
+        large.notes = String(repeating: "x", count: 13 * 1024 * 1024)
+        let write = FoundationChange.save(large)
+        await #expect(throws: StoreFailure.tooLarge) {
+            try await store.commit(write, revision: 0)
+        }
+        let after = try await store.open()
+        #expect(after == original)
+    }
+
+    @Test func rotationRetainsSevenAndNeverRemovesProtection() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        var state = FoundationState()
+        try state.apply(.save(WorkProfile(name: "Synthetic")))
+        let files = SnapshotFiles(directory: root)
+        try files.protect(state)
+        try files.rotate(state, now: .now)
+        try files.rotate(state, now: .now)
+        #expect(try files.list().count == 2)
+        for _ in 0..<10 { try files.rotate(state, now: .distantFuture) }
+        let all = try files.list()
+        #expect(all.filter { $0.kind == .safety }.count == 1)
+        #expect(all.filter { $0.kind == .automatic }.count == 7)
     }
 
     @Test func unknownCorruptOrInterruptedRestore() async throws {

@@ -1,0 +1,78 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+struct ProfileTests {
+    @Test func preferredProfileIsIndependentOfSelection() throws {
+        var model = FoundationState()
+        let a = WorkProfile(name: "  Alpha  ")
+        let b = WorkProfile(name: "Beta")
+        try model.apply(.save(a))
+        try model.apply(.save(b))
+        #expect(model.selected == b.id)
+        #expect(model.preferred == a.id)
+        try model.apply(.prefer(b.id))
+        try model.apply(.select(a.id))
+        #expect(model.current?.name == "Alpha")
+        #expect(model.preferred == b.id)
+        try model.apply(.archive(a.id, true))
+        #expect(model.current?.id == b.id)
+        try model.apply(.archive(b.id, true))
+        #expect(model.selected == nil)
+        #expect(model.preferred == nil)
+        #expect(model.profiles.count == 2)
+        try model.apply(.archive(a.id, false))
+        #expect(model.selected == a.id)
+        #expect(model.preferred == a.id)
+    }
+
+    @Test func draftAndStaleVersions() throws {
+        var model = FoundationState()
+        try model.apply(.save(WorkProfile(name: "A")))
+        var draft = try #require(model.current)
+        draft.name = "B"
+        #expect(model.current?.name == "A")
+        try model.apply(.save(draft))
+        #expect(model.current?.name == "B")
+        #expect(throws: StoreFailure.stale) { try model.apply(.save(draft)) }
+        #expect(model.current?.revision == 2)
+    }
+
+    @Test func malformedArchiveLinksAreRejected() throws {
+        var model = FoundationState()
+        try model.apply(.save(WorkProfile(name: "Sample")))
+        let profile = try #require(model.current)
+        var invalid = model
+        invalid.profiles.append(profile)
+        #expect(throws: StoreFailure.invalid) { try invalid.validate() }
+        invalid = model
+        invalid.preferred = UUID()
+        #expect(throws: StoreFailure.invalid) { try invalid.validate() }
+        invalid = model
+        invalid.selected = nil
+        #expect(throws: StoreFailure.invalid) { try invalid.validate() }
+        invalid = model
+        invalid.preferences.cards.append(CardPlacement(id: .income, visible: false))
+        #expect(throws: StoreFailure.invalid) { try invalid.validate() }
+        invalid = model
+        invalid.profiles[0].zone = "Invalid/Zone"
+        #expect(throws: StoreFailure.invalid) { try invalid.validate() }
+    }
+
+    @Test func hidingCardDoesNotDisableModule() throws {
+        var model = FoundationState()
+        var settings = Preferences()
+        settings.modules = Set(Module.allCases)
+        let income = try #require(settings.cards.firstIndex(where: { $0.id == .income }))
+        settings.cards[income].visible = false
+        try model.apply(.configure(settings))
+        #expect(model.preferences.modules.contains(.earnings))
+        settings.modules.remove(.earnings)
+        try model.apply(.configure(settings))
+        #expect(!model.preferences.availableCards.contains(where: { $0.id == .income }))
+        settings.modules.insert(.earnings)
+        try model.apply(.configure(settings))
+        let restored = try #require(model.preferences.availableCards.first(where: { $0.id == .income }))
+        #expect(!restored.visible)
+    }
+}

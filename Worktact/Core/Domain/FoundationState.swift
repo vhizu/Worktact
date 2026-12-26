@@ -133,13 +133,23 @@ enum FoundationChange: Sendable {
 }
 
 enum StoreFailure: Error, Equatable {
-    case stale, invalid, unsupported, damaged
+    case stale, invalid, unsupported, damaged, tooLarge
+}
+
+struct LocalSnapshot: Identifiable, Sendable, Equatable {
+    enum Kind: String, Sendable { case safety = "BeforeRestore", automatic = "Automatic" }
+    let id: UUID
+    let kind: Kind
+    let created: Date
 }
 
 protocol FoundationRepository: Sendable {
     func open() async throws -> FoundationState
     func commit(_ change: FoundationChange, revision: Int) async throws -> FoundationState
     func export() async throws -> Data
+    func snapshots() async throws -> [LocalSnapshot]
+    func data(for snapshot: LocalSnapshot) async throws -> Data
+    func maintainBackups() async throws
     func preview(_ data: Data) async throws -> FoundationState
     func restore(_ data: Data, revision: Int) async throws -> FoundationState
 }

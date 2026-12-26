@@ -25,6 +25,7 @@ struct WorktactApp: App {
 
 struct RootView: View {
     @Bindable var session: Session
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         Group {
@@ -54,8 +55,11 @@ struct RootView: View {
         .environment(session)
         .preferredColorScheme(session.state.preferences.theme.scheme)
         .tint(session.state.preferences.accent.color)
-        .sensoryFeedback(.success, trigger: session.state.revision) { old, new in
-            new == old + 1 && session.state.preferences.haptics && session.loaded && session.busy == false
+        .sensoryFeedback(.success, trigger: session.successfulWrites) { _, _ in
+            session.state.preferences.haptics
+        }
+        .onChange(of: phase) { _, phase in
+            if phase == .active { Task { await session.refreshCopies() } }
         }
         .task { await session.load() }
     }
