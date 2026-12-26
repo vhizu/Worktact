@@ -17,17 +17,12 @@ struct TodayView: View {
                 }
                 if let profile = session.state.current {
                     ProfileMenu()
-                    MonoCard(inverted: true) {
-                        VStack(alignment: .leading, spacing: Mono.Space.inset) {
-                            Label("Вне смены", systemImage: "clock")
-                                .font(.title.bold())
-                            Text(verbatim: profile.zone).font(.subheadline)
-                        }
-                    }
-                    if session.state.preferences.cards.contains(where: { $0.id == .mascot && $0.visible }) {
-                        MonoCard {
-                            Label("Спокойного дня", systemImage: "sun.max")
-                        }
+                    if let snapshot = session.tracking {
+                        ShiftDashboard(profile: profile, snapshot: snapshot)
+                    } else {
+                        MonoWarning("Не удалось проверить состояние смен. Обновите данные.")
+                        Button("Обновить") { Task { await session.refreshWork() } }
+                            .buttonStyle(MonoPrimaryStyle())
                     }
                     Button("Изменить профиль") { session.editor = profile }
                         .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))

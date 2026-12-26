@@ -30,7 +30,7 @@ writeFileSync(join(work,'Launcher.swift'), `import Testing
 }`)
 const suites = [
   'TimeTests', 'ProfileTests', 'PatternTests', 'IntervalSetTests', 'RestTests', 'DurationInputTests',
-  'PlanTests', 'AttendanceTests', 'ScheduleDraftTests', 'PlanSummaryTests', 'ShiftOverviewTests',
+  'PlanTests', 'AttendanceTests', 'ScheduleDraftTests', 'PlanSummaryTests', 'ShiftOverviewTests', 'ShiftDraftTests',
   'TrackingReminderTests', 'WorkSummaryTests', 'TrackingPolicyTests', 'ArchiveFrameTests', 'NextPlanTests'
 ]
 run(compiler,'-swift-version','6','-parse-as-library','-I',lib,'-L',join(lib,'x86_64'),'-I','.','-L','.',
