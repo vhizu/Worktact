@@ -37,6 +37,9 @@ struct SettingsView: View {
                 NavigationLink("Оформление") { AppearanceView() }
                     .accessibilityIdentifier("settings.appearance")
                 NavigationLink("Карточки сегодня") { CardSettings() }
+                if let id = session.state.selected, let policy = session.tracking?.policies[id] {
+                    RestSettingsLink(policy: policy)
+                }
             }
             Section("Данные и безопасность") {
                 NavigationLink("Резервные копии") { BackupView() }
