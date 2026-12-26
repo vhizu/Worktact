@@ -27,8 +27,12 @@ extension TrackingWriter {
         for record in future { versions[record.version.id] = record.version }
         var edits = Dictionary(uniqueKeysWithValues: base.changes.map { ($0.id,$0) })
         let scheduled = try Row.fetchAll(db, sql: """
-            SELECT * FROM scheduleException WHERE profile=? AND retired=0 AND (originDay>=? OR finish>?)
-            """, arguments: [policy.profile,today.ordinalKey,now.timeIntervalSinceReferenceDate])
+            SELECT * FROM scheduleException INDEXED BY exception_source
+            WHERE profile=? AND retired=0 AND originDay>=?
+            UNION ALL
+            SELECT * FROM scheduleException INDEXED BY exception_destination
+            WHERE profile=? AND retired=0 AND finish>? AND (originDay IS NULL OR originDay<?)
+            """, arguments: [policy.profile,today.ordinalKey,policy.profile,now.timeIntervalSinceReferenceDate,today.ordinalKey])
             .map(ScheduleDatabase.decodeException)
         for entry in scheduled {
             edits[entry.change.id] = entry.change
@@ -48,9 +52,30 @@ extension TrackingWriter {
 
     func propose(_ edit: ScheduleEdit, policy: TrackingPolicy) throws -> ScheduleProposal {
         let current = try editable(policy)
-        return try current.propose(edit, now: now) { range in
+        return try current.propose(edit, now: now, otherProfiles: { range in
             try otherPeriods(excluding: policy.profile, in: range)
+        }, factConflicts: factConflicts)
+    }
+
+    private func factConflicts(_ periods: [PlannedPeriod], in range: WorkInterval) throws -> Set<OccurrenceKey> {
+        guard !periods.isEmpty else { return [] }
+        var result = Set<OccurrenceKey>()
+        for id in profiles.keys {
+            for shift in try ShiftDatabase.history(profile: id, range: range, in: db) {
+                guard let start = shift.phase.start else { continue }
+                let end: Date
+                switch shift.phase {
+                case .working(_, let deadline): end = deadline ?? range.end
+                case .finished(let span): end = span.end
+                case .skipped: continue
+                }
+                guard let span = WorkInterval(start: start, end: end)?.intersection(range) else { continue }
+                for row in periods where row.id != shift.planned?.id && row.span.overlaps(span) {
+                    result.insert(row.id)
+                }
+            }
         }
+        return result
     }
 
     /// Resolve the edited calendar in the transaction. A conflict aborts the
@@ -87,6 +112,7 @@ extension TrackingWriter {
             if try PlanWindow.conflicts(in: full.periods + others).contains(change.id) {
                 throw TrackingIssue.conflict
             }
+            if try !factConflicts([entry], in: entry.span).isEmpty { throw TrackingIssue.conflict }
         }
     }
 }

@@ -60,6 +60,14 @@ enum TrackingReplay {
         try policy.validate()
         guard now.timeIntervalSinceReferenceDate.isFinite,
               let tz = TimeZone(identifier: policy.zone) else { throw TrackingError.invalid }
+        if !enabled, policy.consent != nil {
+            try policy.setConsent(firstStart: nil, now: now)
+            policy.revision += 1
+            try ScheduleDatabase.save(policy, in: db)
+            try TrackingJournal.insert(TrackingEvent(id: UUID(), profile: profile, category: .policy,
+                                                     target: profile.uuidString, reason: .disable,
+                                                     changed: now, revision: policy.revision), in: db)
+        }
         let from = policy.checkedThrough ?? policy.consent?.firstStart
         let calendar = WorkCalendar(timeZone: tz)
         var changes: [ActualShift]

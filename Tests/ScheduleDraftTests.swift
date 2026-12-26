@@ -172,4 +172,23 @@ struct ScheduleDraftTests {
         let withMissingDay = try local.span(starting: start, days: 15)
         #expect(range == withMissingDay)
     }
+
+    @Test func manualBeyondPreviewStillWarnsAboutAdjacentNightAndFacts() throws {
+        let start = try day(1)
+        let later = try day(20)
+        let next = try day(21)
+        let now = try clock.dayInterval(on: start).start
+        let slot = try DaySlot(id: UUID(), type: type(20,8,offset: 1))
+        let other = try DaySlot(id: UUID(), type: type(7,9))
+        let manual = PlanVersion(id: UUID(), effective: start, pattern: .manual([later: [slot]]))
+        let neighbor = PlanVersion(id: UUID(), effective: start, pattern: .manual([next: [other]]))
+        let work = PlanResolver(profile: UUID(), zone: "UTC", versions: [neighbor], changes: [])
+        let report = try resolver([]).propose(.insert(manual), now: now,
+                                              otherProfiles: { try work.resolve(in: $0).periods })
+        #expect(report.window.periods.isEmpty && report.conflicts.count == 2)
+        let facts = try resolver([]).propose(.insert(manual), now: now, factConflicts: { periods, _ in
+            Set(periods.map(\.id))
+        })
+        #expect(facts.conflicts.count == 1)
+    }
 }

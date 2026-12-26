@@ -109,7 +109,8 @@ extension PlanResolver {
     /// Existing history is immutable. A first rule may describe past *plans*
     /// without ever granting permission to create past facts.
     func propose(_ edit: ScheduleEdit, now: Date, through days: Int = 14,
-                 otherProfiles: (WorkInterval) throws -> [PlannedPeriod] = { _ in [] }) throws -> ScheduleProposal {
+                 otherProfiles: (WorkInterval) throws -> [PlannedPeriod] = { _ in [] },
+                 factConflicts: ([PlannedPeriod], WorkInterval) throws -> Set<OccurrenceKey> = { _,_ in [] }) throws -> ScheduleProposal {
         guard let tz = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
         let calendar = WorkCalendar(timeZone: tz)
         guard let today = calendar.localDay(containing: now), days > 0 else { throw PlanError.invalidRange }
@@ -150,7 +151,8 @@ extension PlanResolver {
         func compare(_ window: PlanWindow, in range: WorkInterval) throws -> Set<OccurrenceKey> {
             let others = try otherProfiles(range).filter { $0.span.overlaps(range) }
             guard others.allSatisfy({ $0.id.profile != profile }) else { throw PlanError.wrongProfile }
-            return try PlanWindow.conflicts(in: window.periods + others, involving: profile)
+            let plans = try PlanWindow.conflicts(in: window.periods + others, involving: profile)
+            return try plans.union(factConflicts(window.periods, range))
         }
         conflicts.formUnion(try compare(after, in: span))
         var startsAdded = 0
@@ -179,6 +181,22 @@ extension PlanResolver {
                     firstConflict = page
                 }
                 cursor = page.end
+            }
+        }
+        // A finite manual rule can be checked in full even when the only
+        // assignment is months after the visible preview. Include its tails.
+        if let incoming, case .manual(let entries) = incoming.pattern {
+            for day in entries.keys.sorted() where day >= today {
+                try Task.checkCancellation()
+                let visible = try calendar.dayInterval(on: day)
+                let sample = try proposed.resolve(in: visible)
+                for period in sample.periods {
+                    guard case let .rule(version, origin, _, _) = period.id.origin,
+                          version == incoming.id, origin == day else { continue }
+                    let full = try proposed.resolve(in: period.span)
+                    let matches = try compare(full, in: period.span)
+                    if matches.contains(period.id) { conflicts.formUnion(matches) }
+                }
             }
         }
         let unresolved = Set(after.warnings.compactMap { warning -> OccurrenceKey? in
