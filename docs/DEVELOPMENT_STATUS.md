@@ -4,6 +4,9 @@ Foundation PASS. Core in progress. Initial privacy controls at 51f90a7.
 
 ## Core checkpoint
 
+- [68024f7](https://github.com/vhizu/Worktact/actions/runs/52019220350) undergoing macOS verification. Independent review reproduced WR-05, a night spilling past a distant scheduled version, and SEC-01, inconsistent display rounding in reports. Core remains FAIL. Fix both and repeat the boundary cases.
+- In parallel only isolated arithmetic and CSV utilities. No connection to shifts, UI or storage. Windows Swift 6.3.3 passed 127 tests in 23 suites. Separate math review verified corrections for display-only labels, ratio bounds, repeated payment allocations and Unicode formula handling. Recheck in the integrated app before accepting Finance. See [arithmetic policy](ARITHMETIC.md).
+
 - Compact 413bec4 ran 4/6 with all 23 available screenshots exported. Timeout in the appearance scenario after the discard capture. Visibility assertion after the calendar capture. Shorten the scroll to the selected date action and dismiss the keyboard before the choice dialog. Recheck on both sizes with the same assertions.
 - [6031129](https://github.com/vhizu/Worktact/actions/runs/52016119939) device build 12 verified arm64 unsigned, seven files, SHA-256 c1727fed95b9fb2d9919aa39bf6cf011b68a12c4cdf276fd9d5edeb05138fb0b. Pro and Compact pending. Added the custom split shift scenario. Expected 135 Pro, 7 Compact and 31 screenshots per size.
 - Native results from earlier revisions. 1516ac4 Pro 118/119, timeout in profile navigation after the settings capture. Compact 3/5, timeout during draft cancellation and failed visibility assertion after the schedule relaunch. No skips. Independent UI FAIL, 19 Pro and 18 Compact captures inspected. UI-F12 passed. 413bec4 Pro 126/126, zero skips and all 26 screenshots including concurrent work and correction from history. The navigation timeout did not recur on Pro.

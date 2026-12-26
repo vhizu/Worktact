@@ -1,0 +1,116 @@
+import Foundation
+
+enum PayMark: Hashable, Sendable {
+    case night, overtime, specialDay, custom(String)
+}
+
+/// Non-overlapping paid time. A zero total is represented by an empty segment list.
+struct PaySegment: Equatable, Sendable {
+    let milliseconds: Int64
+    let marks: Set<PayMark>
+}
+
+enum PayMeasure: Hashable, Sendable {
+    case plannedMilliseconds, actualMilliseconds, plannedUnits, actualUnits, custom(String)
+}
+
+struct PayShare: Equatable, Sendable {
+    let earned: PayNumber
+    let target: PayNumber
+}
+
+/// Missing keys and nil mean unavailable. Empty collections and explicit zero are known values.
+struct PayFacts: Sendable {
+    var segments: [PaySegment]?
+    var units: [String: [UUID]] = [:]
+    var shares: [PayMeasure: PayShare] = [:]
+    var quantities: [String: PayNumber] = [:]
+}
+
+enum PayPeriodBasis: Sendable {
+    case full
+    case proportion(PayMeasure)
+}
+
+enum PayFixedBasis: Sendable {
+    case perUnit(String)
+    case period(PayPeriodBasis)
+}
+
+enum PayBase: Sendable {
+    case hourly(PayMoney)
+    case fixed(PayMoney, basis: PayFixedBasis)
+    case salary(PayMoney, basis: PayPeriodBasis)
+    case piece(PayMoney, unit: String)
+}
+
+enum PayPremium: Sendable {
+    case hourly(PayMoney)
+    case percent(PayNumber, hourlyBase: UUID)
+}
+
+enum PayAddition: Sendable {
+    enum Basis: Sendable { case base, grossSoFar }
+
+    case premium(requiring: Set<PayMark>, rate: PayPremium)
+    case fixed(PayMoney, basis: PayFixedBasis)
+    case percent(PayNumber, of: Basis)
+}
+
+enum PayDeduction: Sendable {
+    enum Basis: Sendable { case base, gross, remaining }
+
+    case fixed(PayMoney, basis: PayFixedBasis)
+    case percent(PayNumber, of: Basis)
+}
+
+enum PayOverlap: Sendable {
+    case stack
+    case reject
+    /// The first matching premium replaces all lower ones on that segment only.
+    case highestFirst([UUID])
+}
+
+struct PayComponent<Formula: Sendable>: Sendable {
+    let id: UUID
+    let formula: Formula
+}
+
+struct PayRules: Sendable {
+    let currency: PayCurrency
+    let rounding: PayRounding
+    let overlap: PayOverlap
+    let bases: [PayComponent<PayBase>]
+    let additions: [PayComponent<PayAddition>]
+    let deductions: [PayComponent<PayDeduction>]
+}
+
+enum PayMissing: Equatable, Sendable {
+    case segments, units(String), share(PayMeasure), quantity(String)
+    case base, gross, remaining
+}
+
+enum PayFactor: Equatable, Sendable {
+    case milliseconds(Int64), units(Int), fullPeriod, proportion(PayShare)
+    case quantity(PayNumber), subtotal(PayMoney)
+}
+
+struct PayLine: Equatable, Sendable {
+    enum Group: Sendable { case base, addition, deduction }
+    enum Result: Equatable, Sendable {
+        case calculated(PayMoney, using: PayFactor)
+        case incomplete(PayMissing)
+    }
+
+    let id: UUID
+    let group: Group
+    let result: Result
+}
+
+struct PayEstimate: Equatable, Sendable {
+    let lines: [PayLine]
+    let base: PayMoney?
+    let gross: PayMoney?
+    let deducted: PayMoney?
+    let net: PayMoney?
+}
