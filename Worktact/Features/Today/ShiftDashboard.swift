@@ -60,7 +60,12 @@ struct ShiftDashboard: View {
 
     @ViewBuilder private func selector(_ overview: ShiftOverview) -> some View {
         MonoCard {
-            MonoWarning("Активны несколько смен. Выберите смену для действий.")
+            if let selected = overview.selected, let owner = session.state.active.first(where: { $0.id == selected.profile }) {
+                LabeledContent("Действия для смены", value: owner.name)
+                    .font(Mono.action)
+            } else {
+                MonoWarning("Активны несколько смен. Выберите смену для действий.")
+            }
             ForEach(overview.active) { item in
                 if let owner = session.state.active.first(where: { $0.id == item.profile }),
                    let start = item.phase.start {

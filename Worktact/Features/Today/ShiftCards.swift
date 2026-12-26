@@ -197,6 +197,7 @@ struct ShiftUpcomingCard: View {
                         MonoWarning("Пересечение с другой сменой")
                     }
                 }.accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("shift.upcoming.part")
             }
         }
     }

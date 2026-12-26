@@ -43,7 +43,7 @@ struct AutoTracking: View {
                         Text("С момента сохранения").tag(Start.now)
                         Text("С будущей даты").tag(Start.future)
                         Text("С проверкой прошлого периода").tag(Start.history)
-                    }.pickerStyle(.inline)
+                    }.pickerStyle(.inline).labelsHidden()
                     if mode == .future {
                         DatePicker("Начать", selection: $start, in: Date.now...)
                     }

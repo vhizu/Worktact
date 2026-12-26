@@ -8364,6 +8364,23 @@
           }
         }
       }
+    },
+    "Действия для смены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действия для смены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actions for shift"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
