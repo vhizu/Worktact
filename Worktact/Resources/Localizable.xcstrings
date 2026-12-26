@@ -8262,6 +8262,57 @@
           }
         }
       }
+    },
+    "В": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        }
+      }
+    },
+    "В — выходной, тире — нет плана. Цветная метка — тип или число смен, точка — факт, треугольник — пересечение.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В — выходной, тире — нет плана. Цветная метка — тип или число смен, точка — факт, треугольник — пересечение."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off means rest day, a dash means no plan. A colored marker shows a shift type or count, a dot shows actual work and a triangle means overlap."
+          }
+        }
+      }
+    },
+    "Месяц по дням": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Месяц по дням"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Days of the month"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

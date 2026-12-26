@@ -208,7 +208,8 @@ struct ScheduleHome: View {
         let edits = slice.changes(on: day)
         let facts = slice.facts(on: day)
         Section {
-            if day.periods.isEmpty && edits.isEmpty { Text("Нет плана").foregroundStyle(.secondary) }
+            if slice.isRestDay(day) { Label("Выходной", systemImage: "moon.zzz") }
+            else if day.periods.isEmpty && edits.isEmpty { Text("Нет плана").foregroundStyle(.secondary) }
             ForEach(day.periods) { row in
                 if let rules = session.tracking?.policies[row.id.profile] {
                     let previous = edits.first { $0.id == row.id }

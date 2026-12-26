@@ -21,6 +21,7 @@ extension TrackingWriter {
         var exceptions: [PlanChange] = []
         var absences: [OccurrenceKey:String] = [:]
         var warnings: [PlanWindow.Warning] = []
+        var restDays: [UUID: Set<LocalDay>] = [:]
         var shifts: [UUID:ActualShift] = [:]
         for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
             try Task.checkCancellation()
@@ -35,6 +36,7 @@ extension TrackingWriter {
             periods += visible.periods
             absences.merge(visible.absences) { first, _ in first }
             warnings += visible.warnings
+            restDays[id] = visible.restDays[id]
             let linked = Set(shifts.values.compactMap { $0.planned?.id })
             for item in visible.periods where !linked.contains(item.id) {
                 if let fact = try ShiftDatabase.linked(item.id, in: db) { shifts[fact.id] = fact }
@@ -71,7 +73,8 @@ extension TrackingWriter {
                 overlaps.insert(item.id)
             }
         }
-        return TrackingPage(range: range, plan: PlanWindow(periods: periods, absences: absences, warnings: warnings),
+        return TrackingPage(range: range, plan: PlanWindow(periods: periods, absences: absences, warnings: warnings,
+                                                          restDays: restDays),
                             shifts: facts, exceptions: exceptions, conflicts: conflicts, factConflicts: overlaps, asOf: now)
     }
 

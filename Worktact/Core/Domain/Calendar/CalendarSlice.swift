@@ -6,6 +6,18 @@ struct CalendarSlice: Sendable {
     let ids: Set<UUID>
     let zone: String
 
+    /// ISO weekday numbers stay in the weekly rule. Only the column order
+    /// follows Calendar.firstWeekday, where Sunday has index one.
+    static func weekdayOrder(firstWeekday: Int) -> [Int] {
+        let first = (1...7).contains(firstWeekday) ? firstWeekday - 1 : 0
+        return (0..<7).map { (first + $0) % 7 }
+    }
+
+    func isRestDay(_ day: PlanDay) -> Bool {
+        guard day.bounds != nil, day.periods.isEmpty, changes(on: day).isEmpty else { return false }
+        return ids.contains { page.plan.restDays[$0]?.contains(day.id) == true }
+    }
+
     static func month(of date: Date, in zone: String) throws -> WorkInterval {
         guard let tz = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
         let clock = WorkCalendar(timeZone: tz)

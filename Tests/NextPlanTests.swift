@@ -3,6 +3,30 @@ import Testing
 @testable import Worktact
 
 struct NextPlanTests {
+    @Test func weekdayColumnsAndExplicitRestAreIndependentOfRuleNumbering() throws {
+        let day = try #require(LocalDay(year: 2026, month: 12, day: 26))
+        let monday = CalendarSlice.weekdayOrder(firstWeekday: 2)
+        let sunday = CalendarSlice.weekdayOrder(firstWeekday: 1)
+        #expect(monday == [1,2,3,4,5,6,0] && sunday == [0,1,2,3,4,5,6])
+        let index = try #require(day.isoWeekday) % 7
+        #expect(monday.firstIndex(of: index) == 5 && sunday.firstIndex(of: index) == 6)
+        let clock = WorkCalendar(timeZone: .gmt)
+        let month = try CalendarSlice.month(of: clock.dayInterval(on: day).start, in: "UTC")
+        let owner = UUID()
+        let period = try WallPeriod(id: UUID(), start: #require(WallTime(hour: 8)),
+                                    end: #require(WallTime(hour: 20)), endDayOffset: 0)
+        var draft = ScheduleDraft(effective: day)
+        draft.fill(.twoTwo, with: ShiftTypeSnapshot(typeID: UUID(), versionID: UUID(), name: "D", colorRGB: 0, periods: [period]))
+        let plan = try PlanResolver(profile: owner, zone: "UTC", versions: [draft.version()], changes: []).resolve(in: month)
+        let page = TrackingPage(range: month, plan: plan, shifts: [], exceptions: [], conflicts: [],
+                                factConflicts: [], asOf: month.start)
+        let slice = try CalendarSlice(page: page, ids: [owner], zone: "UTC")
+        #expect(slice.days.filter { slice.isRestDay($0) }.map { $0.id.day } == [28,29])
+        #expect(slice.days.filter { !$0.periods.isEmpty }.map { $0.id.day } == [26,27,30,31])
+        let other = try CalendarSlice(page: page, ids: [UUID()], zone: "UTC")
+        #expect(other.days.allSatisfy { !other.isRestDay($0) })
+    }
+
     @Test func upcomingListExcludesContinuationsOtherProfilesAndSkippedStarts() throws {
         let month = try CalendarSlice.month(of: Date(timeIntervalSinceReferenceDate: 0), in: "UTC")
         let owner = UUID()

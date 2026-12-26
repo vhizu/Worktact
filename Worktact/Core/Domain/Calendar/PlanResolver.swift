@@ -4,6 +4,7 @@ struct PlanWindow: Equatable, Sendable {
     let periods: [PlannedPeriod]
     let absences: [OccurrenceKey: String]
     let warnings: [Warning]
+    var restDays: [UUID: Set<LocalDay>] = [:]
 
     enum Warning: Equatable, Sendable {
         case skippedTime(OccurrenceKey)
@@ -57,6 +58,7 @@ struct PlanResolver: Sendable {
         var cancellations: [OccurrenceKey: String] = [:]
         var removed: [OccurrenceKey: String] = [:]
         var result: [PlannedPeriod] = []
+        var restDays = Set<LocalDay>()
         var issues: [PlanWindow.Warning] = []
         for change in changes {
             guard change.id.profile == profile else { throw PlanError.wrongProfile }
@@ -98,7 +100,9 @@ struct PlanResolver: Sendable {
             var day = max(earliest, rule.effective)
             let next = index + 1 < rules.count ? rules[index + 1].effective : nil
             while day <= finish && (next.map { day < $0 } ?? true) {
-                for slot in try rule.pattern.value(on: day) ?? [] {
+                let slots = try rule.pattern.value(on: day)
+                if day >= start, slots?.isEmpty == true { restDays.insert(day) }
+                for slot in slots ?? [] {
                     for period in slot.type.periods {
                         let key = OccurrenceKey(profile: profile, origin: .rule(
                             version: rule.id, day: day, slot: slot.id, period: period.id))
@@ -142,6 +146,7 @@ struct PlanResolver: Sendable {
         result.sort { a, b in
             a.span.start == b.span.start ? a.id.storageKey < b.id.storageKey : a.span.start < b.span.start
         }
-        return PlanWindow(periods: result, absences: removed, warnings: issues)
+        return PlanWindow(periods: result, absences: removed, warnings: issues,
+                          restDays: restDays.isEmpty ? [:] : [profile:restDays])
     }
 }
