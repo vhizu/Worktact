@@ -22,16 +22,22 @@ if not choices: sys.exit("No iOS 26 runtime")
 print(max(choices))')
   echo "Testing $runtime, iPhone 16 Pro and iPhone SE (3rd generation)"
   simulator=$(xcrun simctl create Worktact-Pro com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro "$runtime")
-  xcrun simctl bootstatus "$simulator" -b >/dev/null
+  xcrun simctl boot "$simulator"
+  echo "Building the simulator application and all test targets"
+  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=arm64" \
+    -quiet build-for-testing
+  echo "Waiting for the Pro simulator"
+  xcrun simctl bootstatus "$simulator" >/dev/null
   xcrun simctl ui "$simulator" appearance light
-  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator" \
-    -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet build test
+  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=arm64" \
+    -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet test-without-building
   xcrun simctl shutdown "$simulator"
   compact=$(xcrun simctl create Worktact-Compact com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
+  echo "Waiting for the compact simulator"
   xcrun simctl bootstatus "$compact" -b >/dev/null
   xcrun simctl ui "$compact" appearance dark
   xcrun simctl ui "$compact" content_size accessibility-large
-  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact" \
+  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact,arch=arm64" \
     -parallel-testing-enabled NO -resultBundlePath out/Compact.xcresult \
     -only-testing:WorktactUITests -quiet test-without-building
   ;;

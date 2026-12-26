@@ -16,6 +16,15 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<4 {
+            if element.waitForExistence(timeout: 1), element.isHittable { return }
+            app.swipeUp()
+        }
+        XCTAssertTrue(element.isHittable)
+    }
+
+    @MainActor
     func testEnglishAndCardControls() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -29,8 +38,7 @@ final class FoundationUITests: XCTestCase {
         capture(app, "english")
         app.tabBars.buttons["More"].tap()
         let cards = app.buttons["Today cards"]
-        XCTAssertTrue(cards.waitForExistence(timeout: 4))
-        if !cards.isHittable { app.swipeUp() }
+        reveal(cards, in: app)
         cards.tap()
         let down = app.buttons["Move down"].firstMatch
         XCTAssertTrue(down.waitForExistence(timeout: 5))
@@ -66,8 +74,7 @@ final class FoundationUITests: XCTestCase {
         app.tabBars.buttons["Ещё"].tap()
         for id in ["schedule", "earnings", "workspace"] {
             let toggle = app.switches["module." + id].firstMatch
-            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
-            if !toggle.isHittable { app.swipeUp() }
+            reveal(toggle, in: app)
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         }
         let tab = app.tabBars.buttons["График"]

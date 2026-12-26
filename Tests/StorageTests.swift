@@ -114,7 +114,8 @@ struct StorageTests {
         try files.protect(state)
         try files.rotate(state, now: .now)
         try files.rotate(state, now: .now)
-        #expect(try files.list().count == 2)
+        let sameDay = try files.list()
+        #expect(sameDay.count == 2)
         for _ in 0..<10 { try files.rotate(state, now: .distantFuture) }
         let all = try files.list()
         #expect(all.filter { $0.kind == .safety }.count == 1)

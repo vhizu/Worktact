@@ -32,7 +32,8 @@ struct MigrationTests {
         let initial = try await LocalRepository(root: root).open()
         #expect(initial == FoundationState())
         try inspect { db in
-            #expect(try integer(db, "SELECT COUNT(*) FROM grdb_migrations") == 1)
+            let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
+            #expect(count == 1)
         }
     }
 
@@ -45,8 +46,10 @@ struct MigrationTests {
         let store = LocalRepository(root: root)
         await #expect(throws: (any Error).self) { try await store.open() }
         try inspect { db in
-            #expect(try integer(db, "SELECT count(*) FROM sqlite_master WHERE name='profile'") == 0)
-            #expect(try integer(db, "SELECT id FROM cardLayout") == 41)
+            let count = try integer(db, "SELECT count(*) FROM sqlite_master WHERE name='profile'")
+            let value = try integer(db, "SELECT id FROM cardLayout")
+            #expect(count == 0)
+            #expect(value == 41)
         }
     }
 
@@ -62,8 +65,10 @@ struct MigrationTests {
         let store = LocalRepository(root: root)
         await #expect(throws: StoreFailure.unsupported) { try await store.open() }
         try inspect { db in
-            #expect(try integer(db, "SELECT count(*) FROM grdb_migrations") == 2)
-            #expect(try integer(db, "SELECT count(*) FROM sqlite_master WHERE name='configuration'") == 0)
+            let migrations = try integer(db, "SELECT count(*) FROM grdb_migrations")
+            let tables = try integer(db, "SELECT count(*) FROM sqlite_master WHERE name='configuration'")
+            #expect(migrations == 2)
+            #expect(tables == 0)
         }
     }
 

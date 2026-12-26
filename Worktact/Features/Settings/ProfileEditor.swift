@@ -120,7 +120,7 @@ struct ProfilesView: View {
             Button("Архивировать", role: .destructive) { session.send(.archive(profile.id, true)) }
             Button("Отмена", role: .cancel) {}
         } message: { profile in
-            Text(verbatim: profile.name) + Text(" · История сохранится")
+            Text("\(Text(verbatim: profile.name))\(Text(" · История сохранится"))")
         }
     }
 }
