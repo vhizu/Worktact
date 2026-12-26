@@ -2,11 +2,19 @@ import SwiftUI
 
 struct TodayView: View {
     @Environment(Session.self) private var session
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var compactWelcome: Bool {
+        typeSize.isAccessibilitySize && session.state.current == nil
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Mono.Space.inset) {
-                Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                if !compactWelcome {
+                    Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
                 if let profile = session.state.current {
                     ProfileMenu()
                     MonoCard(inverted: true) {
@@ -33,14 +41,7 @@ struct TodayView: View {
                         .contentShape(Rectangle())
                     }
                 } else {
-                    MonoCard(inverted: true) {
-                        VStack(alignment: .leading, spacing: Mono.Space.section) {
-                            Image(systemName: "briefcase").font(.largeTitle).accessibilityHidden(true)
-                            Text("Worktact").font(.largeTitle.bold())
-                            Text("Создайте рабочий профиль. Данные хранятся на этом iPhone.")
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                    if !compactWelcome { welcome }
                     Button("Создать профиль") { session.editor = WorkProfile() }
                         .buttonStyle(MonoPrimaryStyle())
                         .accessibilityIdentifier("create.profile")
@@ -51,10 +52,23 @@ struct TodayView: View {
                     }
                     Button("Восстановить копию") { session.importing = true }
                         .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+                        .accessibilityIdentifier("restore.backup")
+                    if compactWelcome { welcome }
                 }
             }.padding(Mono.Space.inset)
         }
         .background(Mono.background)
         .navigationTitle("Сегодня")
+    }
+
+    private var welcome: some View {
+        MonoCard(inverted: true) {
+            if !compactWelcome {
+                Image(systemName: "briefcase").font(.largeTitle).accessibilityHidden(true)
+                Text("Worktact").font(.largeTitle.bold())
+            }
+            Text("Создайте рабочий профиль. Данные хранятся на этом iPhone.")
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

@@ -18,6 +18,19 @@ extension Theme {
 }
 
 extension Accent {
+    /// A white thumb needs a distinct track in both appearances.
+    var switchTint: Color {
+        switch self {
+        case .mono:
+            Color(uiColor: UIColor { traits in
+                traits.userInterfaceStyle == .dark ? UIColor(white: 0.53, alpha: 1) : .black
+            })
+        case .indigo: .indigo
+        case .teal: Color(red: 0, green: 0.44, blue: 0.47)
+        case .orange: Color(red: 0.74, green: 0.31, blue: 0)
+        }
+    }
+
     var color: Color {
         switch self {
         case .mono: .primary

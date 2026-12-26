@@ -16,6 +16,19 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    private func checkWelcome(in app: XCUIApplication) {
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 5))
+        for key in ["create.profile", "restore.backup"] {
+            let action = app.buttons[key]
+            XCTAssertTrue(action.waitForExistence(timeout: 5))
+            checkTarget(action)
+            XCTAssertTrue(action.isHittable)
+            XCTAssertLessThanOrEqual(action.frame.maxY, bar.frame.minY)
+        }
+    }
+
+    @MainActor
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<4 {
             if element.waitForExistence(timeout: 1), element.isHittable { return }
@@ -69,11 +82,19 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(create.waitForExistence(timeout: 15))
         reveal(create, in: app)
         create.tap()
-        openNameField(in: app).typeText("Draft")
+        let field = openNameField(in: app)
+        field.typeText("Draft")
         app.buttons["editor.cancel"].tap()
         let discard = app.buttons["Не сохранять"]
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
         capture(app, "discard")
+        let resume = app.buttons["Продолжить редактирование"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        resume.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "Draft")
+        app.buttons["editor.cancel"].tap()
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
         discard.tap()
         XCTAssertTrue(create.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["profiles.menu"].exists)
@@ -102,17 +123,27 @@ final class FoundationUITests: XCTestCase {
         XCTAssertEqual(create.label, "Create profile")
         checkTarget(create)
         capture(app, "english")
+        checkWelcome(in: app)
         app.tabBars.buttons["More"].tap()
         let cards = app.buttons["Today cards"]
         reveal(cards, in: app)
         cards.tap()
-        let down = app.buttons["Move down"].firstMatch
+        let down = app.buttons["move.down.progress"]
         XCTAssertTrue(down.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Move up"].firstMatch.isEnabled)
+        XCTAssertEqual(down.label, "Move down")
+        let up = app.buttons["move.up.progress"]
+        XCTAssertFalse(up.isEnabled)
         XCTAssertTrue(down.isEnabled)
         checkTarget(down)
         down.tap()
+        XCTAssertTrue(up.wait(for: \.isEnabled, toEqual: true, timeout: 6))
+        XCTAssertTrue(down.wait(for: \.isEnabled, toEqual: true, timeout: 6))
+        XCTAssertFalse(app.buttons["move.up.rest"].isEnabled)
         capture(app, "cards")
+        let last = app.buttons["move.down.mascot"]
+        if !last.exists { app.swipeUp() }
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        XCTAssertFalse(last.isEnabled)
     }
 
     @MainActor
@@ -126,6 +157,7 @@ final class FoundationUITests: XCTestCase {
         let create = app.buttons["create.profile"]
         XCTAssertTrue(create.waitForExistence(timeout: 15))
         capture(app, "welcome")
+        checkWelcome(in: app)
         reveal(create, in: app)
         create.tap()
         openNameField(in: app).typeText("Sample")

@@ -150,7 +150,7 @@ struct MonoEditorSheet<Content: View>: View {
                     Button("Сохранить", action: commit)
                 }
                 Button("Не сохранять", role: .destructive) { dismiss() }
-                Button("Продолжить редактирование", role: .cancel) { confirmingExit = false }
+                Button("Продолжить редактирование") { confirmingExit = false }
             }
             .alert("Ошибка", isPresented: $showingFailure, presenting: failure) { _ in
                 Button("Продолжить редактирование", role: .cancel) { showingFailure = false }

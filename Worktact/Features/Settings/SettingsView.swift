@@ -26,6 +26,7 @@ struct SettingsView: View {
                         Label(module.title, systemImage: module.symbol)
                     }
                     .accessibilityIdentifier("module." + module.rawValue)
+                    .tint(session.state.preferences.accent.switchTint)
                 }
             } header: {
                 Text("Модули")
@@ -76,6 +77,7 @@ struct AppearanceView: View {
                 }
             }.pickerStyle(.inline)
             Toggle("Тактильный отклик", isOn: session.binding(\.haptics))
+                .tint(session.state.preferences.accent.switchTint)
             Button("Сбросить оформление") {
                 session.configure { $0.theme = .system; $0.accent = .mono }
             }
@@ -85,6 +87,15 @@ struct AppearanceView: View {
 
 struct CardSettings: View {
     @Environment(Session.self) private var session
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var controls: AnyLayout {
+        if typeSize.isAccessibilitySize {
+            AnyLayout(VStackLayout(alignment: .leading, spacing: Mono.Space.tight))
+        } else {
+            AnyLayout(HStackLayout(spacing: Mono.Space.small))
+        }
+    }
 
     var body: some View {
         let available = session.state.preferences.availableCards
@@ -100,22 +111,24 @@ struct CardSettings: View {
                             }
                         })) {
                             Text(card.id.title)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        .tint(session.state.preferences.accent.switchTint)
                         if let index = available.firstIndex(of: card) {
-                            HStack {
+                            controls {
                                 Button { move(from: IndexSet(integer: index), to: index - 1) } label: {
-                                    Label("Выше", systemImage: "arrow.up")
-                                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                                    moveLabel("Выше", symbol: "arrow.up")
                                 }
                                     .disabled(index == 0)
                                     .opacity(index == 0 ? 0.38 : 1)
-                                Spacer()
+                                    .accessibilityIdentifier("move.up." + card.id.rawValue)
+                                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                                 Button { move(from: IndexSet(integer: index), to: index + 2) } label: {
-                                    Label("Ниже", systemImage: "arrow.down")
-                                        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                                    moveLabel("Ниже", symbol: "arrow.down")
                                 }
                                     .disabled(index + 1 == available.count)
                                     .opacity(index + 1 == available.count ? 0.38 : 1)
+                                    .accessibilityIdentifier("move.down." + card.id.rawValue)
                             }.buttonStyle(.borderless).frame(minHeight: 44)
                         }
                     }
@@ -127,6 +140,17 @@ struct CardSettings: View {
         }
         .navigationTitle("Карточки сегодня")
         .toolbar { EditButton() }
+    }
+
+    private func moveLabel(_ title: LocalizedStringKey, symbol: String) -> some View {
+        HStack(spacing: Mono.Space.small) {
+            Image(systemName: symbol).accessibilityHidden(true)
+            Text(title).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+        }
+        .frame(minWidth: 44, maxWidth: typeSize.isAccessibilitySize ? .infinity : nil,
+               minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func move(from source: IndexSet, to destination: Int) {
