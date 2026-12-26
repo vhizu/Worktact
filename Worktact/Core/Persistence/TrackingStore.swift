@@ -32,6 +32,17 @@ extension LocalRepository: TrackingRepository {
         }
     }
 
+    func statistics(profile: UUID, first: LocalDay, last: LocalDay, night: NightBand?) throws -> PeriodReport {
+        let now = clock.now()
+        return try access().read { db in
+            let reader = try TrackingWriter(state: FoundationDatabase.read(db), now: now, in: db, includingArchived: true)
+            let zone = try reader.policy(for: profile).zone
+            return try PeriodReport.calculate(profile: profile, zone: zone, first: first, last: last, night: night) {
+                try reader.page(for: [profile], range: $0)
+            }
+        }
+    }
+
     func editor(for profile: UUID) throws -> EditorSource {
         let now = clock.now()
         return try access().read { db in
