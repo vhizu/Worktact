@@ -148,6 +148,95 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    private func syntheticProfile() -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString,
+                               "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launch()
+        let create = app.buttons["create.profile"]
+        XCTAssertTrue(create.waitForExistence(timeout: 15))
+        checkWelcome(in: app)
+        create.tap()
+        openNameField(in: app).typeText("Sample")
+        let save = app.buttons["editor.save"]
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 6))
+        save.tap()
+        XCTAssertTrue(app.buttons["profiles.menu"].waitForExistence(timeout: 15))
+        return app
+    }
+
+    @MainActor
+    private func tapAction(_ name: String, in app: XCUIApplication) {
+        let button = app.buttons[name].firstMatch
+        reveal(button, in: app)
+        XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        button.tap()
+    }
+
+    @MainActor
+    func testManualWorkRestRestartAndEnd() {
+        let app = syntheticProfile()
+        XCTAssertFalse(app.tabBars.buttons["График"].exists)
+        tapAction("shift.start", in: app)
+        XCTAssertTrue(app.buttons["shift.break.start"].waitForExistence(timeout: 12))
+        capture(app, "active")
+        tapAction("shift.break.start", in: app)
+        XCTAssertTrue(app.buttons["shift.break.end"].waitForExistence(timeout: 12))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["shift.break.end"].waitForExistence(timeout: 15))
+        capture(app, "break")
+        tapAction("shift.break.end", in: app)
+        XCTAssertTrue(app.buttons["shift.break.start"].waitForExistence(timeout: 12))
+        tapAction("shift.finish", in: app)
+        let confirm = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR (label == %@ AND identifier != %@)",
+            "shift.confirm", "Завершить смену", "shift.finish")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        capture(app, "finish")
+        confirm.tap()
+        XCTAssertTrue(app.buttons["shift.summary"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["shift.break.end"].exists)
+        capture(app, "completed")
+        tapAction("shift.summary", in: app)
+        reveal(app.buttons["shift.break.add"], in: app)
+        capture(app, "summary")
+    }
+
+    @MainActor
+    func testScheduleDraftReviewApplyAndRelaunch() {
+        let app = syntheticProfile()
+        app.tabBars.buttons["Ещё"].tap()
+        switchModule("schedule", tab: "График", enabled: true, in: app)
+        app.tabBars.buttons["График"].tap()
+        tapAction("calendar.builder", in: app)
+        tapAction("builder.example.22", in: app)
+        let save = app.buttons["builder.save"]
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 15))
+        capture(app, "builder")
+        save.tap()
+        let confirm = app.buttons["builder.confirm"].firstMatch
+        for _ in 0..<9 {
+            if confirm.waitForExistence(timeout: 1), confirm.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(confirm.isHittable)
+        XCTAssertTrue(confirm.isEnabled)
+        capture(app, "review")
+        confirm.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["calendar.builder"].waitForExistence(timeout: 12))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["График"].waitForExistence(timeout: 15))
+        app.tabBars.buttons["График"].tap()
+        XCTAssertTrue(app.buttons["calendar.builder"].wait(for: \.isEnabled, toEqual: true, timeout: 12))
+        capture(app, "calendar")
+        reveal(app.buttons["calendar.extra"], in: app)
+    }
+
+    @MainActor
     func testProfileAndAdaptiveNavigation() throws {
         continueAfterFailure = false
         let app = XCUIApplication()

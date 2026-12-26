@@ -11,7 +11,8 @@ base = Path('out') / (name + '-attachments')
 out = Path('out/evidence')
 out.mkdir(exist_ok=True)
 screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings',
-           'workspace', 'modules', 'dark', 'light', 'system', 'discard')
+           'workspace', 'modules', 'dark', 'light', 'system', 'discard',
+           'active', 'break', 'finish', 'completed', 'summary', 'builder', 'review', 'calendar')
 exported = set()
 for test in json.loads((base / 'manifest.json').read_text()):
     for item in test['attachments']:
