@@ -195,4 +195,24 @@ struct AttendanceTests {
         let replay = try ledger([plan], [shift]).changes(consent: consent(0), now: time(30))
         #expect(replay.isEmpty)
     }
+
+    @Test func separatingRestSessionsRoundTripsAndRejectsForeignBounds() throws {
+        let plan = try row(0,8)
+        let initial = try ledger([plan]).changes(consent: consent(0), now: time(2))
+        var shift = try #require(initial.first)
+        try shift.editRest(revision: 1, now: time(5)) { rest, bounds in
+            try rest.add(id: UUID(), kind: kind, span: span(1,2), in: bounds)
+            try rest.start(id: UUID(), kind: kind, in: bounds)
+        }
+        try shift.reconcile(at: time(9))
+        let header = try shift.header()
+        #expect(header.rest.sessions.isEmpty)
+        let bytes = try JSONEncoder().encode(header)
+        let decoded = try JSONDecoder().decode(ActualShift.self, from: bytes)
+        let restored = try decoded.attaching(shift.rest.sessions)
+        #expect(restored == shift)
+        let old = BreakSession(id: UUID(), kindID: kind, start: time(-1), end: time(0))
+        #expect(throws: RestError.outsideShift) { try decoded.attaching([old]) }
+        #expect(throws: TrackingError.duplicate) { try restored.attaching(shift.rest.sessions) }
+    }
 }

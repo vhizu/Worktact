@@ -45,6 +45,12 @@ struct BreakLedger: Codable, Equatable, Sendable {
         sessions = []
     }
 
+    init(policy: BreakPolicy, sessions: [BreakSession], in bounds: RestBounds) throws {
+        self.policy = policy
+        self.sessions = sessions
+        _ = try summary(in: bounds)
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         policy = try c.decode(BreakPolicy.self, forKey: .policy)

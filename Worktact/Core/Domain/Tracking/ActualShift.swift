@@ -76,6 +76,25 @@ struct ActualShift: Identifiable, Equatable, Codable, Sendable {
         }
     }
 
+    /// Persist the immutable policy with the shift. Sessions live in their
+    /// own table and must be checked against the original recorded bounds.
+    func header() throws -> ActualShift {
+        try validate()
+        var result = self
+        result.rest = try BreakLedger(policy: rest.policy)
+        return result
+    }
+
+    func attaching(_ sessions: [BreakSession]) throws -> ActualShift {
+        guard rest.sessions.isEmpty else { throw TrackingError.duplicate }
+        try validate()
+        if sessions.isEmpty { return self }
+        var result = self
+        result.rest = try BreakLedger(policy: rest.policy, sessions: sessions, in: bounds(at: modified))
+        try result.validate()
+        return result
+    }
+
     func bounds(at now: Date) throws -> RestBounds {
         switch phase {
         case let .working(start, deadline):
