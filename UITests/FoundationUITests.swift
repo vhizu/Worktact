@@ -25,6 +25,29 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    private func switchModule(_ id: String, tab: String, enabled: Bool, in app: XCUIApplication) {
+        let screen = app.tabBars.buttons[tab]
+        let control = app.switches["module." + id].firstMatch
+        if enabled {
+            reveal(control, in: app)
+        } else {
+            for _ in 0..<4 {
+                if control.waitForExistence(timeout: 1), control.isHittable { break }
+                app.swipeDown()
+            }
+            XCTAssertTrue(control.isHittable)
+        }
+        XCTAssertTrue(control.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertEqual(screen.exists, !enabled)
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        if enabled {
+            XCTAssertTrue(screen.waitForExistence(timeout: 6))
+        } else {
+            XCTAssertTrue(screen.waitForNonExistence(timeout: 6))
+        }
+    }
+
+    @MainActor
     private func openNameField(in app: XCUIApplication) -> XCUIElement {
         let field = app.descendants(matching: .any).matching(NSPredicate(
             format: "label == %@ AND (elementType == %d OR elementType == %d)",
@@ -103,7 +126,7 @@ final class FoundationUITests: XCTestCase {
         let create = app.buttons["create.profile"]
         XCTAssertTrue(create.waitForExistence(timeout: 15))
         capture(app, "welcome")
-        if !create.isHittable { app.swipeUp() }
+        reveal(create, in: app)
         create.tap()
         openNameField(in: app).typeText("Sample")
         capture(app, "editor")
@@ -116,10 +139,8 @@ final class FoundationUITests: XCTestCase {
         capture(app, "today")
         app.tabBars.buttons["Ещё"].tap()
         capture(app, "modules")
-        for id in ["schedule", "earnings", "workspace"] {
-            let toggle = app.switches["module." + id].firstMatch
-            reveal(toggle, in: app)
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        for (id, name) in [("schedule","График"), ("earnings","Заработок"), ("workspace","Работа")] {
+            switchModule(id, tab: name, enabled: true, in: app)
         }
         let tab = app.tabBars.buttons["График"]
         XCTAssertTrue(tab.waitForExistence(timeout: 6))
@@ -136,9 +157,8 @@ final class FoundationUITests: XCTestCase {
             capture(app, screen)
         }
         app.tabBars.buttons["Ещё"].tap()
-        let schedule = app.switches["module.schedule"].firstMatch
-        if !schedule.isHittable { app.swipeDown() }
-        schedule.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(app.navigationBars["Ещё"].waitForExistence(timeout: 6))
+        switchModule("schedule", tab: "График", enabled: false, in: app)
         XCTAssertTrue(tab.waitForNonExistence(timeout: 5))
         app.tabBars.buttons["Сегодня"].tap()
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
