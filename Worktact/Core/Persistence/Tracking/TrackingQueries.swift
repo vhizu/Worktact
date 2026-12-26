@@ -80,6 +80,7 @@ extension TrackingWriter {
             throw TrackingError.invalidWindow
         }
         let data = try page(for: Set(profiles.keys), range: horizon)
+        var upcoming = data.plan.periods
         var policies: [UUID:TrackingPolicy] = [:]
         var facts = Dictionary(uniqueKeysWithValues: data.shifts.map { ($0.id,$0) })
         var reminders: [TrackingReminder] = []
@@ -96,6 +97,13 @@ extension TrackingWriter {
             }
             let plans = data.plan.periods.filter { $0.id.profile == id }
             let entries = facts.values.filter { $0.profile == id }
+            let linked = Set(entries.compactMap { $0.planned?.id })
+            if scheduleEnabled, !plans.contains(where: { $0.span.start > now && !linked.contains($0.id) }) {
+                let resolver = try editable(policy)
+                if let next = try resolver.firstStart(onOrAfter: horizon.end, excluding: {
+                    try ShiftDatabase.linked($0, in: db) != nil
+                }) { upcoming.append(next) }
+            }
             let planner = TrackingReminders(profile: id, options: policy.reminders, archived: false,
                                             scheduleEnabled: scheduleEnabled)
             reminders += try planner.desired(in: horizon, plan: plans, shifts: entries)
@@ -115,7 +123,7 @@ extension TrackingWriter {
                 }
             }
         }
-        return TrackingSnapshot(policies: policies, shifts: Array(facts.values), periods: data.plan.periods,
+        return TrackingSnapshot(policies: policies, shifts: Array(facts.values), periods: upcoming,
                                 conflicts: data.conflicts, reminders: reminders, asOf: now, refreshAt: refresh)
     }
 }
