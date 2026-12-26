@@ -3,6 +3,17 @@ import Foundation
 /// An encoder writes one record at a time. Only typed numeric input can bypass
 /// the formula guard. Arbitrary labels remain in one quoted UTF-8 field.
 struct CSVRows {
+    static func timestamp(_ instant: Date) throws -> String {
+        let ticks = try PayClock.instant(instant)
+        let remainder = (ticks % 1000 + 1000) % 1000
+        let seconds = ticks / 1000 - (ticks % 1000 < 0 ? 1 : 0)
+        let whole = Date(timeIntervalSinceReferenceDate: TimeInterval(seconds))
+        guard WorkCalendar(timeZone: .gmt).localDay(containing: whole) != nil else { throw PayClock.Issue.unstableTime }
+        let stamp = whole.formatted(Date.ISO8601FormatStyle())
+        guard stamp.hasSuffix("Z") else { throw PayClock.Issue.unstableTime }
+        return String(stamp.dropLast()) + String(format: ".%03lldZ", remainder)
+    }
+
     enum Field {
         case text(String)
         case number(PayNumber)

@@ -21,8 +21,8 @@ struct PayTimeline: Equatable, Sendable, Codable {
             let text: String
         }
 
-        fileprivate func validate() throws {
-            _ = try PayCalculator(rules)
+        func validate() throws {
+            _ = try PayIndex(rules)
             guard TimeZone.supportsWorkIdentifier(zone), let tz = TimeZone(identifier: zone),
                   WorkCalendar(timeZone: tz).localDay(containing: effective) != nil else { throw Issue.invalidTime }
             if let night, night.start == night.end { throw Issue.invalidTime }

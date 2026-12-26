@@ -84,6 +84,19 @@ struct PayPeriodCalendarTests {
         #expect(throws: PayPeriodCalendar.Problem.wrongPeriod) { try other.dueDates(for: period) }
     }
 
+    @Test func halfHourFoldProvidesAnAlternativeReminder() throws {
+        let date = try day(2024, 4, 7)
+        let time = try #require(WallTime(hour: 1, minute: 45))
+        let event = PayDueRule(id: UUID(), label: "A", date: .relative(to: .first, days: 0), reminder: time)
+        let book = try PayPeriodCalendar(id: UUID(), zone: "Australia/Lord_Howe",
+                                         scheme: .custom(first: date, last: date), payments: [event])
+        let instant = try utc.dayInterval(on: date).start
+        let period = try #require(try book.period(containing: instant))
+        let due = try #require(try book.dueDates(for: period).first)
+        let actual = try #require(due.reminder)
+        #expect(due.alternative == actual.addingTimeInterval(1800))
+    }
+
     @Test func gapAndDamagedConfigurationCannotProduceInventedReminders() throws {
         let date = try day(2024, 3, 10)
         let wall = try #require(WallTime(hour: 2, minute: 30))

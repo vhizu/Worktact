@@ -106,11 +106,6 @@ struct PayClock: Sendable {
 
         // Quantize each shared boundary once, never each duration. Adjacent
         // fragments telescope even across period and rate changes.
-        func instant(_ date: Date) throws -> Int64 {
-            let ticks = (date.timeIntervalSinceReferenceDate * 1000).rounded(.toNearestOrEven)
-            guard let value = Int64(exactly: ticks) else { throw Issue.unstableTime }
-            return value
-        }
         var cursor = try instant(span.start)
         var active = Set<PayMark>()
         var output: [PaySegment] = []
@@ -124,5 +119,11 @@ struct PayClock: Sendable {
             cursor = boundary
         }
         return output
+    }
+
+    static func instant(_ date: Date) throws -> Int64 {
+        let ticks = (date.timeIntervalSinceReferenceDate * 1000).rounded(.toNearestOrEven)
+        guard let value = Int64(exactly: ticks) else { throw Issue.unstableTime }
+        return value
     }
 }

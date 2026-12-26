@@ -61,6 +61,21 @@ struct TimeTests {
         #expect(WallTime(hour: 0, minute: 0, second: 60) == nil)
     }
 
+    @Test func halfHourTransitionPreservesRepeatedTimeAndRejectsGap() throws {
+        let clock = try zone("Australia/Lord_Howe")
+        let fall = try day(2024, 4, 7)
+        let repeated = try clock.resolve(time(1, 45), on: fall)
+        let earlier = try utc.resolve(time(14, 45), on: day(2024, 4, 6)).date
+        #expect(repeated.date == earlier)
+        #expect(repeated.secondOccurrence == earlier.addingTimeInterval(1800))
+        let spring = try day(2024, 10, 6)
+        let missing = try time(2, 15)
+        #expect(throws: WorkCalendar.ResolutionError.nonexistentTime(spring, missing)) {
+            try clock.resolve(missing, on: spring)
+        }
+        #expect(try clock.resolve(time(2, 30), on: spring).secondOccurrence == nil)
+    }
+
     @Test func leapDayIsASeparateCalendarDay() throws {
         let before = try day(2024, 2, 28)
         let leap = try day(2024, 2, 29)

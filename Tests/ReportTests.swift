@@ -50,7 +50,7 @@ struct ReportTests {
         let span = try #require(WorkInterval(start: date, end: date.addingTimeInterval(3600)))
         let slice = PayTimeline.Slice(interval: span, version: rule)
         let period = UUID()
-        let calc = try PayCalculator(rule.rules)
+        let calc = try PayCalculator(snapshot: rule)
         for kind in [PayBreakdownCSV.Kind.actual, .remainingForecast, .combinedForecast] {
             for known in [true, false] {
                 let facts = try PayFacts(quantities: known ? ["box": PayNumber("4")] : [:])
@@ -74,12 +74,69 @@ struct ReportTests {
         }
     }
 
+    @Test func exportUsesThePayClockMillisecondBoundaries() throws {
+        for (offset, expected) in [(728000000.001, "2024-01-26T22:13:20.001Z"),
+                                   (728000000.002, "2024-01-26T22:13:20.002Z"),
+                                   (-0.001, "2000-12-31T23:59:59.999Z"),
+                                   (3600.0006, "2001-01-01T01:00:00.001Z"),
+                                   (7200.0004, "2001-01-01T02:00:00.000Z")] {
+            let actual = try CSVRows.timestamp(Date(timeIntervalSinceReferenceDate: offset))
+            #expect(actual == expected)
+        }
+    }
+
+    @Test func cannotRelabelAPreviewOrAnotherVersionWithTheSameComponentIDs() throws {
+        let csv = try PayBreakdownCSV()
+        let old = try version()
+        let rate = try PayMoney(amount: PayNumber("11"), currency: old.rules.currency)
+        let updated = PayRules(currency: old.rules.currency, rounding: old.rules.rounding, overlap: .stack,
+                               bases: [.init(id: old.rules.bases[0].id, formula: .piece(rate, unit: "box"))],
+                               additions: [], deductions: old.rules.deductions)
+        let next = PayTimeline.Version(id: UUID(), effective: date, rules: updated, zone: "UTC",
+                                       night: nil, specialDays: [], labels: old.labels)
+        let span = try #require(WorkInterval(start: date, end: date.addingTimeInterval(3600)))
+        let facts = try PayFacts(quantities: ["box": PayNumber("4")])
+        for calc in try [PayCalculator(snapshot: old), PayCalculator(updated)] {
+            let result = try calc.calculate(facts)
+            var wrote = false
+            #expect(throws: PayBreakdownCSV.Problem.mismatchedCalculation) {
+                try csv.write(profile: profile, period: UUID(), slice: .init(interval: span, version: next),
+                              kind: .actual, estimate: result) { _ in wrote = true }
+            }
+            #expect(!wrote)
+        }
+    }
+
+    @Test func factorsRetainTheirUnitsEvenWhenIncomplete() throws {
+        let csv = try PayBreakdownCSV()
+        let old = try version()
+        let rate = try PayMoney(amount: PayNumber("10"), currency: old.rules.currency)
+        let rules = PayRules(currency: old.rules.currency, rounding: old.rules.rounding, overlap: .stack,
+                             bases: [.init(id: old.labels[0].component, formula: .fixed(rate, basis: .perUnit("carton"))),
+                                     .init(id: old.labels[1].component, formula: .salary(rate, basis: .proportion(.actualMilliseconds)))],
+                             additions: [], deductions: [])
+        let rule = PayTimeline.Version(id: UUID(), effective: date, rules: rules, zone: "UTC",
+                                       night: nil, specialDays: [], labels: old.labels)
+        let span = try #require(WorkInterval(start: date, end: date.addingTimeInterval(3600)))
+        let known = try PayFacts(units: ["carton": [UUID()]],
+                                 shares: [.actualMilliseconds: PayShare(earned: PayNumber("2"), target: PayNumber("4"))])
+        for facts in [known, PayFacts()] {
+            var lines: [String] = []
+            let result = try PayCalculator(snapshot: rule).calculate(facts)
+            try csv.write(profile: profile, period: UUID(), slice: .init(interval: span, version: rule),
+                          kind: .actual, estimate: result) { lines.append(String(decoding: $0, as: UTF8.self)) }
+            try #require(lines.count == 3)
+            #expect(lines[0].contains("\"carton\""))
+            #expect(lines[1].contains("\"actual_ms\""))
+        }
+    }
+
     @Test func rejectAnInconsistentHistoricalTotalBeforeWritingAnyLines() throws {
         let csv = try PayBreakdownCSV()
         let rule = try version()
         let range = try #require(WorkInterval(start: date, end: date.addingTimeInterval(1)))
-        let result = try PayCalculator(rule.rules).calculate(PayFacts(quantities: ["box": PayNumber("4")]))
-        let inconsistent = PayEstimate(lines: result.lines, base: result.base, gross: result.gross,
+        let result = try PayCalculator(snapshot: rule).calculate(PayFacts(quantities: ["box": PayNumber("4")]))
+        let inconsistent = PayEstimate(appliedVersion: rule, lines: result.lines, base: result.base, gross: result.gross,
                                        deducted: result.deducted, net: result.gross)
         var wrote = false
         #expect(throws: PayBreakdownCSV.Problem.mismatchedCalculation) {

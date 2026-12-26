@@ -4,10 +4,19 @@ import Foundation
 struct PayCalculator: Sendable {
     private let rules: PayRules
     private let index: PayIndex
+    private let version: PayTimeline.Version?
 
     init(_ rules: PayRules) throws {
         self.rules = rules
         index = try PayIndex(rules)
+        version = nil
+    }
+
+    init(snapshot: PayTimeline.Version) throws {
+        try snapshot.validate()
+        rules = snapshot.rules
+        index = try PayIndex(snapshot.rules)
+        version = snapshot
     }
 
     func calculate(_ facts: PayFacts) throws -> PayEstimate {
@@ -86,6 +95,7 @@ struct PayCalculator: Sendable {
             try record(row.id, .deduction, result, into: &deducted)
         }
         return try PayEstimate(
+            appliedVersion: version,
             lines: lines, base: base.map(money), gross: gross.map(money),
             deducted: deducted.map(money), net: remaining().map(money)
         )

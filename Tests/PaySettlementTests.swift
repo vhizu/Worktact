@@ -28,7 +28,7 @@ struct PaySettlementTests {
 
     private func evaluate(_ payments: [PaySettlement.Payment], adjustments: [PaySettlement.Adjustment] = [],
                           earned: Bool = true) throws -> PaySettlement {
-        let actual = try PayEstimate(lines: [], base: nil, gross: earned ? money("100") : nil,
+        let actual = try PayEstimate(appliedVersion: nil, lines: [], base: nil, gross: earned ? money("100") : nil,
                                      deducted: money("10"), net: earned ? money("90") : nil)
         return try PaySettlement(period: period, currency: PayCurrency("RUB"), actual: actual,
                                  adjustments: adjustments, payments: payments)

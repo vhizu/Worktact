@@ -22,6 +22,7 @@ struct PayBreakdownCSV {
                append: (Data) throws -> Void) throws {
         typealias Field = CSVRows.Field
         guard let version = slice.version, version.effective <= slice.interval.start else { throw Problem.invalidRange }
+        guard estimate.appliedVersion == version else { throw Problem.mismatchedCalculation }
         let rules = version.rules
         let ids = rules.bases.map(\.id) + rules.additions.map(\.id) + rules.deductions.map(\.id)
         let groups = Array(repeating: PayLine.Group.base, count: rules.bases.count) +
@@ -34,10 +35,12 @@ struct PayBreakdownCSV {
             guard label.text.hasPayLabel, names.updateValue(label.text, forKey: label.component) == nil
             else { throw Problem.mismatchedCalculation }
         }
-        let style = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        let first = try CSVRows.timestamp(slice.interval.start)
+        let last = try CSVRows.timestamp(slice.interval.end)
+        guard first != last else { throw Problem.invalidRange }
         let common: [Field] = [
             .text(profile.uuidString), .text(period.uuidString), .text(version.id.uuidString),
-            .text(slice.interval.start.formatted(style)), .text(slice.interval.end.formatted(style)),
+            .text(first), .text(last),
             .text(version.zone), .text(kind.rawValue), .text(rules.currency.code)
         ]
         func amount(_ money: PayMoney?) throws -> Field {
@@ -45,13 +48,53 @@ struct PayBreakdownCSV {
             guard money.currency == rules.currency else { throw Problem.mismatchedCalculation }
             return .number(money.amount)
         }
+        var references = [UUID: PayFixedBasis]()
+        for item in rules.bases {
+            switch item.formula {
+            case .fixed(_, let basis): references[item.id] = basis
+            case .salary(_, let basis): references[item.id] = .period(basis)
+            default: break
+            }
+        }
+        for item in rules.additions {
+            if case .fixed(_, let basis) = item.formula { references[item.id] = basis }
+        }
+        for item in rules.deductions {
+            if case .fixed(_, let basis) = item.formula { references[item.id] = basis }
+        }
+        func measure(_ key: PayMeasure) -> Field {
+            switch key {
+            case .plannedMilliseconds: .text("planned_ms")
+            case .actualMilliseconds: .text("actual_ms")
+            case .plannedUnits: .text("planned_units")
+            case .actualUnits: .text("actual_units")
+            case .custom(let name): .text("custom/" + name)
+            }
+        }
+        func missing(_ key: PayMissing) -> [Field] {
+            let type: String
+            let unit: Field
+            switch key {
+            case .segments: type = "duration"; unit = .text("ms")
+            case .units(let name): type = "units"; unit = .text(name)
+            case .share(let key): type = "share"; unit = measure(key)
+            case .quantity(let code): type = "quantity"; unit = .text(code)
+            case .base: type = "base"; unit = .text(rules.currency.code)
+            case .gross: type = "gross"; unit = .text(rules.currency.code)
+            case .remaining: type = "remaining"; unit = .text(rules.currency.code)
+            }
+            return [.text(type), .empty, .empty, unit]
+        }
         func factors(_ factor: PayFactor, unitID: UUID) throws -> [Field] {
             switch factor {
             case .milliseconds(let n): return [.text("duration"), .integer(n), .empty, .text("ms")]
-            case .units(let n): return [.text("units"), .integer(Int64(n)), .empty, .text("count")]
+            case .units(let n):
+                guard case .perUnit(let code) = references[unitID] else { throw Problem.mismatchedCalculation }
+                return [.text("units"), .integer(Int64(n)), .empty, .text(code)]
             case .fullPeriod: return [.text("period"), .integer(1), .empty, .text("period")]
             case .proportion(let share):
-                return [.text("share"), .number(share.earned), .number(share.target), .text("ratio")]
+                guard case .period(.proportion(let key)) = references[unitID] else { throw Problem.mismatchedCalculation }
+                return [.text("share"), .number(share.earned), .number(share.target), measure(key)]
             case .quantity(let n):
                 guard let row = rules.bases.first(where: { $0.id == unitID }),
                       case .piece(_, let unit) = row.formula else { throw Problem.mismatchedCalculation }
@@ -79,8 +122,8 @@ struct PayBreakdownCSV {
                 fields += try factors(factor, unitID: line.id)
                 fields += [try amount(money), .empty, .empty, .empty, .text("known")]
                 value = money.amount
-            case .incomplete:
-                fields += Array(repeating: Field.empty, count: 8) + [.text("incomplete")]
+            case .incomplete(let key):
+                fields += missing(key) + Array(repeating: Field.empty, count: 4) + [.text("incomplete")]
                 value = nil
             }
             switch line.group {

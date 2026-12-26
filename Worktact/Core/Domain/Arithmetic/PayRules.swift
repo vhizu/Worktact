@@ -108,6 +108,7 @@ struct PayLine: Equatable, Sendable {
 }
 
 struct PayEstimate: Equatable, Sendable {
+    let appliedVersion: PayTimeline.Version?
     let lines: [PayLine]
     let base: PayMoney?
     let gross: PayMoney?

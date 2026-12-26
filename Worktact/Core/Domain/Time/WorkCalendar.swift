@@ -83,8 +83,24 @@ struct WorkCalendar: Sendable {
             return date
         }
 
-        guard let first = match(.first) else { throw ResolutionError.nonexistentTime(day, time) }
-        let last = match(.last)
+        var matches = [match(.first), match(.last)].compactMap { $0 }
+        // Foundation may return the same instant for both policies when the
+        // clock rolls back by half an hour. Test the actual offsets on each
+        // side of the transition and round-trip the local clock explicitly.
+        let before = timeZone.secondsFromGMT(for: bounds.start)
+        let after = timeZone.secondsFromGMT(for: bounds.end.addingTimeInterval(-1))
+        if before != after, let origin = wallTime(at: bounds.start) {
+            let delta = (time.hour - origin.hour) * 3600
+                + (time.minute - origin.minute) * 60 + time.second - origin.second
+            for offset in [before, after] {
+                let candidate = bounds.start.addingTimeInterval(TimeInterval(delta + before - offset))
+                if bounds.contains(candidate), wallTime(at: candidate) == time, localDay(containing: candidate) == day {
+                    matches.append(candidate)
+                }
+            }
+        }
+        guard let first = matches.min() else { throw ResolutionError.nonexistentTime(day, time) }
+        let last = matches.max()
         return ResolvedTime(date: first, secondOccurrence: last == first ? nil : last)
     }
 

@@ -22,7 +22,7 @@ struct FormCSV {
         try Task.checkCancellation()
         let version = entry.version
         guard WorkCalendar(timeZone: .gmt).localDay(containing: recorded) != nil else { throw StoreFailure.invalid }
-        let stamp = recorded.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        let stamp = try CSVRows.timestamp(recorded)
         var fields: [CSVRows.Field] = [
             .text(entry.id.uuidString), .text(version.profileID.uuidString), .text(version.templateID.uuidString),
             .text(version.id.uuidString), .integer(Int64(version.number)), .text(stamp)
