@@ -28,7 +28,10 @@ for failure in result.get('testFailures', []):
     for location in re.findall(r'[A-Za-z]+Tests[.]swift:[0-9]+', text):
         print('Assertion location:', location)
     for condition in ('XCTAssertTrue', 'XCTAssertEqual', 'XCTAssertFalse', 'XCTAssertGreaterThanOrEqual',
-                      'Expectation failed', 'Failed to tap', 'not hittable', 'Timed out', 'Caught error'):
+                      'Expectation failed', 'Failed to tap', 'not hittable', 'Timed out', 'Caught error',
+                      'waiting for application to quiesce', 'loading snapshot', 'launching', 'terminating',
+                      'check-reveal', 'check-terminated', 'check-foreground', 'check-create', 'check-profile',
+                      'check-profile-ready', 'Failed to scroll', 'Failed to synthesize event', 'Failed to get matching snapshot'):
         if condition in text:
             print('Failure type:', condition)
 if result.get('failedTests'):

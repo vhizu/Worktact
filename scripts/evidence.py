@@ -14,7 +14,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'workspace', 'modules', 'dark', 'light', 'system', 'discard',
            'active', 'break', 'finish', 'completed', 'summary', 'builder', 'review', 'calendar',
            'multiple', 'selected', 'history', 'correction',
-           'custom', 'split', 'apply', 'consent', 'upcoming')
+           'custom', 'split', 'apply', 'consent', 'upcoming', 'totals', 'projection')
 exported = set()
 for test in json.loads((base / 'manifest.json').read_text()):
     for item in test['attachments']:

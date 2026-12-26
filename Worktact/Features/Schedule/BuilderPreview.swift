@@ -7,6 +7,7 @@ struct BuilderPreview: View {
         let summary = projection.summary
         VStack(alignment: .leading, spacing: Mono.Space.small) {
             Text("Плановое время").font(Mono.detail).foregroundStyle(Mono.muted)
+                .accessibilityIdentifier("builder.preview.heading")
             BuilderHours(seconds: summary.seconds).font(Mono.display)
                 .accessibilityIdentifier("builder.preview.hours")
             LabeledContent("Начало смен в периоде") { Text(summary.starts, format: .number) }

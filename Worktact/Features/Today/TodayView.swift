@@ -57,6 +57,7 @@ struct TodayView: View {
                 }
             }.padding(Mono.Space.inset)
         }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .background(Mono.background)
         .navigationTitle("Сегодня")
     }

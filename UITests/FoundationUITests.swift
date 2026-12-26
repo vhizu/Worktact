@@ -30,12 +30,30 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
-    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<10 {
-            if element.waitForExistence(timeout: 1), element.isHittable { return }
-            app.swipeUp()
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        // A full-speed swipe can skip a whole section on SE, especially
+        // when the next row is taller than the visible area of the form.
+        let bounds = app.frame
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        for _ in 0..<12 {
+            let exists = element.waitForExistence(timeout: 1)
+            if exists, element.isHittable { return }
+            let rect = exists ? element.frame : .zero
+            let above = !rect.isEmpty && rect.midY < bounds.midY
+            let from = above ? top : bottom
+            from.press(forDuration: 0.05, thenDragTo: above ? bottom : top,
+                       withVelocity: .slow, thenHoldForDuration: 0.15)
         }
-        XCTAssertTrue(element.isHittable)
+        XCTAssertTrue(element.isHittable, "check-reveal", file: file, line: line)
+    }
+
+    @MainActor
+    private func relaunch(_ app: XCUIApplication) {
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "check-terminated")
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "check-foreground")
     }
 
     @MainActor
@@ -81,6 +99,7 @@ final class FoundationUITests: XCTestCase {
         app.launch()
         let create = app.buttons["create.profile"]
         XCTAssertTrue(create.waitForExistence(timeout: 15))
+        XCTAssertTrue(create.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-create")
         reveal(create, in: app)
         create.tap()
         let field = openNameField(in: app)
@@ -216,8 +235,7 @@ final class FoundationUITests: XCTestCase {
         capture(app, "active")
         tapAction("shift.break.start", in: app)
         XCTAssertTrue(app.buttons["shift.break.end"].waitForExistence(timeout: 12))
-        app.terminate()
-        app.launch()
+        relaunch(app)
         XCTAssertTrue(app.buttons["shift.break.end"].waitForExistence(timeout: 15))
         capture(app, "break")
         tapAction("shift.break.end", in: app)
@@ -231,8 +249,11 @@ final class FoundationUITests: XCTestCase {
         confirm.tap()
         XCTAssertTrue(app.buttons["shift.summary"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["shift.break.end"].exists)
+        app.swipeDown()
         capture(app, "completed")
         tapAction("shift.summary", in: app)
+        XCTAssertTrue(app.buttons["shift.close"].waitForExistence(timeout: 10))
+        capture(app, "totals")
         reveal(app.buttons["shift.break.add"], in: app)
         capture(app, "summary")
         app.buttons["shift.close"].tap()
@@ -295,8 +316,7 @@ final class FoundationUITests: XCTestCase {
         capture(app, "consent")
         save.tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 12))
-        app.terminate()
-        app.launch()
+        relaunch(app)
         XCTAssertTrue(app.buttons["profiles.menu"].waitForExistence(timeout: 18))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Split"))
             .firstMatch.waitForExistence(timeout: 10))
@@ -319,6 +339,8 @@ final class FoundationUITests: XCTestCase {
         let save = app.buttons["builder.save"]
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 15))
         capture(app, "builder")
+        reveal(app.staticTexts["builder.preview.heading"].firstMatch, in: app)
+        capture(app, "projection")
         save.tap()
         let confirm = app.buttons["builder.confirm"].firstMatch
         for _ in 0..<9 {
@@ -331,8 +353,7 @@ final class FoundationUITests: XCTestCase {
         confirm.tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 12))
         XCTAssertTrue(app.buttons["calendar.builder"].waitForExistence(timeout: 12))
-        app.terminate()
-        app.launch()
+        relaunch(app)
         XCTAssertTrue(app.tabBars.buttons["График"].waitForExistence(timeout: 15))
         app.tabBars.buttons["График"].tap()
         XCTAssertTrue(app.buttons["calendar.builder"].wait(for: \.isEnabled, toEqual: true, timeout: 12))
@@ -371,10 +392,11 @@ final class FoundationUITests: XCTestCase {
         let tab = app.tabBars.buttons["График"]
         XCTAssertTrue(tab.waitForExistence(timeout: 6))
         capture(app, "settings")
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(menu.waitForExistence(timeout: 10))
-        XCTAssertTrue(menu.label.contains("Sample"))
+        relaunch(app)
+        let restored = app.buttons["profiles.menu"]
+        XCTAssertTrue(restored.waitForExistence(timeout: 18), "check-profile")
+        XCTAssertTrue(restored.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-profile-ready")
+        XCTAssertTrue(restored.label.contains("Sample"))
         for (name, screen) in [("График","schedule"), ("Заработок","earnings"), ("Работа","workspace")] {
             let item = app.tabBars.buttons[name]
             XCTAssertTrue(item.waitForExistence(timeout: 4))
