@@ -9,7 +9,9 @@ enum ScheduleDatabase {
     static func policy(_ profile: UUID, zone: String, in db: Database) throws -> TrackingPolicy {
         guard let row = try Row.fetchOne(db, sql: "SELECT * FROM trackingPolicy WHERE profile=?",
                                          arguments: [profile]) else {
-            return TrackingPolicy(profile: profile, zone: zone)
+            let rest = BreakKind(id: profile, name: NSLocalizedString("Отдых", comment: ""),
+                                 paid: false, countsTowardLimit: true)
+            return TrackingPolicy(profile: profile, zone: zone, breaks: BreakPolicy(kinds: [rest], defaultKind: rest.id))
         }
         let data: Data = try row.decode(forColumn: "payload")
         let revision: Int = try row.decode(forColumn: "revision")

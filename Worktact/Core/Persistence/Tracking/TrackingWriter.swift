@@ -30,6 +30,7 @@ struct TrackingWriter {
         var target = profile.uuidString
         switch command.operation {
         case let .settings(rules, options):
+            guard !rules.kinds.isEmpty else { throw RestError.invalidRule }
             policy.breaks = rules
             policy.reminders = options
             category = .policy

@@ -1,0 +1,143 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+private struct TestInstant: WorkClock {
+    let seconds: Double
+    func now() -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
+}
+
+struct TrackingStoreTests {
+    private let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    private let profile = WorkProfile(name: "Sample", zone: "UTC")
+
+    private func store(_ seconds: Double) async throws -> LocalRepository {
+        let db = LocalRepository(root: root, clock: TestInstant(seconds: seconds))
+        _ = try await db.open()
+        return db
+    }
+
+    @Test func manualBreakRestartDuplicateArchiveAndRestore() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(1000)
+        _ = try await db.commit(.save(profile), revision: 0)
+        let idle = try await db.refreshTracking()
+        let policy = try #require(idle.snapshot.policies[profile.id])
+        let start = TrackingCommand(policy: policy, operation: .start(plan: nil, at: nil, until: nil))
+        let active = try await db.perform(start, revision: 1)
+        let retried = try await db.perform(start, revision: 1)
+        #expect(active.state == retried.state)
+        let open = try #require(active.snapshot.shifts.first)
+        #expect(retried.snapshot.shifts == [open])
+        let rest = try #require(open.rest.policy.defaultKind)
+        await #expect(throws: TrackingIssue.activeShift) {
+            try await db.commit(.archive(profile.id, true), revision: active.state.revision)
+        }
+        let later = try await store(1100)
+        let pause = TrackingCommand(policy: policy, operation: .edit(ShiftTarget(open), .startBreak(rest)))
+        let paused = try await later.perform(pause, revision: active.state.revision)
+        let data = try await later.export()
+        let stats = try await db.report(data)
+        #expect(stats.tracking.breaks == 1 && stats.tracking.shifts == 1 && stats.tracking.events == 2)
+        let relaunched = try await store(1400)
+        let read = try await relaunched.refreshTracking()
+        let resumed = try #require(read.snapshot.shifts.first)
+        let timer = try ShiftMeter(resumed, now: read.snapshot.asOf)
+        #expect(timer.primary == .resting(elapsed: 300, targetRemaining: nil))
+        let session = try #require(timer.rest.active)
+        let stop = TrackingCommand(policy: policy, operation: .edit(ShiftTarget(resumed), .finishBreak(session.id)))
+        let ended = try await relaunched.perform(stop, revision: paused.state.revision)
+        let shift = try #require(ended.snapshot.shifts.first)
+        let finish = TrackingCommand(policy: policy, operation: .edit(ShiftTarget(shift), .finish))
+        let closed = try await relaunched.perform(finish, revision: ended.state.revision)
+        let last = try #require(closed.snapshot.shifts.first)
+        let total = try ShiftMeter(last, now: closed.snapshot.asOf)
+        #expect(total.workSeconds == 100 && total.elapsed == 400)
+        await #expect(throws: StoreFailure.stale) {
+            try await relaunched.restore(data, revision: paused.state.revision)
+        }
+        let back = try await relaunched.restore(data, revision: closed.state.revision)
+        let unchanged = try await relaunched.restore(data, revision: back.revision)
+        #expect(back == unchanged)
+        let restored = try await relaunched.refreshTracking()
+        #expect(restored.snapshot.shifts == [resumed])
+        let copies = try await relaunched.snapshots()
+        try #require(copies.count == 1)
+        let safety = try await relaunched.data(for: copies[0])
+        _ = try await relaunched.restore(safety, revision: back.revision)
+        let final = try await relaunched.refreshTracking()
+        #expect(final.snapshot.shifts == [last])
+        _ = try await relaunched.commit(.archive(profile.id, true), revision: final.state.revision)
+        let span = try #require(WorkInterval(start: open.created, end: closed.snapshot.asOf))
+        let page = try await relaunched.page(for: [profile.id], range: span)
+        #expect(page.shifts == [last])
+    }
+
+    @Test func missedStartsOverThreePagesRestoreAndDisableWithoutImplicitBackfill() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(0)
+        _ = try await db.commit(.save(profile), revision: 0)
+        var prefs = Preferences()
+        prefs.modules = [.schedule]
+        let enabled = try await db.commit(.configure(prefs), revision: 1)
+        let source = try await db.editor(for: profile.id)
+        let a = try #require(WallTime(hour: 20))
+        let b = try #require(WallTime(hour: 8))
+        let wall = WallPeriod(id: UUID(), start: a, end: b, endDayOffset: 1)
+        let type = ShiftTypeSnapshot(typeID: UUID(), versionID: UUID(), name: "N", colorRGB: 0, periods: [wall])
+        let slot = DaySlot(id: UUID(), type: type)
+        let rule = PlanVersion(id: UUID(), effective: source.today, pattern: .cycle(anchor: source.today, days: [[slot],[]]))
+        let edit = ScheduleEdit.insert(rule)
+        let proposal = try await db.preview(edit, policy: source.policy)
+        #expect(proposal.window.periods.count == 7)
+        let schedule = TrackingCommand(policy: source.policy, operation: .schedule(edit, types: [type]))
+        let saved = try await db.perform(schedule, revision: enabled.revision)
+        #expect(saved.snapshot.shifts.isEmpty)
+        let policy = try #require(saved.snapshot.policies[profile.id])
+        let command = TrackingCommand(policy: policy, operation: .enable(firstStart: nil, history: nil))
+        _ = try await db.perform(command, revision: saved.state.revision)
+        let past = try await store(60 * 86400)
+        let refreshed = try await past.refreshTracking()
+        let again = try await past.refreshTracking()
+        #expect(refreshed.state == again.state)
+        let range = try #require(WorkInterval(start: Date(timeIntervalSinceReferenceDate: 0), end: refreshed.snapshot.asOf))
+        let page = try await past.page(for: [profile.id], range: range)
+        #expect(page.shifts.count == 30)
+        #expect(page.shifts.allSatisfy { $0.source == .automatic })
+        let report = try page.summary(profile: profile.id)
+        let expectedSeconds: TimeInterval = 30 * 12 * 3600
+        let actualSeconds = try #require(report.worked)
+        #expect(actualSeconds == expectedSeconds)
+        let backup = try await past.export()
+        let preview = try await past.report(backup)
+        #expect(preview.tracking.shifts == 30 && preview.tracking.rules == 1 && preview.tracking.types == 1)
+        let reset = try await past.commit(.configure(Preferences()), revision: refreshed.state.revision)
+        let later = try await store(70 * 86400)
+        _ = try await later.commit(.configure(prefs), revision: reset.revision)
+        let resumed = try await later.refreshTracking()
+        let current = try #require(resumed.snapshot.policies[profile.id])
+        #expect(current.consent == nil)
+        let gap = try #require(WorkInterval(start: refreshed.snapshot.asOf, end: resumed.snapshot.asOf))
+        let missing = try await later.history(for: profile.id, range: gap)
+        try #require(missing.candidates.count == 5)
+        let choices = HistorySelection(preview: missing, choices: [missing.candidates[0].id: .asPlanned])
+        let select = TrackingCommand(policy: current, operation: .enable(firstStart: nil, history: choices))
+        _ = try await later.perform(select, revision: resumed.state.revision)
+        let confirmed = try await later.page(for: [profile.id], range: gap)
+        #expect(confirmed.shifts.count == 1)
+        #expect(confirmed.shifts.first?.source == .confirmedHistory)
+    }
+
+    @Test func previewAndInterruptedImportCannotReplaceValidRows() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(20)
+        let saved = try await db.commit(.save(profile), revision: 0)
+        let invalid = TrackingPolicy(profile: UUID(), zone: "UTC", revision: 1)
+        let bad = try WorkArchive.encode(saved) { try $0(.policy(invalid)) }
+        await #expect(throws: (any Error).self) { try await db.report(bad) }
+        await #expect(throws: (any Error).self) { try await db.restore(bad, revision: saved.revision) }
+        let state = try await db.open()
+        let copies = try await db.snapshots()
+        #expect(state == saved && copies.isEmpty)
+    }
+}

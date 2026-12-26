@@ -1,11 +1,6 @@
 import Foundation
 import GRDB
 
-struct BackupReport: Equatable, Sendable {
-    let state: FoundationState
-    let tracking: TrackingCounts
-}
-
 extension WorkArchive {
     /// Call inside the same SQLite transaction as the protected operation.
     static func export(in db: Database) throws -> Data {
@@ -46,7 +41,7 @@ extension WorkArchive {
         while let item = try input.next() {
             switch item {
             case .policy(let value):
-                guard value.consent == nil || (enabled && active.contains(value.profile)),
+                guard !value.breaks.kinds.isEmpty, value.consent == nil || (enabled && active.contains(value.profile)),
                       replacement.profiles.contains(where: { $0.id == value.profile && $0.zone == value.zone })
                 else { throw StoreFailure.invalid }
             case .shift(let value):

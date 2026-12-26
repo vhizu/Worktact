@@ -1785,6 +1785,23 @@
           }
         }
       }
+    },
+    "Отдых": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отдых"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rest"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

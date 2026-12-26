@@ -1,0 +1,55 @@
+import Foundation
+import GRDB
+
+extension LocalRepository: TrackingRepository {
+    func refreshTracking() throws -> TrackingResult {
+        try updateTracking(nil, revision: nil)
+    }
+
+    func perform(_ command: TrackingCommand, revision: Int) throws -> TrackingResult {
+        try updateTracking(command, revision: revision)
+    }
+
+    private func updateTracking(_ command: TrackingCommand?, revision: Int?) throws -> TrackingResult {
+        let now = clock.now()
+        return try access().write { db in
+            let before = try FoundationDatabase.read(db)
+            let writer = TrackingWriter(state: before, now: now, in: db)
+            let result = try writer.run(command, revision: revision, state: before)
+            if result.state != before {
+                _ = try FoundationArchive.encode(result.state)
+                guard try FoundationDatabase.read(db) == result.state else { throw StoreFailure.damaged }
+            }
+            return result
+        }
+    }
+
+    func page(for profiles: Set<UUID>, range: WorkInterval) throws -> TrackingPage {
+        let now = clock.now()
+        return try access().read { db in
+            let reader = try TrackingWriter(state: FoundationDatabase.read(db), now: now, in: db, includingArchived: true)
+            return try reader.page(for: profiles, range: range)
+        }
+    }
+
+    func editor(for profile: UUID) throws -> EditorSource {
+        let now = clock.now()
+        return try access().read { db in
+            try TrackingWriter(state: FoundationDatabase.read(db), now: now, in: db).editor(for: profile)
+        }
+    }
+
+    func preview(_ edit: ScheduleEdit, policy: TrackingPolicy) throws -> ScheduleProposal {
+        let now = clock.now()
+        return try access().read { db in
+            try TrackingWriter(state: FoundationDatabase.read(db), now: now, in: db).proposal(edit, policy: policy)
+        }
+    }
+
+    func history(for profile: UUID, range: WorkInterval) throws -> HistoryPreview {
+        let now = clock.now()
+        return try access().read { db in
+            try TrackingWriter(state: FoundationDatabase.read(db), now: now, in: db).history(for: profile, range: range)
+        }
+    }
+}

@@ -63,23 +63,30 @@ struct SnapshotFiles: Sendable {
     }
 
     func rotate(_ state: FoundationState, now: Date) throws {
-        guard state.revision > 0 else { return }
+        try rotate(revision: state.revision, now: now) { try FoundationArchive.encode(state) }
+    }
+
+    func rotate(revision: Int, now: Date, snapshot: () throws -> Data) throws {
+        guard revision > 0 else { return }
         let autos = try list().filter { $0.kind == .automatic }
         if let last = autos.first, now.timeIntervalSince(last.created) < 24 * 60 * 60 {
             return
         }
-        try protect(state, kind: .automatic)
+        try protect(snapshot(), kind: .automatic)
         for item in autos.dropFirst(6) {
             try FileManager.default.removeItem(at: url(item.kind, item.id))
         }
     }
 
     func protect(_ state: FoundationState, kind: LocalSnapshot.Kind = .safety) throws {
-        let data = try FoundationArchive.encode(state)
+        try protect(FoundationArchive.encode(state), kind: kind)
+    }
+
+    func protect(_ data: Data, kind: LocalSnapshot.Kind = .safety) throws {
         let target = url(kind, UUID())
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try data.write(to: target, options: [.atomic, .completeFileProtection])
-        guard try Data(contentsOf: target) == data else { throw StoreFailure.damaged }
+        guard try Data(contentsOf: target, options: .alwaysMapped) == data else { throw StoreFailure.damaged }
     }
 
     static func load(_ url: URL) throws -> Data {
@@ -87,8 +94,6 @@ struct SnapshotFiles: Sendable {
         defer { if granted { url.stopAccessingSecurityScopedResource() } }
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        guard let data = try handle.read(upToCount: FoundationArchive.maximumBytes + 1),
-              data.count <= FoundationArchive.maximumBytes else { throw StoreFailure.invalid }
-        return data
+        return try ArchiveBuffer.copy(handle)
     }
 }

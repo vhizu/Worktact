@@ -159,5 +159,6 @@ protocol FoundationRepository: Sendable {
     func data(for snapshot: LocalSnapshot) async throws -> Data
     func maintainBackups() async throws
     func preview(_ data: Data) async throws -> FoundationState
+    func report(_ data: Data) async throws -> BackupReport
     func restore(_ data: Data, revision: Int) async throws -> FoundationState
 }

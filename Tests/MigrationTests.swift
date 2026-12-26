@@ -33,8 +33,46 @@ struct MigrationTests {
         #expect(initial == FoundationState())
         try inspect { db in
             let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
-            #expect(count == 1)
+            #expect(count == 2)
+            let installed = try integer(db, "SELECT count(*) FROM sqlite_master WHERE name='actualShift'")
+            #expect(installed == 1)
         }
+    }
+
+    @Test func secondMigrationRetriesAfterConflictAndPreservesFirstSchema() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let profile = WorkProfile(name: "Synthetic", zone: "UTC")
+        let original = LocalRepository(root: root)
+        _ = try await original.open()
+        let saved = try await original.commit(.save(profile), revision: 0)
+        try inspect { db in
+            let sql = """
+                DROP TABLE trackingEvent;
+                DROP TABLE breakSession;
+                DROP TABLE actualShift;
+                DROP TABLE scheduleException;
+                DROP TABLE ruleVersion;
+                DROP TABLE shiftTypeVersion;
+                DROP TABLE trackingPolicy;
+                DELETE FROM grdb_migrations WHERE identifier='tracking-v2';
+                CREATE TABLE actualShift(test INTEGER);
+                INSERT INTO actualShift VALUES(42);
+                """
+            try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        let retry = LocalRepository(root: root)
+        await #expect(throws: (any Error).self) { try await retry.open() }
+        try inspect { db in
+            let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
+            let partial = try integer(db, "SELECT COUNT(*) FROM sqlite_master WHERE name='trackingPolicy'")
+            let marker = try integer(db, "SELECT test FROM actualShift")
+            #expect(count == 1 && partial == 0 && marker == 42)
+            try #require(sqlite3_exec(db, "DROP TABLE actualShift", nil, nil, nil) == SQLITE_OK)
+        }
+        let migrated = try await retry.open()
+        #expect(migrated == saved)
+        let projection = try await retry.refreshTracking()
+        #expect(projection.state == saved && projection.snapshot.shifts.isEmpty)
     }
 
     @Test func conflictingTableRollsBackEntireMigration() async throws {

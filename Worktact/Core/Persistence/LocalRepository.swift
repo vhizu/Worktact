@@ -3,7 +3,7 @@ import GRDB
 
 actor LocalRepository: FoundationRepository {
     private let root: URL
-    private let clock: any WorkClock
+    let clock: any WorkClock
     private var queue: DatabaseQueue?
 
     init(root: URL, clock: any WorkClock = SystemWorkClock()) {
@@ -13,7 +13,7 @@ actor LocalRepository: FoundationRepository {
 
     private var files: SnapshotFiles { SnapshotFiles(directory: root.appending(path: "Snapshots")) }
 
-    private func access() throws -> DatabaseQueue {
+    func access() throws -> DatabaseQueue {
         guard let queue else { throw StoreFailure.invalid }
         return queue
     }
@@ -29,10 +29,15 @@ actor LocalRepository: FoundationRepository {
     }
 
     func commit(_ change: FoundationChange, revision: Int) throws -> FoundationState {
-        try access().write { db in
+        let now = clock.now()
+        return try access().write { db in
             var state = try FoundationDatabase.read(db)
             guard state.revision == revision else { throw StoreFailure.stale }
+            let before = state
+            let writer = TrackingWriter(state: before, now: now, in: db)
+            _ = try writer.catchUp()
             try state.apply(change)
+            try writer.transition(from: before, to: state)
             // Preserve the ability to create a protective copy before every restore.
             _ = try FoundationArchive.encode(state)
             try FoundationDatabase.save(state, in: db)
@@ -43,35 +48,44 @@ actor LocalRepository: FoundationRepository {
     }
 
     func export() throws -> Data {
-        try FoundationArchive.encode(open())
+        if queue == nil { _ = try open() }
+        return try access().read { try WorkArchive.export(in: $0) }
     }
 
     func snapshots() throws -> [LocalSnapshot] { try files.list() }
     func data(for snapshot: LocalSnapshot) throws -> Data { try files.read(snapshot) }
     func maintainBackups() throws {
-        try files.rotate(open(), now: clock.now())
+        let revision = try open().revision
+        try files.rotate(revision: revision, now: clock.now()) { try export() }
     }
 
     func preview(_ data: Data) throws -> FoundationState {
-        try FoundationArchive.decode(data)
+        try report(data).state
+    }
+
+    func report(_ data: Data) throws -> BackupReport {
+        let archive = try WorkArchive(data: data)
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                attributes: [.protectionKey: FileProtectionType.complete])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let staging = try DatabaseQueue(path: folder.appending(path: "check.sqlite").path)
+        try FoundationDatabase.prepare(staging)
+        return try staging.write { try archive.replace(in: $0, revision: archive.state.revision) }
     }
 
     func restore(_ data: Data, revision: Int) throws -> FoundationState {
-        let replacement = try FoundationArchive.decode(data)
+        let replacement = try WorkArchive(data: data)
+        _ = try report(data)
         let snapshots = files
         return try access().write { db in
             let original = try FoundationDatabase.read(db)
             guard original.revision == revision else { throw StoreFailure.stale }
-            var next = replacement
+            var next = replacement.state
             next.revision = original.revision
-            if next == original { return original }
-            try snapshots.protect(original)
-            next.revision += 1
-            _ = try FoundationArchive.encode(next)
-            try FoundationDatabase.save(next, in: db, replacing: true)
-            let saved = try FoundationDatabase.read(db)
-            guard saved == next else { throw StoreFailure.damaged }
-            return saved
+            if next == original, try replacement.matchesTracking(in: db) { return original }
+            try snapshots.protect(WorkArchive.export(in: db))
+            return try replacement.replace(in: db, revision: original.revision + 1).state
         }
     }
 }

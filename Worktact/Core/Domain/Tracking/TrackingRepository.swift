@@ -1,5 +1,20 @@
 import Foundation
 
+struct BackupReport: Equatable, Sendable {
+    let state: FoundationState
+    let tracking: TrackingCounts
+}
+
+struct TrackingCounts: Equatable, Sendable {
+    var policies = 0
+    var types = 0
+    var rules = 0
+    var exceptions = 0
+    var shifts = 0
+    var breaks = 0
+    var events = 0
+}
+
 struct TrackingResult: Sendable {
     let state: FoundationState
     let snapshot: TrackingSnapshot

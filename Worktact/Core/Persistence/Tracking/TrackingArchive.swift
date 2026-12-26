@@ -23,15 +23,7 @@ enum TrackingRecord: Codable, Equatable, Sendable {
     }
 }
 
-struct TrackingCounts: Equatable, Sendable {
-    var policies = 0
-    var types = 0
-    var rules = 0
-    var exceptions = 0
-    var shifts = 0
-    var breaks = 0
-    var events = 0
-
+extension TrackingCounts {
     mutating func add(_ record: TrackingRecord) {
         switch record {
         case .policy: policies += 1

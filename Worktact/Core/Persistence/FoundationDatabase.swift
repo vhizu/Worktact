@@ -26,11 +26,15 @@ enum FoundationDatabase {
                 """)
             try save(FoundationState(), in: db)
         }
+        migrations.registerMigration(TrackingSchema.name) { db in
+            try TrackingSchema.install(in: db)
+        }
         try queue.read { db in
             if try db.tableExists("grdb_migrations") {
-                let ids = try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations")
+                let ids = try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid")
                 // GRDB can create an empty ledger before the first migration rolls back.
-                guard ids.isEmpty || ids == ["foundation-v1"] else { throw StoreFailure.unsupported }
+                let known = ["foundation-v1", TrackingSchema.name]
+                guard ids == Array(known.prefix(ids.count)) else { throw StoreFailure.unsupported }
             }
         }
         try migrations.migrate(queue)
