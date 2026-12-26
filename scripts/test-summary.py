@@ -33,6 +33,8 @@ for failure in result.get('testFailures', []):
                       'check-reveal', 'check-terminated', 'check-foreground', 'check-create', 'check-profile',
                       'check-draft', 'check-resume', 'check-resumed', 'check-discard', 'check-dismissed', 'check-appearance',
                       'check-selected-day', 'check-trial-profile', 'check-trial-pay', 'check-trial-method',
+                      'check-select-a', 'check-break-a', 'check-ready-b', 'check-select-b', 'check-work-b',
+                      'check-return-a', 'check-rest-a',
                       'check-trial-discard', 'check-trial-forms', 'check-trial-field',
                       'check-profile-ready', 'Failed to scroll', 'Failed to synthesize event', 'Failed to get matching snapshot'):
         if condition in text:

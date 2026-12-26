@@ -86,6 +86,10 @@ struct ShiftDashboard: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(Text(verbatim: owner.name))
+                    .accessibilityValue(Text(verbatim: description))
+                    .accessibilityAddTraits(.isButton)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("shift.select")
                 }

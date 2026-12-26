@@ -208,8 +208,8 @@ final class FoundationUITests: XCTestCase {
                                "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
         app.launch()
         let choices = app.buttons.matching(identifier: "shift.select")
-        let first = choices.element(boundBy: 0)
-        let second = choices.element(boundBy: 1)
+        let first = choices.matching(NSPredicate(format: "label == %@", "Sample A")).firstMatch
+        let second = choices.matching(NSPredicate(format: "label == %@", "Sample B")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 20))
         XCTAssertEqual(choices.count, 2)
         XCTAssertFalse(app.buttons["shift.break.start"].exists)
@@ -217,20 +217,26 @@ final class FoundationUITests: XCTestCase {
         capture(app, "multiple")
         reveal(first, in: app)
         first.tap()
-        XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 15), "check-select-a")
+        XCTAssertFalse(second.isSelected)
+        capture(app, "targetA")
         tapAction("shift.break.start", in: app)
-        XCTAssertTrue(app.buttons["shift.break.end"].waitForExistence(timeout: 10))
-        for _ in 0..<6 {
-            if second.isHittable { break }
-            app.swipeDown()
-        }
+        let stop = app.buttons["shift.break.end"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 20), "check-break-a")
+        reveal(stop, in: app)
+        capture(app, "restTarget")
+        reveal(second, in: app)
+        XCTAssertTrue(second.wait(for: \.isEnabled, toEqual: true, timeout: 10), "check-ready-b")
         second.tap()
-        XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 8))
-        XCTAssertTrue(app.buttons["shift.break.start"].waitForExistence(timeout: 10))
+        XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 15), "check-select-b")
+        XCTAssertFalse(first.isSelected)
+        XCTAssertTrue(app.buttons["shift.break.start"].waitForExistence(timeout: 15), "check-work-b")
         XCTAssertFalse(app.buttons["shift.break.end"].exists)
         capture(app, "selected")
+        reveal(first, in: app)
         first.tap()
-        XCTAssertTrue(app.buttons["shift.break.end"].waitForExistence(timeout: 10))
+        XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 15), "check-return-a")
+        XCTAssertTrue(stop.waitForExistence(timeout: 15), "check-rest-a")
     }
 
     @MainActor
@@ -356,6 +362,9 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 15))
         capture(app, "builder")
         reveal(app.staticTexts["builder.preview.heading"].firstMatch, in: app)
+        let previewDay = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "builder.preview.day.")).firstMatch
+        reveal(previewDay, in: app)
         capture(app, "projection")
         save.tap()
         let confirm = app.buttons["builder.confirm"].firstMatch

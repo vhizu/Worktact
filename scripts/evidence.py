@@ -13,7 +13,7 @@ out.mkdir(exist_ok=True)
 screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings',
            'workspace', 'modules', 'dark', 'light', 'system', 'discard',
            'active', 'break', 'finish', 'completed', 'summary', 'builder', 'review', 'calendar',
-           'multiple', 'selected', 'history', 'correction',
+           'multiple', 'targetA', 'restTarget', 'selected', 'history', 'correction',
            'custom', 'split', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
            'payRules', 'payInput', 'template', 'field')
 exported = set()
