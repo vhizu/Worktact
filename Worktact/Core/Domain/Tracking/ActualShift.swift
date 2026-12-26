@@ -112,7 +112,8 @@ struct ActualShift: Identifiable, Equatable, Codable, Sendable {
     }
 
     mutating func finish(at end: Date, revision: Int, now: Date) throws {
-        guard case let .working(start, _) = phase else { throw TrackingError.inactive }
+        guard case let .working(start, deadline) = phase,
+              deadline.map({ now < $0 }) ?? true else { throw TrackingError.inactive }
         guard let span = WorkInterval(start: start, end: end) else { throw TrackingError.invalid }
         try update(.manualEnd, phase: .finished(span), rest: rest, revision: revision, now: now)
     }
@@ -137,7 +138,10 @@ struct ActualShift: Identifiable, Equatable, Codable, Sendable {
     }
 
     mutating func skip(revision: Int, now: Date) throws {
-        guard case .working = phase else { throw TrackingError.inactive }
+        guard planned != nil, phase != .skipped else { throw TrackingError.inactive }
+        // Marking a closed planned shift absent is an explicit correction.
+        // Never discard recorded breaks, even for an automatically closed shift.
+        guard rest.sessions.isEmpty else { throw TrackingError.invalid }
         try update(.skipped, phase: .skipped, rest: rest, revision: revision, now: now)
     }
 

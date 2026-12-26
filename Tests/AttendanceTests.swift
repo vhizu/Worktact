@@ -158,4 +158,41 @@ struct AttendanceTests {
             try ledger([plan,plan]).changes(consent: consent(0), now: time(12))
         }
     }
+
+    @Test func expiredShiftRequiresCorrectionEvenBeforeReplay() throws {
+        let plan = try row(0,8)
+        let first = try ledger([plan]).changes(consent: consent(0), now: time(1))
+        var shift = try #require(first.first)
+        for hour in [8.0,10.0] {
+            #expect(throws: TrackingError.inactive) {
+                try shift.finish(at: time(hour), revision: 1, now: time(hour))
+            }
+        }
+        #expect(shift.elapsed(at: time(10)) == plan.span)
+        try shift.reconcile(at: time(10))
+        #expect(shift.phase == .finished(plan.span))
+        #expect(throws: TrackingError.inactive) {
+            try shift.finish(at: time(10), revision: 2, now: time(10))
+        }
+        try shift.correct(to: span(0,10), revision: 2, now: time(10))
+        #expect(shift.elapsed(at: time(10))?.seconds == 36000)
+        #expect(shift.change == .correction && shift.revision == 3)
+    }
+
+    @Test func skipRestoredShiftWithoutLosingBreaksOrReopening() throws {
+        let plan = try row(0,8)
+        let first = try ledger([plan]).changes(consent: consent(0), now: time(10))
+        var shift = try #require(first.first)
+        var withRest = shift
+        try withRest.editRest(revision: 1, now: time(10)) { rest, bounds in
+            try rest.add(id: UUID(), kind: kind, span: span(3,4), in: bounds)
+        }
+        #expect(throws: TrackingError.invalid) { try withRest.skip(revision: 2, now: time(10)) }
+        #expect(withRest.rest.sessions.count == 1 && withRest.revision == 2)
+        try shift.skip(revision: 1, now: time(10))
+        #expect(shift.phase == .skipped && shift.source == .automatic)
+        #expect(shift.planned == plan && shift.revision == 2)
+        let replay = try ledger([plan], [shift]).changes(consent: consent(0), now: time(30))
+        #expect(replay.isEmpty)
+    }
 }
