@@ -145,4 +145,18 @@ struct PlanTests {
         let resolved = try resolve([version], calendar.dayInterval(on: origin))
         #expect(resolved.periods.count == 1)
     }
+
+    @Test func exclusiveMidnightExcludesFollowingDayAcrossZones() throws {
+        let day = try date(2026,12,1)
+        for name in ["UTC","America/New_York","Pacific/Apia"] {
+            let zone = try #require(TimeZone(identifier: name))
+            let clock = WorkCalendar(timeZone: zone)
+            let range = try clock.dayInterval(on: day)
+            let last = try clock.lastDay(in: range)
+            #expect(last == day)
+            let extended = try #require(WorkInterval(start: range.start, end: range.end.addingTimeInterval(0.01)))
+            let following = try clock.lastDay(in: extended)
+            #expect(following == day.adding(days: 1))
+        }
+    }
 }

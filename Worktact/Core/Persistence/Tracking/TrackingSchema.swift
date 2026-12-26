@@ -66,6 +66,7 @@ enum TrackingSchema {
             CREATE INDEX actual_by_start ON actualShift(profile,begin,id);
             CREATE INDEX actual_open ON actualShift(profile,deadline) WHERE status='working';
             CREATE INDEX actual_by_plan ON actualShift(profile,plannedStart) WHERE occurrence IS NOT NULL;
+            CREATE INDEX actual_absent ON actualShift(profile,plannedStart) WHERE status='skipped';
 
             CREATE TABLE breakSession (
                 id BLOB PRIMARY KEY NOT NULL, actual BLOB NOT NULL REFERENCES actualShift(id),

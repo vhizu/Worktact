@@ -158,8 +158,8 @@ enum ScheduleDatabase {
         guard let zone = TimeZone(identifier: policy.zone) else { throw PlanError.unknownZone }
         let calendar = WorkCalendar(timeZone: zone)
         let profile = policy.profile
-        guard let first = calendar.localDay(containing: range.start),
-              let last = calendar.localDay(containing: range.end) else { throw PlanError.invalidRange }
+        guard let first = calendar.localDay(containing: range.start) else { throw PlanError.invalidRange }
+        let last = try calendar.lastDay(in: range)
         let offset = try Int.fetchOne(db, sql: """
             SELECT COALESCE(MAX(maxOffset),0) FROM ruleVersion WHERE profile=? AND cancelled IS NULL AND effective<=?
             """, arguments: [profile, last.ordinalKey]) ?? 0
@@ -167,10 +167,13 @@ enum ScheduleDatabase {
         let a = first.adding(days: -offset)?.ordinalKey ?? 0
         let b = last.ordinalKey
         let records = try Row.fetchAll(db, sql: """
-            SELECT * FROM scheduleException WHERE profile=? AND retired=0 AND
-                (originDay BETWEEN ? AND ? OR (finish>? AND begin<?))
-            """, arguments: [profile,a,b,range.start.timeIntervalSinceReferenceDate,
-                             range.end.timeIntervalSinceReferenceDate]).map(decodeException)
+            SELECT * FROM scheduleException INDEXED BY exception_source
+            WHERE profile=? AND retired=0 AND originDay BETWEEN ? AND ?
+            UNION ALL
+            SELECT * FROM scheduleException INDEXED BY exception_destination
+            WHERE profile=? AND retired=0 AND finish>? AND begin<? AND (originDay IS NULL OR originDay NOT BETWEEN ? AND ?)
+            """, arguments: [profile,a,b,profile,range.start.timeIntervalSinceReferenceDate,
+                             range.end.timeIntervalSinceReferenceDate,a,b]).map(decodeException)
         let timeline = try Row.fetchAll(db, sql: """
             SELECT * FROM ruleVersion WHERE profile=? AND cancelled IS NULL AND effective BETWEEN ? AND ?
             """, arguments: [profile,a,b]).map(decodeRule)

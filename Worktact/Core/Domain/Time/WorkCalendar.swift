@@ -42,6 +42,18 @@ struct WorkCalendar: Sendable {
         return WallTime(hour: hour, minute: minute, second: second)
     }
 
+    /// Calendar conversion can round the immediately preceding floating-point
+    /// instant back to midnight. Compare against the real civil boundary.
+    func lastDay(in range: WorkInterval) throws -> LocalDay {
+        guard let endDay = localDay(containing: range.end) else { throw ResolutionError.invalidInterval }
+        let endStart = try dayInterval(on: endDay).start
+        if endStart < range.end { return endDay }
+        guard let previous = localDay(containing: endStart.addingTimeInterval(-1)) else {
+            throw ResolutionError.invalidInterval
+        }
+        return previous
+    }
+
     /// The first valid instant may be later than midnight. Reject a whole
     /// missing day instead of silently moving it to a neighbouring date.
     func dayInterval(on day: LocalDay) throws -> WorkInterval {

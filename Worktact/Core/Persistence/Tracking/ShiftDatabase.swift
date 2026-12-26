@@ -82,13 +82,16 @@ enum ShiftDatabase {
         let a = range.start.timeIntervalSinceReferenceDate
         let b = range.end.timeIntervalSinceReferenceDate
         let rows = try Row.fetchAll(db, sql: """
-            SELECT * FROM actualShift WHERE profile=? AND status='finished' AND finish>? AND begin<?
+            SELECT * FROM actualShift INDEXED BY actual_by_end
+            WHERE profile=? AND status='finished' AND finish>? AND begin<?
             UNION ALL
-            SELECT * FROM actualShift WHERE profile=? AND status='working' AND begin<?
+            SELECT * FROM actualShift INDEXED BY actual_open
+            WHERE profile=? AND status='working' AND begin<? AND (deadline IS NULL OR deadline>?)
             UNION ALL
-            SELECT * FROM actualShift WHERE profile=? AND status='skipped' AND plannedStart>=? AND plannedStart<?
+            SELECT * FROM actualShift INDEXED BY actual_absent
+            WHERE profile=? AND status='skipped' AND plannedStart>=? AND plannedStart<?
             ORDER BY begin,id
-            """, arguments: [profile,a,b,profile,b,profile,a,b])
+            """, arguments: [profile,a,b,profile,b,a,profile,a,b])
         return try rows.map { try unpack($0, in: db) }
     }
 

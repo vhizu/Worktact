@@ -65,9 +65,12 @@ assert.equal(db.prepare('SELECT count(*) AS n FROM breakSession').get().n,3)
 assert.throws(()=>db.exec('DELETE FROM actualShift'),/FOREIGN KEY/)
 assert.throws(()=>db.exec('DELETE FROM profile'),/FOREIGN KEY/)
 db.exec('BEGIN')
+const moved = db.prepare('INSERT INTO scheduleException VALUES(?,?,NULL,NULL,?,?,1,0,0,?)')
 for (let i=1; i<=30000; i++) {
   record.run(key(i+20),i%2 ? a : b,null,'finished',i*600,i*600+120,null,null,1,c)
+  moved.run('moved'+i,i%2 ? a : b,i*600,i*600+120,c)
 }
+for (const end of [899,900,901]) record.run(key(50000+end),a,null,'working',600,null,end,null,1,c)
 db.exec('COMMIT')
 db.exec('ANALYZE')
 const query = "SELECT id FROM actualShift WHERE profile=? AND status='finished' AND finish>? AND begin<?"
@@ -76,7 +79,29 @@ assert.match(plan(query,a,17994000,18000000),/actual_by_end/)
 assert.match(plan("SELECT id FROM actualShift WHERE profile=? AND status='working'",a),/actual_open/)
 assert.match(plan('SELECT id FROM actualShift WHERE occurrence=?','sample'),/INDEX/)
 assert.equal(db.prepare(query).all(a,17994000,18000000).length,5)
+function productionSQL(file, fragment) {
+  const source = readFileSync('Worktact/Core/Persistence/Tracking/'+file+'.swift','utf8')
+  const sql = [...source.matchAll(/sql: """([\s\S]+?)"""/g)].map(m=>m[1]).find(s=>s.includes(fragment))
+  assert.ok(sql)
+  return sql
+}
+const history = productionSQL('ShiftDatabase','INDEXED BY actual_by_end')
+const recent = [a,900,1200,a,1200,900,a,900,1200]
+const shiftPlan = plan(history,...recent)
+for (const index of ['actual_by_end','actual_open','actual_absent']) assert.ok(shiftPlan.includes(index))
+assert.doesNotMatch(shiftPlan,/SCAN actualShift/)
+const working = db.prepare(history).all(...recent).filter(item=>item.status==='working')
+assert.deepEqual(working.map(item=>item.deadline),[901])
+const exceptions = productionSQL('ScheduleDatabase','INDEXED BY exception_source')
+const params = [a,6,6,a,17994000,18000000,6,6]
+const changePlan = plan(exceptions,...params)
+assert.match(changePlan,/exception_source/)
+assert.match(changePlan,/exception_destination/)
+assert.doesNotMatch(changePlan,/SCAN scheduleException/)
+const changes = db.prepare(exceptions).all(...params)
+assert.equal(changes.length,5)
+assert.ok(changes.every(item=>item.originDay===null))
 assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
 assert.equal(db.prepare('PRAGMA quick_check').get().quick_check,'ok')
 db.close()
-console.log('Tracking DDL, rollback, FK, overlap and 30000 synthetic rows passed')
+console.log('Tracking DDL, rollback, FK, overlap and full production queries over 60000 synthetic rows passed')

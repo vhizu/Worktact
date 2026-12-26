@@ -47,9 +47,8 @@ struct PlanResolver: Sendable {
     func resolve(in range: WorkInterval) throws -> PlanWindow {
         guard let timeZone = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
         let calendar = WorkCalendar(timeZone: timeZone)
-        let lastInstant = Date(timeIntervalSinceReferenceDate: range.end.timeIntervalSinceReferenceDate.nextDown)
-        guard let start = calendar.localDay(containing: range.start),
-              let finish = calendar.localDay(containing: lastInstant) else { throw PlanError.invalidRange }
+        guard let start = calendar.localDay(containing: range.start) else { throw PlanError.invalidRange }
+        let finish = try calendar.lastDay(in: range)
         let rules = versions.sorted { $0.effective < $1.effective }
         guard Set(rules.map(\.id)).count == rules.count,
               Set(rules.map(\.effective)).count == rules.count,
