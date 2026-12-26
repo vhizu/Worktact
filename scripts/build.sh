@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 mkdir -p out
+suite=${WORKTACT_SUITE:-all}
+case "$suite" in Tests|Compact|all) ;; *) exit 2 ;; esac
 common=(-project Worktact.xcodeproj -scheme Worktact -derivedDataPath "$PWD/out/Derived")
 case "$1" in
 generate)
@@ -21,38 +23,51 @@ choices = [r["identifier"] for r in json.load(sys.stdin)["runtimes"]
            if "iOS-26-" in r["identifier"] and r["isAvailable"]]
 if not choices: sys.exit("No iOS 26 runtime")
 print(max(choices))')
-  echo "Testing $runtime, iPhone 16 Pro and iPhone SE (3rd generation)"
-  simulator=$(xcrun simctl create Worktact-Pro com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro "$runtime")
+  echo "Testing $runtime, suite $suite"
+  device=com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro
+  compactDevice=com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation
+  if [ "$suite" = Compact ]; then device="$compactDevice"; fi
+  simulator=$(xcrun simctl create "Worktact-$suite" "$device" "$runtime")
   xcrun simctl boot "$simulator"
   echo "Building the simulator application and all test targets"
   xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
     -quiet build-for-testing
-  echo "Waiting for the Pro simulator"
   xcrun simctl bootstatus "$simulator" >/dev/null
-  xcrun simctl ui "$simulator" appearance light
   outcome=0
-  xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
-    -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet test-without-building || outcome=$?
-  python3 scripts/test-summary.py out/Tests.xcresult || outcome=$?
-  xcrun simctl shutdown "$simulator"
-  compact=$(xcrun simctl create Worktact-Compact com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime")
-  echo "Waiting for the compact simulator"
-  xcrun simctl bootstatus "$compact" -b >/dev/null
+  if [ "$suite" != Compact ]; then
+    xcrun simctl ui "$simulator" appearance light
+    xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
+      -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet test-without-building || outcome=$?
+    python3 scripts/test-summary.py out/Tests.xcresult || outcome=$?
+    xcrun simctl shutdown "$simulator"
+    if [ "$suite" = Tests ]; then exit "$outcome"; fi
+    compact=$(xcrun simctl create Worktact-Compact "$compactDevice" "$runtime")
+    xcrun simctl bootstatus "$compact" -b >/dev/null
+  else
+    compact="$simulator"
+  fi
   xcrun simctl ui "$compact" appearance dark
   xcrun simctl ui "$compact" content_size accessibility-large
   xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact,arch=$architecture" \
     -parallel-testing-enabled NO -resultBundlePath out/Compact.xcresult \
     -only-testing:WorktactUITests -quiet test-without-building || outcome=$?
   python3 scripts/test-summary.py out/Compact.xcresult || outcome=$?
+  xcrun simctl shutdown "$compact"
   exit "$outcome"
   ;;
 evidence)
+  outcome=0
   for name in Tests Compact; do
+    if [ "$suite" != all ] && [ "$suite" != "$name" ]; then continue; fi
     if [ -f "out/$name.xcresult/Info.plist" ]; then
       xcrun xcresulttool export attachments --path "out/$name.xcresult" --output-path "out/$name-attachments"
-      python3 scripts/evidence.py "$name"
+      python3 scripts/evidence.py "$name" || outcome=$?
+    else
+      echo "Missing $name simulator evidence"
+      outcome=1
     fi
   done
+  exit "$outcome"
   ;;
 device)
   xcodebuild "${common[@]}" -configuration LocalIPA -destination 'generic/platform=iOS' \

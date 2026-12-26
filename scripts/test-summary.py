@@ -3,6 +3,7 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 def report(kind):
     command = ['xcrun', 'xcresulttool', 'get', 'test-results', kind, '--path', sys.argv[1]]
@@ -36,3 +37,14 @@ if result.get('failedTests'):
     sys.exit('One or more tests failed')
 if not result.get('passedTests') or result.get('skippedTests'):
     sys.exit('Missing tests or skipped scenarios')
+
+def count(folder, pattern):
+    return sum(len(re.findall(pattern, file.read_text(encoding='utf-8'), re.M))
+               for file in Path(folder).rglob('*.swift'))
+
+units = count('Tests', r'^\s*@Test\b')
+interface = count('UITests', r'^\s*func test\w+\s*\(')
+expected = interface if Path(sys.argv[1]).name == 'Compact.xcresult' else interface + units
+print('Expected test count:', expected)
+if not units or not interface or result.get('result') != 'Passed' or result.get('passedTests') != expected:
+    sys.exit('Test discovery or completion mismatch')

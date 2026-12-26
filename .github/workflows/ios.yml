@@ -40,6 +40,12 @@ jobs:
   simulator:
     runs-on: macos-15-intel
     timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [Tests, Compact]
+    env:
+      WORKTACT_SUITE: ${{ matrix.suite }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -54,12 +60,12 @@ jobs:
       - name: Simulator build and tests
         run: bash scripts/build.sh test
       - name: Prepare synthetic UI evidence
-        if: always() && hashFiles('out/Tests.xcresult/Info.plist') != ''
+        if: always() && hashFiles('out/*.xcresult/Info.plist') != ''
         run: bash scripts/build.sh evidence
       - name: Upload reviewed formats only
         if: always() && hashFiles('out/evidence/*.png') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Synthetic-UI
+          name: Synthetic-UI-${{ matrix.suite }}
           path: out/evidence/*.png
           retention-days: 5

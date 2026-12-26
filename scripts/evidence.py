@@ -10,10 +10,12 @@ if name not in ('Tests', 'Compact'):
 base = Path('out') / (name + '-attachments')
 out = Path('out/evidence')
 out.mkdir(exist_ok=True)
+screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings',
+           'workspace', 'modules', 'dark', 'light', 'system', 'discard')
+exported = set()
 for test in json.loads((base / 'manifest.json').read_text()):
     for item in test['attachments']:
-        for screen in ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings',
-                       'workspace', 'modules', 'dark', 'light', 'system', 'discard'):
+        for screen in screens:
             if not item.get('suggestedHumanReadableName', '').startswith('synthetic-' + screen):
                 continue
             path = base / item['exportedFileName']
@@ -32,3 +34,7 @@ for test in json.loads((base / 'manifest.json').read_text()):
                     clean.extend(data[index:index+size])
                 index += size
             (out / (name + '-' + screen + '.png')).write_bytes(clean)
+            exported.add(screen)
+print(name, 'synthetic screens:', len(exported), 'of', len(screens))
+if exported != set(screens):
+    sys.exit('Missing screens: ' + ', '.join(sorted(set(screens) - exported)))
