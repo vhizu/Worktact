@@ -74,6 +74,7 @@ struct MonoField: View {
 /// The caller owns an isolated draft. A non-nil message keeps the sheet open on failure.
 struct MonoEditorSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var confirmingExit = false
     @State private var saving = false
     @State private var failure: LocalizedStringKey?
@@ -101,20 +102,31 @@ struct MonoEditorSheet<Content: View>: View {
     var body: some View {
         NavigationStack {
             Form {
+                if typeSize.isAccessibilitySize {
+                    Text(title)
+                        .font(.title2.bold())
+                        .accessibilityAddTraits(.isHeader)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .listRowBackground(Color.clear)
+                }
                 content
             }
             .disabled(saving)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(title)
+            .navigationTitle(typeSize.isAccessibilitySize ? Text(verbatim: "") : Text(title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена", role: .cancel) {
+                    Button(role: .cancel) {
                         if hasChanges {
                             confirmingExit = true
                         } else {
                             dismiss()
                         }
+                    } label: {
+                        Label("Отмена", systemImage: "xmark")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
                     }
                     .disabled(saving)
                 }
@@ -122,8 +134,13 @@ struct MonoEditorSheet<Content: View>: View {
                     if saving {
                         ProgressView()
                     } else {
-                        Button("Сохранить", action: commit)
-                            .disabled(!isValid || !hasChanges)
+                        Button(action: commit) {
+                            Label("Сохранить", systemImage: "checkmark")
+                                .labelStyle(.iconOnly)
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityIdentifier("editor.save")
+                        .disabled(!isValid || !hasChanges)
                     }
                 }
             }

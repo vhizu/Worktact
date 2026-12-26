@@ -47,7 +47,13 @@ evidence)
 import json,sys
 result=json.load(sys.stdin)
 for key in ["result","passedTests","failedTests","skippedTests"]:
-    print(key,result.get(key))'
+    print(key,result.get(key))
+import re
+for failure in result.get("testFailures",[]):
+    case=failure.get("testName","")
+    if re.fullmatch(r"[A-Za-z0-9._()/ ]{1,120}",case): print("Test failure",case)
+    for location in re.findall(r"[A-Za-z]+Tests[.]swift:[0-9]+",failure.get("failureText","")):
+        print("Assertion location",location)'
   for name in Tests Compact; do
     if [ -f "out/$name.xcresult/Info.plist" ]; then
       xcrun xcresulttool export attachments --path "out/$name.xcresult" --output-path "out/$name-attachments"

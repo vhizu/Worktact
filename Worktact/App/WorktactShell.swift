@@ -46,7 +46,7 @@ struct ProfileMenu: View {
             }
             Button("Новый профиль", systemImage: "plus") { session.editor = WorkProfile() }
         } label: {
-            Group {
+            HStack(spacing: Mono.Space.small) {
                 if let profile = session.state.current {
                     Label(profile.name, systemImage: profile.icon.rawValue)
                         .foregroundStyle(profile.color.color)
@@ -54,6 +54,9 @@ struct ProfileMenu: View {
                 } else {
                     Label("Рабочие профили", systemImage: "briefcase")
                 }
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption.bold())
+                    .accessibilityHidden(true)
             }
             .frame(minWidth: 44, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())

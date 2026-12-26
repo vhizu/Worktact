@@ -24,7 +24,13 @@ struct TodayView: View {
                     Button("Изменить профиль") { session.editor = profile }
                         .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
                     NavigationLink { CardSettings() } label: {
-                        Text("Карточки сегодня").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        HStack {
+                            Label("Карточки сегодня", systemImage: "rectangle.grid.1x2")
+                            Spacer()
+                            Image(systemName: "chevron.forward").font(.caption.bold()).accessibilityHidden(true)
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                     }
                 } else {
                     MonoCard(inverted: true) {

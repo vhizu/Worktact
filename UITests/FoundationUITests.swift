@@ -66,7 +66,9 @@ final class FoundationUITests: XCTestCase {
         field.tap()
         field.typeText("Sample")
         capture(app, "editor")
-        app.buttons["Сохранить"].tap()
+        let save = app.buttons["editor.save"]
+        XCTAssertEqual(save.label, "Сохранить")
+        save.tap()
         let menu = app.buttons["profiles.menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 8))
         checkTarget(menu)
