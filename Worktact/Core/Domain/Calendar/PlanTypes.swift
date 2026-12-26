@@ -43,19 +43,36 @@ struct PlanVersion: Identifiable, Codable, Equatable, Sendable {
 
     func largestOffset() throws -> Int {
         try pattern.validate()
-        let days: [[DaySlot]]
-        switch pattern {
-        case .cycle(_, let values), .weekly(let values): days = values
-        case .manual(let byDate): days = Array(byDate.values)
-        }
         var largest = 0
-        for slots in days {
+        func inspect(_ slots: [DaySlot], first: LocalDay?) throws {
+            guard !slots.isEmpty else { return }
+            guard let first else { throw PlanError.invalidRange }
             guard Set(slots.map(\.id)).count == slots.count else { throw PlanError.duplicate }
+            var longest = 0
             for slot in slots {
                 let type = slot.type
                 try type.validate()
-                for period in type.periods { largest = max(largest, period.endDayOffset) }
+                for period in type.periods { longest = max(longest, period.endDayOffset) }
             }
+            guard longest == 0 || first.adding(days: longest) != nil else { throw PlanError.invalidRange }
+            largest = max(largest, longest)
+        }
+        // Check every occupied position, including those outside the preview.
+        func recurring(_ values: [[DaySlot]], position: Int) throws {
+            for (index, slots) in values.enumerated() where !slots.isEmpty {
+                let delta = (index - position + values.count) % values.count
+                try inspect(slots, first: effective.adding(days: delta))
+            }
+        }
+        switch pattern {
+        case let .cycle(anchor, values):
+            guard let start = anchor.distance(to: effective) else { throw PlanError.invalidRange }
+            try recurring(values, position: start % values.count)
+        case .weekly(let values):
+            guard let weekday = effective.isoWeekday else { throw PlanError.invalidRange }
+            try recurring(values, position: weekday - 1)
+        case .manual(let byDate):
+            for (date, slots) in byDate { try inspect(slots, first: date) }
         }
         return largest
     }

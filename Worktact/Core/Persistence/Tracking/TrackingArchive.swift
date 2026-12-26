@@ -114,6 +114,15 @@ enum TrackingArchive {
             guard let id = UUID(uuidString: item.target), let row = try ShiftDatabase.fetch(id, in: db),
                   row.profile == item.profile, item.revision <= row.revision,
                   item.changed >= row.created, item.changed <= row.modified else { throw StoreFailure.invalid }
+            if item.reason == .skipped {
+                guard row.planned != nil, row.phase == .skipped, item.revision == row.revision
+                else { throw StoreFailure.invalid }
+            } else if item.revision == row.revision, row.phase == .skipped {
+                throw StoreFailure.invalid
+            }
+            if case .working = row.phase, [.automaticEnd, .manualEnd, .correction].contains(item.reason) {
+                throw StoreFailure.invalid
+            }
             if item.revision == 1 {
                 guard item.changed == row.created,
                       item.reason.rawValue == row.source.rawValue || (item.reason == .skipped && row.planned != nil)

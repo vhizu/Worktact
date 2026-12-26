@@ -103,7 +103,11 @@ struct PlanResolver: Sendable {
                         let key = OccurrenceKey(profile: profile, origin: .rule(
                             version: rule.id, day: day, slot: slot.id, period: period.id))
                         if edited.contains(key), cancellations[key] == nil { continue }
-                        guard let endDay = day.adding(days: period.endDayOffset) else { throw PlanError.invalidRange }
+                        guard let endDay = day.adding(days: period.endDayOffset) else {
+                            // A repeating rule can eventually reach the end of the civil calendar.
+                            issues.append(.skippedTime(key))
+                            continue
+                        }
                         guard endDay >= start else { continue }
                         do {
                             let resolved = try calendar.interval(on: day, start: period.start,

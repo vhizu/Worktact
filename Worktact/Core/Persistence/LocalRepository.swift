@@ -71,7 +71,15 @@ actor LocalRepository: FoundationRepository {
         defer { try? FileManager.default.removeItem(at: folder) }
         let staging = try DatabaseQueue(path: folder.appending(path: "check.sqlite").path)
         try FoundationDatabase.prepare(staging)
-        return try staging.write { try archive.replace(in: $0, revision: archive.state.revision) }
+        let now = clock.now()
+        return try staging.write { db in
+            let report = try archive.replace(in: db, revision: archive.state.revision)
+            // Exercise the same catch-up and dashboard reads as a real launch.
+            // Their writes stay in the disposable database, outside the archive.
+            _ = try TrackingWriter(state: report.state, now: now, in: db)
+                .run(nil, revision: nil, state: report.state)
+            return report
+        }
     }
 
     func restore(_ data: Data, revision: Int) throws -> FoundationState {

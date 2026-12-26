@@ -53,8 +53,18 @@ extension WorkArchive {
         }
         guard try FoundationDatabase.read(db) == replacement,
               try Row.fetchOne(db, sql: """
-                SELECT 1 FROM trackingEvent WHERE category='actual'
-                GROUP BY target HAVING COUNT(*) != COUNT(DISTINCT revision) LIMIT 1
+                WITH ordered AS (
+                    SELECT revision, changed, reason,
+                           ROW_NUMBER() OVER sequence AS expected,
+                           LAG(changed) OVER sequence AS previous,
+                           MAX(CASE WHEN reason IN ('automaticEnd','manualEnd','correction') THEN 1 ELSE 0 END)
+                               OVER (PARTITION BY target ORDER BY revision ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS closed
+                    FROM trackingEvent WHERE category='actual'
+                    WINDOW sequence AS (PARTITION BY target ORDER BY revision)
+                )
+                SELECT 1 FROM ordered WHERE revision != expected OR changed < previous
+                  OR (closed = 1 AND reason IN ('automaticEnd','manualEnd','adjustedStart','adjustedEnd'))
+                LIMIT 1
                 """) == nil,
               try Int.fetchOne(db, sql: "SELECT COALESCE(SUM(revision),0) FROM actualShift")
                 == Int.fetchOne(db, sql: "SELECT COUNT(*) FROM trackingEvent WHERE category='actual'"),

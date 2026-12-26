@@ -218,6 +218,41 @@ struct TrackingStoreTests {
         #expect(copy == original)
     }
 
+    @Test func unreachableDateBeyondSnapshotFailsBothSaveAndRestore() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(0)
+        _ = try await db.commit(.save(profile), revision: 0)
+        var prefs = Preferences()
+        prefs.modules = [.schedule]
+        let original = try await db.commit(.configure(prefs), revision: 1)
+        let source = try await db.editor(for: profile.id)
+        let start = try #require(WallTime(hour: 7))
+        let end = try #require(WallTime(hour: 8))
+        func slot(_ offset: Int) -> DaySlot {
+            let period = WallPeriod(id: UUID(), start: start, end: end, endDayOffset: offset)
+            return DaySlot(id: UUID(), type: ShiftTypeSnapshot(typeID: UUID(), versionID: UUID(),
+                                                                name: "A", colorRGB: 1, periods: [period]))
+        }
+        let days = [[slot(0)]] + Array(repeating: [DaySlot](), count: 35) + [[slot(3_660_000)]]
+        let version = PlanVersion(id: UUID(), effective: source.today, pattern: .cycle(anchor: source.today, days: days))
+        let command = TrackingCommand(policy: source.policy, operation: .schedule(.insert(version), types: []))
+        await #expect(throws: PlanError.invalidRange) { try await db.perform(command, revision: original.revision) }
+        let stamp = Date(timeIntervalSinceReferenceDate: 0)
+        var policy = source.policy
+        policy.revision = 1
+        let input = try WorkArchive.encode(original) { emit in
+            try emit(.policy(policy))
+            try emit(.rule(RuleRecord(profile: profile.id, version: version, created: stamp, cancelled: nil)))
+            try emit(.event(TrackingEvent(id: UUID(), profile: profile.id, category: .rule,
+                                          target: version.id.uuidString, reason: .insert, changed: stamp, revision: 1)))
+        }
+        await #expect(throws: PlanError.invalidRange) { try await db.report(input) }
+        await #expect(throws: PlanError.invalidRange) { try await db.restore(input, revision: original.revision) }
+        let reopened = try await store(2 * 86400)
+        let read = try await reopened.refreshTracking()
+        #expect(read.state == original && read.snapshot.periods.isEmpty)
+    }
+
     @Test func fabricatedEventOwnerTargetReasonAndRevisionCannotPassPreview() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let db = try await store(500)
@@ -231,6 +266,38 @@ struct TrackingStoreTests {
         }
         let state = try await db.open()
         #expect(state == original)
+    }
+
+    @Test func middleAuditEventsMustRespectChronologyAndTerminalStates() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(500)
+        let original = try await db.commit(.save(profile), revision: 0)
+        func time(_ n: Double) -> Date { Date(timeIntervalSinceReferenceDate: n) }
+        var item = try ActualShift(id: UUID(), profile: profile.id, zone: "UTC", planned: nil, source: .manual,
+                                   phase: .working(start: time(0), deadline: nil),
+                                   policy: BreakPolicy(kinds: []), now: time(0))
+        try item.rescheduleEnd(time(100), revision: 1, now: time(10))
+        try item.rescheduleEnd(time(200), revision: 2, now: time(20))
+        try item.finish(at: time(30), revision: 3, now: time(30))
+        func archive(_ reason: TrackingEvent.Reason, _ at: Double) throws -> Data {
+            try WorkArchive.encode(original) { emit in
+                try emit(.shift(item))
+                let events: [(TrackingEvent.Reason,Double)] = [(.manual,0), (reason,at), (.adjustedEnd,20), (.manualEnd,30)]
+                for (i, pair) in events.enumerated() {
+                    try emit(.event(TrackingEvent(id: UUID(), profile: profile.id, category: .actual,
+                                                 target: item.id.uuidString, reason: pair.0, changed: time(pair.1), revision: i+1)))
+                }
+            }
+        }
+        let valid = try await db.report(archive(.adjustedEnd,10))
+        #expect(valid.tracking.events == 4)
+        for (reason, stamp) in [(TrackingEvent.Reason.skipped,10.0), (.adjustedEnd,25), (.manualEnd,10), (.correction,10)] {
+            let input = try archive(reason,stamp)
+            await #expect(throws: (any Error).self) { try await db.report(input) }
+            await #expect(throws: (any Error).self) { try await db.restore(input, revision: original.revision) }
+        }
+        let unchanged = try await db.open()
+        #expect(unchanged == original)
     }
 
     @Test func previewAndInterruptedImportCannotReplaceValidRows() async throws {

@@ -3,6 +3,25 @@ import Testing
 @testable import Worktact
 
 struct PlanTests {
+    @Test func everyOccupiedPositionMustHaveARepresentableFirstEnd() throws {
+        let first = try date(2026,12,1)
+        let anchor = try date(2026,12,2)
+        let valid = try slot([period(7,8)])
+        let invalid = try slot([period(7,8,3_660_000)])
+        let days = [[valid]] + Array(repeating: [DaySlot](), count: 35) + [[invalid]]
+        let version = PlanVersion(id: UUID(), effective: first, pattern: .cycle(anchor: first, days: days))
+        #expect(throws: PlanError.invalidRange) { try version.largestOffset() }
+        let last = try date(9999,12,31)
+        let night = try slot([period(20,8,1)])
+        let manual = PlanVersion(id: UUID(), effective: first, pattern: .manual([last:[night]]))
+        #expect(throws: PlanError.invalidRange) { try manual.largestOffset() }
+        let weekly = PlanVersion(id: UUID(), effective: last, pattern: .weekly(mondayFirst: Array(repeating: [night], count: 7)))
+        #expect(throws: PlanError.invalidRange) { try weekly.largestOffset() }
+        let futureAnchor = PlanVersion(id: UUID(), effective: first, pattern: .cycle(anchor: anchor, days: [[night],[]]))
+        let offset = try futureAnchor.largestOffset()
+        #expect(offset == 1)
+    }
+
     private let profile = UUID()
     private let calendar = WorkCalendar(timeZone: .gmt)
 
