@@ -10,11 +10,15 @@ Run `node scripts/schema-test.mjs` for an independent SQLite check. CI runs `bas
 
 For a supplemental Windows domain run, set WORKTACT_SWIFT to the Swift 6.3.3 toolchain root containing Toolchains and Platforms, with runtime DLLs on PATH. Run `node scripts/domain-tests.mjs`. It parses the Swift sources and compiles and runs the domain suites. Storage, migration and UI tests require the Xcode scheme.
 
-## Foundation data
+## Local data
 
-More → Backups exports a Worktact v1 file with profiles, settings and layout. Save it outside the app in a trusted location. The logical snapshot has an integrity digest and is not encrypted. The current profile archive limit is 16 MiB. A restore replaces all local records after validation, preview, explicit confirmation and a protective copy. Select a local safety backup in the same screen to undo a replacement. Up to seven automatic snapshots are retained, taken on activation or opening Backups at least 24 hours apart. Safety copies and manually exported files are excluded from rotation. Deleting the app may remove all on-device copies.
+More → Backups exports profiles, settings and card layout. When tracking records exist, format 2 also carries policy versions, shift types, schedules, exceptions, actual shifts, breaks and event history. Profile-only files still use format 1. Keep exports in trusted storage outside the app. The integrity digest detects corruption. Anyone with the file can read its contents.
+
+The profile block and each logical tracking record have a 16 MiB limit. The whole file has a 2 GiB limit. Writes reserve space for future backup metadata. Preview reproduces a launch on an isolated database. After confirmation, restore replaces all local records and keeps a protective copy of the previous state. Restoring a profile-only file also removes current tracking history. Use the safety copy on the same screen to undo a replacement. Up to seven automatic snapshots are retained, taken on activation or opening Backups at least 24 hours apart. Safety copies and manually exported files are excluded from rotation. Deleting the app may remove all on-device copies.
 
 Calendar policy uses a fixed work zone, Gregorian civil days and half-open absolute intervals. A skipped day or wall time is rejected. Repeated wall times resolve to the earlier instant with the later one carried separately for warnings. Elapsed duration follows actual instants.
+
+See [Core behaviour and checks](docs/CORE.md) for schedule changes, manual timing, consent, reports and test coverage. See [local signing](docs/LOCAL_IPHONE.md) before evaluating an unsigned build.
 
 ## Publication
 

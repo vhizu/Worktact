@@ -4,6 +4,9 @@ Foundation PASS. Core in progress. Initial privacy controls at 51f90a7.
 
 ## Core checkpoint
 
+- Local technical recheck on 25c2d1d passed DATA-03, DATA-02b, DST pagination, conflict rollback, selected backfill, restore and repeat without duplication. 100 domain tests, 71 commits and 337 file versions inspected. New cross-profile review in 672ee3b passed 101 domain and 21 SQLite adapter tests. Next check the same code under Xcode and obtain independent technical and visual verdicts. See [Core](CORE.md) for behaviours, limits and checks.
+- Device build 11 passed, verified unsigned arm64, seven files, SHA-256 0415f55a79664abf8f9a562669e99581c97b6a4de946cc77628ec73094fee965. The two technical issues below were fixed after that build.
+
 - [413bec4](https://github.com/vhizu/Worktact/actions/runs/52013549537) independent technical review verified the five prior fixes. Gate remains FAIL. DATA-03 accepted unrepresentable end dates in long cycles or imports, DATA-02b missed impossible intermediate audit events. 343347e now pages historical review, stores only explicit selections and commits them in a single transaction. 1afc22e checks every occupied day, rehearses startup on a disposable restore, checks event ordering and terminal transitions. Local Windows Swift 99/99 and SQLite adapter 20/20 passed. Recheck these changes on the next candidate, including a real split type, consent and restart.
 
 - Isolated persistence [7165e86](https://github.com/vhizu/Worktact/actions/runs/52009780169) passed device, Pro 104/104 and Compact 3/3 tests.
@@ -14,7 +17,7 @@ Foundation PASS. Core in progress. Initial privacy controls at 51f90a7.
 
 - Candidate 32cf74ba00902f77d2a1e1bf70908178e62ac8d8, [run 52005837597](https://github.com/vhizu/Worktact/actions/runs/52005837597). Independent Technical PASS, UI/UX PASS, coordinator PASS. Xcode 26.3, iOS 26.2. Pro 92/92 (76 pure, 9 storage, 4 migration, 3 UI), compact SE 3 3/3, zero failures or skips. Device build 8 unsigned arm64 passed. Scanned 36 commits, 175 file versions, seven packaged files, both languages and 28 synthetic screenshots.
 - UI-F05 through UI-F11 verified on both sizes, native profile editing, adaptive tabs, themes, module and card preferences, restart. UI-F12 low risk, wait for enabled launch controls before capturing the first screenshot. VoiceOver, Reduce Motion, extended accent and long-name matrix, real Files provider, device signing and physical installation remain for Integration and QA.
-- [7165e86](https://github.com/vhizu/Worktact/actions/runs/52009780169) checks isolated storage additions. Next connect tracking-v2, transactional backup and repository, implement calendar, editor, Today, rest and reminder flows, collect new native evidence and submit Core for separate reviews. Later gates remain open.
+- [7165e86](https://github.com/vhizu/Worktact/actions/runs/52009780169) verified isolated storage before the live Core integration. Later gates remain open.
 
 ## Review record
 

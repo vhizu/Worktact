@@ -19,3 +19,10 @@ The Actions artifact Worktact-unsigned contains Worktact.ipa and SHA256SUMS. It 
 - Check persistence after updating with the same team and identifier.
 
 Build 8 is the accepted Foundation candidate with local profiles, configuration, navigation and basic backup. The build has no extensions, cloud containers, shared groups or other privileged capabilities. App Store distribution, physical installation, re-signing, entitlements and upgrade continuity have not been validated.
+
+## Physical checks for Core candidates
+
+- Keep the device offline. Start a manual shift, start a break, force quit, relaunch and verify both elapsed times. Finish, open history, correct a boundary and compare the period totals.
+- Enable Schedule. Save a two-part shift, choose a future version and check a cross-midnight transition. Verify automatic tracking starts only after consent. Cancel a historical preview and check that the database stays unchanged.
+- Test both denied and granted notification access on synthetic profiles. Change a deadline, disable Schedule and check for obsolete reminders. Reopen after a clock or device zone change.
+- Export a backup with tracking records. Preview it in a fresh local installation on a test device, verify counts and restore. Check the pre-restore safety copy. Never collect device logs, backups, provisioning data or real user screenshots in the repository.
