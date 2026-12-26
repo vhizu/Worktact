@@ -65,7 +65,11 @@ struct TrackingReminders: Sendable {
         var output: [TrackingReminder] = []
         var linked = Set<OccurrenceKey>()
         var ids = Set<UUID>()
+        func instant(_ date: Date) -> Date {
+            Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate * 1000).rounded() / 1000)
+        }
         func add(_ scope: String, _ kind: TrackingReminder.Kind, _ fire: Date) {
+            let fire = instant(fire)
             guard fire > now, horizon.contains(fire) else { return }
             let key = TrackingReminder.prefix + profile.uuidString + "." + scope + "." + kind.rawValue
             output.append(TrackingReminder(id: key, kind: kind, fire: fire, sound: options.sound))
@@ -90,14 +94,18 @@ struct TrackingReminders: Sendable {
             let key = item.id.uuidString + "." + active.id.uuidString
             var limitWarning: Date?
             var limitReached: Date?
-            if options.restLimit, kind.countsTowardLimit, let remaining = summary.remainingSeconds {
-                let limit = now.addingTimeInterval(remaining)
+            if options.restLimit, kind.countsTowardLimit, let seconds = summary.limitSeconds {
+                // Derive the deadline from immutable timestamps. Cancelling a
+                // changing "now" against elapsed fractions causes alert churn.
+                let before = RestBounds(start: start, end: nil, now: active.start)
+                let used = try item.rest.summary(in: before).countedSeconds
+                let limit = instant(active.start.addingTimeInterval(Double(seconds) - used))
                 if deadline.map({ limit < $0 }) ?? true {
                     add(key, .limit, limit)
                     limitReached = limit
                 }
                 if let lead = item.rest.policy.warningBeforeLimit, lead > 0 {
-                    let warning = limit.addingTimeInterval(-Double(lead))
+                    let warning = instant(limit.addingTimeInterval(-Double(lead)))
                     if deadline.map({ warning < $0 }) ?? true {
                         add(key, .approachLimit, warning)
                         limitWarning = warning
@@ -105,7 +113,7 @@ struct TrackingReminders: Sendable {
                 }
             }
             if options.breakTargets, let target = kind.targetSeconds {
-                let fire = active.start.addingTimeInterval(Double(target - (kind.warningBeforeTarget ?? 0)))
+                let fire = instant(active.start.addingTimeInterval(Double(target - (kind.warningBeforeTarget ?? 0))))
                 if fire != limitWarning, fire != limitReached, deadline.map({ fire < $0 }) ?? true {
                     add(key, .target, fire)
                 }

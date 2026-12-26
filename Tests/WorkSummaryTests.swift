@@ -88,4 +88,22 @@ struct WorkSummaryTests {
             #expect(band.seconds == hours * 3600)
         }
     }
+
+    @Test func unrelatedSkippedNightDoesNotInvalidateDaylightWork() throws {
+        for (name,year,month,day,hour,minute) in [
+            ("America/New_York",2024,3,10,2,30), ("Pacific/Apia",2011,12,31,6,0)
+        ] {
+            let zone = try #require(TimeZone(identifier: name))
+            let calendar = WorkCalendar(timeZone: zone)
+            let date = try #require(LocalDay(year: year, month: month, day: day))
+            let start = try #require(WallTime(hour: 10))
+            let end = try #require(WallTime(hour: 12))
+            let lower = try #require(WallTime(hour: 22))
+            let upper = try #require(WallTime(hour: hour, minute: minute))
+            let work = try calendar.interval(on: date, start: start, end: end, endDayOffset: 0)
+            let band = NightBand(start: lower, end: upper)
+            let seconds = try band.periods(in: work.interval, calendar: calendar).seconds
+            #expect(seconds == 0)
+        }
+    }
 }

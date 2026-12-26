@@ -16,14 +16,24 @@ struct NightBand: Equatable, Codable, Sendable {
         var intervals: [WorkInterval] = []
         while day <= last {
             try Task.checkCancellation()
-            let date = try calendar.dayInterval(on: day)
-            if date.start >= range.end { break }
-            // Do not interpret a missing wall time outside the reported range.
-            if let limit = try? calendar.resolve(start, on: day), limit.date >= range.end { break }
-            if let endDay = day.adding(days: offset), let limit = try? calendar.resolve(end, on: endDay),
-               limit.date <= range.start {
-                // Incoming night ends before this page.
+            guard let endDay = day.adding(days: offset) else { throw PlanError.invalidRange }
+            // A missing boundary can be ignored only when the local clock
+            // places it wholly outside the page. Use instants for folds.
+            if day == last {
+                if let limit = try? calendar.resolve(start, on: day) {
+                    if limit.date >= range.end { break }
+                } else if let time = calendar.wallTime(at: range.end),
+                          lower > (time.hour,time.minute,time.second) { break }
+            }
+            let before: Bool
+            if endDay == first, let limit = try? calendar.resolve(end, on: endDay) {
+                before = limit.date <= range.start
+            } else if endDay == first, let time = calendar.wallTime(at: range.start) {
+                before = upper <= (time.hour,time.minute,time.second)
             } else {
+                before = endDay < first
+            }
+            if !before {
                 let interval = try calendar.interval(on: day, start: start, end: end, endDayOffset: offset)
                 if let clipped = interval.interval.intersection(range) { intervals.append(clipped) }
             }

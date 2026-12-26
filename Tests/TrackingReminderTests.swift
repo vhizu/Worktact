@@ -75,4 +75,24 @@ struct TrackingReminderTests {
         let finished = try planner().desired(in: span(71,120), plan: [], shifts: [shift])
         #expect(finished.isEmpty)
     }
+
+    @Test func fractionalRestDeadlineIsStableAfterManualCorrection() throws {
+        let kind = BreakKind(id: UUID(), name: "Sample", paid: false, countsTowardLimit: true, targetSeconds: 10)
+        let policy = BreakPolicy(kinds: [kind], limitSeconds: 11)
+        var shift = try ActualShift(id: UUID(), profile: profile, zone: "UTC", planned: nil, source: .manual,
+                                    phase: .working(start: at(0), deadline: nil), policy: policy, now: at(0))
+        let prior = UUID()
+        try shift.editRest(revision: 1, now: at(5.1)) { ledger, bounds in
+            try ledger.add(id: prior, kind: kind.id, span: span(1,3), in: bounds)
+            try ledger.start(id: UUID(), kind: kind.id, in: bounds)
+        }
+        try shift.editRest(revision: 2, now: at(5.15)) { ledger, bounds in
+            try ledger.correct(prior, kind: kind.id, span: span(1,2), in: bounds)
+        }
+        for t in [5.2,5.3,5.4] {
+            let desired = try planner().desired(in: span(t,21), plan: [], shifts: [shift])
+            #expect(desired.map(\.kind) == [.limit])
+            #expect(desired.map(\.fire) == [at(15.1)])
+        }
+    }
 }

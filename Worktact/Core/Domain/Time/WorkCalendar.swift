@@ -35,6 +35,13 @@ struct WorkCalendar: Sendable {
         return LocalDay(calendar.dateComponents([.era, .year, .month, .day], from: instant))
     }
 
+    func wallTime(at instant: Date) -> WallTime? {
+        guard instant.timeIntervalSinceReferenceDate.isFinite else { return nil }
+        let parts = calendar.dateComponents([.hour, .minute, .second], from: instant)
+        guard let hour = parts.hour, let minute = parts.minute, let second = parts.second else { return nil }
+        return WallTime(hour: hour, minute: minute, second: second)
+    }
+
     /// The first valid instant may be later than midnight. Reject a whole
     /// missing day instead of silently moving it to a neighbouring date.
     func dayInterval(on day: LocalDay) throws -> WorkInterval {
