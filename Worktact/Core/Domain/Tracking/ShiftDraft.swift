@@ -2,6 +2,15 @@ import Foundation
 
 /// A display-only clock. Hours are not wrapped at midnight.
 enum ShiftDisplay {
+    static func worked(elapsed: TimeInterval, rest: TimeInterval, exact: TimeInterval?,
+                       concurrent: Bool = false) -> TimeInterval? {
+        guard let exact else { return nil }
+        // Overlapping shifts can contain both work and rest at the same
+        // instant. In that case the two unions are not a partition.
+        if concurrent { return exact.rounded(.down) }
+        return max(0, elapsed.rounded(.down) - rest.rounded(.down))
+    }
+
     static func duration(_ seconds: TimeInterval, countdown: Bool = false) -> String {
         let rounded = seconds.rounded(countdown ? .up : .down)
         guard rounded.isFinite, rounded >= 0, rounded < Double(Int.max) else { return "–" }

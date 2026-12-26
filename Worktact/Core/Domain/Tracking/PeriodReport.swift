@@ -15,7 +15,17 @@ struct PeriodReport: Equatable, Sendable {
     var nightWork: TimeInterval?
     var absences: [String:Int] = [:]
     var overlaps = false
+    private(set) var overlappingFacts = false
     var hasWarnings = false
+
+    var displayedWorkSeconds: TimeInterval? {
+        ShiftDisplay.worked(elapsed: elapsed, rest: recordedBreaks, exact: worked, concurrent: overlappingFacts)
+    }
+
+    func displayedSubset(_ value: TimeInterval?) -> TimeInterval? {
+        guard let value else { return nil }
+        return value == worked ? displayedWorkSeconds : value.rounded(.down)
+    }
 
     static func calculate(profile: UUID, zone: String, first: LocalDay, last: LocalDay, night: NightBand?,
                           page: (WorkInterval) throws -> TrackingPage) throws -> PeriodReport {
@@ -44,6 +54,7 @@ struct PeriodReport: Equatable, Sendable {
             report.nightWork = combine(report.nightWork, summary.nightWork)
             report.outsidePlan = combine(report.outsidePlan, summary.outsidePlan)
             if !summary.overlapping.isEmpty || !summary.plan.conflictIDs.isEmpty { report.overlaps = true }
+            if !summary.overlapping.isEmpty { report.overlappingFacts = true }
             if !slice.plan.warnings.isEmpty { report.hasWarnings = true }
             for (id, reason) in slice.plan.absences where id.profile == profile {
                 if case .rule(_, let day, _, _) = id.origin, begin <= day && day <= end {

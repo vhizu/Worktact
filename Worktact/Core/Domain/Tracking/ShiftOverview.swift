@@ -40,8 +40,7 @@ struct ShiftMeter: Equatable, Sendable {
     /// Present whole seconds as a partition. Keep the exact elapsed and paid
     /// intervals above for calculations, including subsecond corrections.
     var displayedWorkSeconds: TimeInterval? {
-        guard workSeconds != nil else { return nil }
-        return max(0, elapsed.rounded(.down) - rest.allSeconds.rounded(.down))
+        ShiftDisplay.worked(elapsed: elapsed, rest: rest.allSeconds, exact: workSeconds)
     }
 
     init(_ shift: ActualShift, now: Date) throws {

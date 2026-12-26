@@ -66,8 +66,10 @@ struct WorkStatistics: View {
             LabeledContent("Пропуски", value: String(result.skipped))
             LabeledContent("Время на смене", value: workDuration(result.elapsed))
             LabeledContent("Перерывы", value: workDuration(result.recordedBreaks))
-            LabeledContent("Отработано", value: result.worked.map(workDuration) ?? "—")
-            if showNight { LabeledContent("Ночные часы", value: result.nightWork.map(workDuration) ?? "—") }
+            LabeledContent("Отработано", value: result.displayedWorkSeconds.map(workDuration) ?? "—")
+            if showNight {
+                LabeledContent("Ночные часы", value: result.displayedSubset(result.nightWork).map(workDuration) ?? "—")
+            }
             if result.worked == nil { MonoWarning("Уточните время перерывов") }
             if result.overlaps { MonoWarning("Пересекающиеся интервалы учитываются один раз.") }
         } header: { Text("Факт") } footer: {
@@ -78,7 +80,7 @@ struct WorkStatistics: View {
                 LabeledContent("Начало смен по плану", value: String(result.plannedStarts))
                 LabeledContent("По плану", value: workDuration(result.planned))
                 LabeledContent("Дни без плана", value: String(result.daysOff))
-                LabeledContent("Работа вне плана", value: result.outsidePlan.map(workDuration) ?? "—")
+                LabeledContent("Работа вне плана", value: result.displayedSubset(result.outsidePlan).map(workDuration) ?? "—")
                 if result.hasWarnings {
                     MonoWarning("Есть особенности местного времени или изменения без исходной смены. Проверьте график.")
                 }

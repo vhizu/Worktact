@@ -58,6 +58,10 @@ struct WorkSummary: Equatable, Sendable {
     let overlapping: Set<UUID>
     let needsCorrection: Set<UUID>
 
+    var displayedWorkSeconds: TimeInterval? {
+        ShiftDisplay.worked(elapsed: elapsed, rest: recordedBreaks, exact: worked, concurrent: !overlapping.isEmpty)
+    }
+
     /// A bounded report for one profile. Each fact keeps its original work zone.
     /// Overlap is reported even when the union prevents double-counting seconds.
     init(profile: UUID, range: WorkInterval, plan window: PlanWindow, shifts items: [ActualShift],

@@ -229,5 +229,5 @@ private struct HistoryAdjustment: View {
 }
 
 func workDuration(_ seconds: TimeInterval) -> String {
-    Duration.seconds(seconds).formatted(.time(pattern: .hourMinuteSecond))
+    ShiftDisplay.duration(seconds)
 }

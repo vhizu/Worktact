@@ -4,6 +4,7 @@ Foundation PASS. Core in progress. Initial privacy controls at 51f90a7.
 
 ## Core checkpoint
 
+- bde7767 checks the continuation of every interval crossing the outgoing version boundary. Added a distant 07–09 clash, adjacent 08–09 control and store-level consent regression. SEC-01 uses one display rule across shift, history, month and period statistics. Overlapping fact unions retain their own net time. Windows 128/128 pure and 22/22 SQLite adapter tests passed. Repeat independent review and Xcode verification.
 - [68024f7](https://github.com/vhizu/Worktact/actions/runs/52019220350) undergoing macOS verification. Independent review reproduced WR-05, a night spilling past a distant scheduled version, and SEC-01, inconsistent display rounding in reports. Core remains FAIL. Fix both and repeat the boundary cases.
 - In parallel only isolated arithmetic and CSV utilities. No connection to shifts, UI or storage. Windows Swift 6.3.3 passed 127 tests in 23 suites. Separate math review verified corrections for display-only labels, ratio bounds, repeated payment allocations and Unicode formula handling. Recheck in the integrated app before accepting Finance. See [arithmetic policy](ARITHMETIC.md).
 

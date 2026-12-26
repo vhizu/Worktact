@@ -320,7 +320,7 @@ struct ScheduleHome: View {
                         Text(verbatim: item.name).font(.headline)
                         LabeledContent("Начало смен по плану", value: String(summary.plan.starts))
                         LabeledContent("По плану", value: workDuration(summary.plan.seconds))
-                        LabeledContent("Отработано", value: summary.worked.map(workDuration) ?? "—")
+                        LabeledContent("Отработано", value: summary.displayedWorkSeconds.map(workDuration) ?? "—")
                         if !summary.needsCorrection.isEmpty { MonoWarning("Уточните время перерывов") }
                     }
                     NavigationLink("Статистика за период") { WorkStatistics(profile: item) }

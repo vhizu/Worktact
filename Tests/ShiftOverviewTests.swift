@@ -70,6 +70,18 @@ struct ShiftOverviewTests {
         #expect(ShiftDisplay.duration(meter.rest.allSeconds) == "00:00:40")
         let shown = try #require(meter.displayedWorkSeconds)
         #expect(ShiftDisplay.duration(shown) == "00:00:13")
+        let date = try #require(WorkCalendar(timeZone: .gmt).localDay(containing: at(0)))
+        let range = try WorkCalendar(timeZone: .gmt).dayInterval(on: date)
+        let page = TrackingPage(range: range, plan: PlanWindow(periods: [], absences: [:], warnings: []),
+                                shifts: [work], exceptions: [], conflicts: [], factConflicts: [], asOf: at(60))
+        let summary = try page.summary(profile: a, night: nil)
+        let report = try PeriodReport.calculate(profile: a, zone: "UTC", first: date, last: date, night: nil) { _ in page }
+        #expect(summary.displayedWorkSeconds == shown && report.displayedWorkSeconds == shown)
+        #expect(report.displayedSubset(report.outsidePlan) == shown)
+        #expect(report.worked == 12.5 && report.recordedBreaks == 40.75)
+        #expect(ShiftDisplay.worked(elapsed: 53.2, rest: 40.9, exact: 12.3) == 13)
+        #expect(ShiftDisplay.worked(elapsed: 53.2, rest: 40.9, exact: 45.9, concurrent: true) == 45)
+        #expect(ShiftDisplay.worked(elapsed: 53.2, rest: 40.9, exact: nil) == nil)
     }
 
     @Test func manualUnknownEndAndBackwardsClock() throws {
