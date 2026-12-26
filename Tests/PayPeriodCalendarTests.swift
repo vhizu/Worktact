@@ -61,6 +61,29 @@ struct PayPeriodCalendarTests {
         }
     }
 
+    @Test func nightPayIncludesTheMinuteBeforeMidnightRollback() throws {
+        let zone = "America/St_Johns"
+        let book = try PayPeriodCalendar(id: UUID(), zone: zone, scheme: .monthly(startDay: 1), payments: [])
+        let anchor = try utc.dayInterval(on: day(2009, 11, 1)).start.addingTimeInterval(9000)
+        let work = try #require(WorkInterval(start: anchor, end: anchor.addingTimeInterval(60)))
+        let period = try #require(try book.period(containing: anchor))
+        let currency = try PayCurrency("USD")
+        let rate = try PayMoney(amount: PayNumber("60"), currency: currency)
+        let base = UUID(), extra = UUID()
+        let rules = try PayRules(currency: currency, rounding: PayRounding(scale: 2, mode: .nearestEven),
+                                 overlap: .stack, bases: [.init(id: base, formula: .hourly(rate))],
+                                 additions: [.init(id: extra, formula: .premium(requiring: [.night], rate: .hourly(rate)))],
+                                 deductions: [])
+        let night = try NightBand(start: #require(WallTime(hour: 0)), end: #require(WallTime(hour: 6)))
+        let v = PayTimeline.Version(id: UUID(), effective: period.range.start, rules: rules, zone: zone,
+                                    night: night, specialDays: [], labels: [.init(component: base, text: "Rate"),
+                                                                           .init(component: extra, text: "Extra")])
+        let pages = try PayClock.project(in: period, timeline: v.editorTimeline(),
+                                         work: [.init(interval: work, breaks: [])], eligibility: [:])
+        let result = try PayCalculator(snapshot: v).calculate(PayFacts(segments: pages.flatMap(\.segments)))
+        #expect(try result.net?.amount == PayNumber("2"))
+    }
+
     @Test func everyMonthlyStartSharesOneBoundaryAcrossYearAndLeapDay() throws {
         let reference = try utc.dayInterval(on: day(2023, 12, 31)).start
         for start in 1...31 {

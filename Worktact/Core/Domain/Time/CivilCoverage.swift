@@ -20,6 +20,16 @@ extension WorkCalendar {
         let neutral = WorkCalendar(timeZone: .gmt)
         let lower = try neutral.dayInterval(on: first).start
         let upper = try neutral.dayInterval(on: last).end
+        return try preimage(lower: lower, upper: upper)
+    }
+
+    /// Neutral instants represent the displayed date and clock, with no zone
+    /// conversion yet. Each absolute second can match these labels only once.
+    func preimage(lower: Date, upper: Date) throws -> IntervalSet {
+        guard lower < upper, lower.timeIntervalSinceReferenceDate.isFinite,
+              upper.timeIntervalSinceReferenceDate.isFinite,
+              abs(lower.timeIntervalSinceReferenceDate) < 1e12,
+              abs(upper.timeIntervalSinceReferenceDate) < 1e12 else { throw ResolutionError.invalidInterval }
         let limit = upper.addingTimeInterval(86400)
         var cursor = lower.addingTimeInterval(-86400)
         var pieces = [WorkInterval]()

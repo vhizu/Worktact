@@ -76,6 +76,22 @@ struct WorkSummaryTests {
         #expect(summary.elapsed == 12 * 3600 && summary.recordedBreaks == 0)
     }
 
+    @Test func repeatedClockLabelsCountEachRealSecondOnce() throws {
+        let stJohns = try WorkCalendar(timeZone: #require(TimeZone(identifier: "America/St_Johns")))
+        let anchor = try #require(ISO8601DateFormatter().date(from: "2009-11-01T02:30:00Z"))
+        let band = try NightBand(start: #require(WallTime(hour: 0)), end: #require(WallTime(hour: 6)))
+        for (length, expected) in [(59.0,59.0), (60,60), (3660,120)] {
+            let page = try #require(WorkInterval(start: anchor, end: anchor.addingTimeInterval(length)))
+            #expect(try band.periods(in: page, calendar: stJohns).seconds == expected)
+        }
+        let ny = try WorkCalendar(timeZone: #require(TimeZone(identifier: "America/New_York")))
+        let date = try #require(LocalDay(year: 2024, month: 11, day: 3))
+        let narrow = try NightBand(start: #require(WallTime(hour: 1, minute: 15)),
+                                   end: #require(WallTime(hour: 1, minute: 45)))
+        let periods = try narrow.periods(in: ny.dayInterval(on: date), calendar: ny)
+        #expect(periods.spans.count == 2 && periods.seconds == 3600)
+    }
+
     @Test func nightBandRespectsClockChanges() throws {
         let tz = try #require(TimeZone(identifier: "America/New_York"))
         let calendar = WorkCalendar(timeZone: tz)

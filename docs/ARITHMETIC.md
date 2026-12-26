@@ -36,6 +36,8 @@ Every active external eligibility condition needs a supplied interval set whenev
 
 Aggregate segments by period and version before rounding. Never call the full salary or fixed component for every fragment. A later integration must collect explicit unit and allocation policies, preserve previously applied snapshots and project only the affected ranges after confirmation. The clock takes already resolved work. It has no dependency on shift records or a storage schema.
 
+Night eligibility follows the local clock at each actual instant. Both occurrences of a repeated clock label qualify, with no premium in the intervening gap outside the band. Missing boundaries of a band intersecting the work require review. Use the period's exact coverage for date-based reports even when local midnight repeats.
+
 ## Export
 
 `CSVRows` emits comma-separated UTF-8 with CRLF record boundaries. Text and headers are quoted, internal quotes doubled, NUL replaced with the replacement character and a leading apostrophe added for formula-like text. Numeric cells require validated numbers. Use a CSV reader configured for comma delimiters and double quotes. This format is for reports. Use the native archive to preserve original strings exactly.

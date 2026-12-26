@@ -10,32 +10,28 @@ struct NightBand: Equatable, Codable, Sendable {
         let upper = (end.hour,end.minute,end.second)
         guard lower != upper else { throw PlanError.invalidPeriod }
         let offset = lower > upper ? 1 : 0
-        guard let first = calendar.localDay(containing: range.start),
-              let last = calendar.localDay(containing: range.end) else { throw PlanError.invalidRange }
-        var day = first.adding(days: -offset) ?? first
+        // Local dates can go backwards inside the range. Enumerate every
+        // possible wall date, then retain only actual instants in this page.
+        let utc = WorkCalendar(timeZone: .gmt)
+        guard var day = utc.localDay(containing: range.start.addingTimeInterval(-86400 * Double(1 + offset))),
+              let last = utc.localDay(containing: range.end.addingTimeInterval(86400)) else {
+            throw PlanError.invalidRange
+        }
+        func seconds(_ t: WallTime) -> Int { t.hour * 3600 + t.minute * 60 + t.second }
         var intervals: [WorkInterval] = []
         while day <= last {
             try Task.checkCancellation()
-            guard let endDay = day.adding(days: offset) else { throw PlanError.invalidRange }
-            // A missing boundary can be ignored only when the local clock
-            // places it wholly outside the page. Use instants for folds.
-            if day == last {
-                if let limit = try? calendar.resolve(start, on: day) {
-                    if limit.date >= range.end { break }
-                } else if let time = calendar.wallTime(at: range.end),
-                          lower > (time.hour,time.minute,time.second) { break }
-            }
-            let before: Bool
-            if endDay == first, let limit = try? calendar.resolve(end, on: endDay) {
-                before = limit.date <= range.start
-            } else if endDay == first, let time = calendar.wallTime(at: range.start) {
-                before = upper <= (time.hour,time.minute,time.second)
-            } else {
-                before = endDay < first
-            }
-            if !before {
-                let interval = try calendar.interval(on: day, start: start, end: end, endDayOffset: offset)
-                if let clipped = interval.interval.intersection(range) { intervals.append(clipped) }
+            let midnight = try utc.dayInterval(on: day).start
+            let pieces = try calendar.preimage(
+                lower: midnight.addingTimeInterval(Double(seconds(start))),
+                upper: midnight.addingTimeInterval(Double(offset * 86400 + seconds(end)))
+            ).clipped(to: range)
+            if !pieces.spans.isEmpty {
+                guard let endDay = day.adding(days: offset) else { throw PlanError.invalidRange }
+                // Keep strict validation of missing endpoints for relevant bands.
+                _ = try calendar.resolve(start, on: day)
+                _ = try calendar.resolve(end, on: endDay)
+                intervals.append(contentsOf: pieces.spans)
             }
             guard day < last, let next = day.adding(days: 1) else { break }
             day = next
