@@ -121,6 +121,12 @@ struct PlanResolver: Sendable {
                                                         source: .rule, repeatedStart: resolved.secondStart,
                                                         repeatedEnd: resolved.secondEnd))
                         } catch WorkCalendar.ResolutionError.nonexistentTime, WorkCalendar.ResolutionError.nonexistentDay {
+                            if let upper = try? calendar.resolve(period.end, on: endDay), upper.date <= range.start {
+                                continue
+                            }
+                            if let lower = try? calendar.resolve(period.start, on: day), lower.date >= range.end {
+                                continue
+                            }
                             issues.append(.skippedTime(key))
                         }
                     }

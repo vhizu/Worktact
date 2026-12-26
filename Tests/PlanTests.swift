@@ -120,10 +120,11 @@ struct PlanTests {
         let clock = WorkCalendar(timeZone: zone)
         let gap = try date(2024,3,10)
         let next = try date(2024,3,11)
-        let rows = try [gap: [slot([period(2,4), period(9,12)])], next: [slot([period(20,8,1)])]]
+        let rows = try [gap: [slot([period(2,4), period(2,0,1), period(9,12)])], next: [slot([period(20,8,1)])]]
         let version = PlanVersion(id: UUID(), effective: gap, pattern: .manual(rows))
         let base = PlanResolver(profile: profile, zone: zone.identifier, versions: [version], changes: [])
         let previous = try base.resolve(in: clock.dayInterval(on: gap))
+        #expect(previous.warnings.count == 2)
         let target = try #require(previous.periods.first)
         let cancel = PlanChange(id: target.id, reason: "Away", operation: .absence)
         let resolver = PlanResolver(profile: profile, zone: zone.identifier, versions: [version], changes: [cancel])
