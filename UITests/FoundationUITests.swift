@@ -22,6 +22,7 @@ final class FoundationUITests: XCTestCase {
         for key in ["create.profile", "restore.backup"] {
             let action = app.buttons[key]
             XCTAssertTrue(action.waitForExistence(timeout: 5))
+            XCTAssertTrue(action.wait(for: \.isEnabled, toEqual: true, timeout: 5))
             checkTarget(action)
             XCTAssertTrue(action.isHittable)
             XCTAssertLessThanOrEqual(action.frame.maxY, bar.frame.minY)
@@ -122,8 +123,8 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(create.waitForExistence(timeout: 15))
         XCTAssertEqual(create.label, "Create profile")
         checkTarget(create)
-        capture(app, "english")
         checkWelcome(in: app)
+        capture(app, "english")
         app.tabBars.buttons["More"].tap()
         let cards = app.buttons["Today cards"]
         reveal(cards, in: app)
@@ -156,8 +157,8 @@ final class FoundationUITests: XCTestCase {
         app.launch()
         let create = app.buttons["create.profile"]
         XCTAssertTrue(create.waitForExistence(timeout: 15))
-        capture(app, "welcome")
         checkWelcome(in: app)
+        capture(app, "welcome")
         reveal(create, in: app)
         create.tap()
         openNameField(in: app).typeText("Sample")
