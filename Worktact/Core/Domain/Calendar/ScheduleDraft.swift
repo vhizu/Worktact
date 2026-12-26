@@ -185,14 +185,19 @@ extension PlanResolver {
         }
         // A finite manual rule can be checked in full even when the only
         // assignment is months after the visible preview. Include its tails.
-        if let incoming, case .manual(let entries) = incoming.pattern {
-            for day in entries.keys.sorted() where day >= today {
+        // Cancelling a future version can also expose a previous manual rule.
+        let previous = versions.sorted { $0.effective < $1.effective }
+        for rule in next {
+            guard case .manual(let entries) = rule.pattern else { continue }
+            for day in entries.keys.sorted() where day >= max(today, first) {
                 try Task.checkCancellation()
+                guard next.last(where: { $0.effective <= day })?.id == rule.id,
+                      previous.last(where: { $0.effective <= day })?.id != rule.id else { continue }
                 let visible = try calendar.dayInterval(on: day)
                 let sample = try proposed.resolve(in: visible)
                 for period in sample.periods {
                     guard case let .rule(version, origin, _, _) = period.id.origin,
-                          version == incoming.id, origin == day else { continue }
+                          version == rule.id, origin == day else { continue }
                     let full = try proposed.resolve(in: period.span)
                     let matches = try compare(full, in: period.span)
                     if matches.contains(period.id) { conflicts.formUnion(matches) }
