@@ -19,39 +19,61 @@ struct MonthGrid: View {
     }
 
     var body: some View {
-        let order = CalendarSlice.weekdayOrder(firstWeekday: calendar.firstWeekday)
-        let first = order.firstIndex(of: (slice.days.first?.id.isoWeekday ?? 1) % 7) ?? 0
-        VStack(spacing: Mono.Space.small) {
+        Group {
             if size.isAccessibilitySize {
-                DatePicker("Выбранная дата", selection: $date, displayedComponents: [.date])
-                DisclosureGroup("Месяц по дням") {
-                    ForEach(slice.days) { day in dateRow(day) }
-                }
+                dayPicker
             } else {
                 ViewThatFits(in: .horizontal) {
-                    VStack(spacing: Mono.Space.small) {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44), spacing: 0), count: 7), spacing: 3) {
-                            ForEach(order, id: \.self) { n in
-                                Text(verbatim: calendar.veryShortStandaloneWeekdaySymbols[n])
-                                    .font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
-                            }
-                            ForEach(0..<first, id: \.self) { _ in Color.clear.frame(height: 44) }
-                            ForEach(slice.days) { day in cell(day) }
-                        }
-                        Text("В — выходной, тире — нет плана. Цветная метка — тип или число смен, точка — факт, треугольник — пересечение.")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }.frame(minWidth: 308)
-                    VStack {
-                        DatePicker("Выбранная дата", selection: $date, displayedComponents: [.date])
-                        DisclosureGroup("Месяц по дням") {
-                            ForEach(slice.days) { day in dateRow(day) }
-                        }
-                    }
+                    month
+                    dayPicker
                 }
             }
         }
         .environment(\.timeZone, calendar.timeZone)
         .environment(\.calendar, calendar)
+    }
+
+    private var dayPicker: some View {
+        VStack(spacing: Mono.Space.small) {
+            DatePicker("Выбранная дата", selection: $date, displayedComponents: [.date])
+            DisclosureGroup("Месяц по дням") {
+                ForEach(slice.days) { day in dateRow(day) }
+            }
+        }
+    }
+
+    private var month: some View {
+        let order = CalendarSlice.weekdayOrder(firstWeekday: calendar.firstWeekday)
+        let first = order.firstIndex(of: (slice.days.first?.id.isoWeekday ?? 1) % 7) ?? 0
+        return VStack(spacing: Mono.Space.small) {
+            Grid(horizontalSpacing: 0, verticalSpacing: 3) {
+                GridRow {
+                    ForEach(order, id: \.self) { n in
+                        Text(verbatim: calendar.veryShortStandaloneWeekdaySymbols[n])
+                            .font(.caption).foregroundStyle(.secondary)
+                            .frame(minWidth: 44, maxWidth: .infinity)
+                            .accessibilityHidden(true)
+                    }
+                }
+                ForEach(0..<((first + slice.days.count + 6) / 7), id: \.self) { week in
+                    GridRow {
+                        ForEach(0..<7, id: \.self) { column in
+                            let index = week * 7 + column - first
+                            if slice.days.indices.contains(index) {
+                                cell(slice.days[index])
+                            } else {
+                                Color.clear.frame(width: 44, height: 44)
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                    }
+                }
+            }
+            Text("В — выходной, тире — нет плана, круг — изменение. Цветная метка — тип или число смен, точка — факт, треугольник — пересечение.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(idealWidth: 308)
+        }.frame(minWidth: 308)
     }
 
     private func status(_ day: PlanDay) -> String {
@@ -90,7 +112,7 @@ struct MonthGrid: View {
             let readout = titles + (facts.isEmpty ? [] : [String(localized: "Есть факт")])
                 + (conflict ? [String(localized: "Пересечение")] : [])
             MonoCalendarCell(date: span.start, mark: Text(verbatim: label),
-                             description: readout.isEmpty ? Text("Нет плана") : Text(verbatim: readout.joined(separator: ", ")),
+                             description: Text(verbatim: readout.joined(separator: ", ")),
                              isSelected: selected == day.id, hasConflict: conflict,
                              shiftColor: marks.first.map { calendarTint($0.colorRGB) }) {
                 date = span.start

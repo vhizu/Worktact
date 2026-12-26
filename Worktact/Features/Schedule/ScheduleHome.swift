@@ -73,7 +73,11 @@ struct ScheduleHome: View {
                 Section {
                     navigation
                     if list { listPage(slice) }
-                    else { MonthGrid(slice: slice, date: $date) }
+                    else {
+                        MonthGrid(slice: slice, date: $date)
+                            .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 12, trailing: 8))
+                            .listRowSeparator(.hidden, edges: .top)
+                    }
                 }
                 if !list, let selected = slice.days.first(where: { $0.id == day }) {
                     detail(selected, slice: slice, policy: source.policy)

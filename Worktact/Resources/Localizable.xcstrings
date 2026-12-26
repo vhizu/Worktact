@@ -8313,6 +8313,23 @@
           }
         }
       }
+    },
+    "В — выходной, тире — нет плана, круг — изменение. Цветная метка — тип или число смен, точка — факт, треугольник — пересечение.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В — выходной, тире — нет плана, круг — изменение. Цветная метка — тип или число смен, точка — факт, треугольник — пересечение."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off means a rest day, a dash means no plan and a circle marks a change. The colored marker shows the type or count, a dot means actual work and a triangle means overlap."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
