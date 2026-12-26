@@ -2,6 +2,12 @@
 
 Foundation PASS. Core in progress. Initial privacy controls at 51f90a7.
 
+## Core checkpoint
+
+- Isolated persistence [7165e86](https://github.com/vhizu/Worktact/actions/runs/52009780169) passed device, Pro 104/104 and Compact 3/3 tests.
+- Integrated candidate [1516ac4](https://github.com/vhizu/Worktact/actions/runs/52012181270) passed device packaging, 906 localized values, SHA-256 a558924caa6f9070df1d2c06f20f866b98ea5de20d3d0510ed6cdae9bc74d802. Simulator targets 119 and 5. Independent technical review FAIL. WR-03b verified. DATA-01 could save a row exceeding archive limits. DATA-02 accepted inconsistent event history. WR-04 missed conflicts crossing the end of a two-week preview. CORE-HIST-01 and CORE-STATS-01 required historical access without the calendar and arbitrary period totals.
+- Corrections pending recheck. a4a3548 tracks logical archive space transactionally, 3c9f3ff validates audit chains, 1c26a65 covers outgoing tails, 05d070c adds paged period reports, 68457ad exposes history and statistics even with the schedule module disabled. Windows Swift 6.3.3 passed 97 domain tests and 17 store tests with a local SQLite adapter. Native GRDB, device and independent reviews on the same revision remain required. Simulator-only scenarios also exercise two concurrent profiles and correction from history.
+
 ## Accepted Foundation
 
 - Candidate 32cf74ba00902f77d2a1e1bf70908178e62ac8d8, [run 52005837597](https://github.com/vhizu/Worktact/actions/runs/52005837597). Independent Technical PASS, UI/UX PASS, coordinator PASS. Xcode 26.3, iOS 26.2. Pro 92/92 (76 pure, 9 storage, 4 migration, 3 UI), compact SE 3 3/3, zero failures or skips. Device build 8 unsigned arm64 passed. Scanned 36 commits, 175 file versions, seven packaged files, both languages and 28 synthetic screenshots.

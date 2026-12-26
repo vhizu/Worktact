@@ -1,0 +1,27 @@
+#if DEBUG && targetEnvironment(simulator)
+import Foundation
+
+/// Only used inside a fresh, UUID-scoped simulator test container.
+enum SimulatorScenarios {
+    static func seed(_ repository: any FoundationRepository & TrackingRepository, initial: FoundationState) async throws {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("-SyntheticUITest"), initial == FoundationState(),
+              let raw = UserDefaults.standard.string(forKey: "SyntheticScenario"), UUID(uuidString: raw) != nil,
+              args.contains("-OverlappingSamples") else { return }
+        let a = WorkProfile(name: "Sample A", zone: "UTC")
+        let b = WorkProfile(name: "Sample B", zone: "UTC")
+        let saved = try await repository.commit(.save(a), revision: initial.revision)
+        _ = try await repository.commit(.save(b), revision: saved.revision)
+        let now = Date.now
+        var result = try await repository.refreshTracking()
+        for (index, id) in [a.id,b.id].enumerated() {
+            guard let policy = result.snapshot.policies[id] else { throw StoreFailure.invalid }
+            let start = now.addingTimeInterval(index == 0 ? -3600 : -1800)
+            let until = now.addingTimeInterval(index == 0 ? 18000 : 28800)
+            let command = TrackingCommand(policy: policy, operation: .start(plan: nil, at: start, until: until),
+                                          conflictsAccepted: index == 1)
+            result = try await repository.perform(command, revision: result.state.revision)
+        }
+    }
+}
+#endif

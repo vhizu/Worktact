@@ -175,6 +175,39 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    func testConcurrentWorkNeedsExplicitTarget() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString, "-OverlappingSamples",
+                               "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launch()
+        let choices = app.buttons.matching(identifier: "shift.select")
+        let first = choices.element(boundBy: 0)
+        let second = choices.element(boundBy: 1)
+        XCTAssertTrue(first.waitForExistence(timeout: 20))
+        XCTAssertEqual(choices.count, 2)
+        XCTAssertFalse(app.buttons["shift.break.start"].exists)
+        XCTAssertFalse(app.buttons["shift.finish"].exists)
+        capture(app, "multiple")
+        reveal(first, in: app)
+        first.tap()
+        XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        tapAction("shift.break.start", in: app)
+        XCTAssertTrue(app.buttons["shift.break.end"].waitForExistence(timeout: 10))
+        for _ in 0..<6 {
+            if second.isHittable { break }
+            app.swipeDown()
+        }
+        second.tap()
+        XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 8))
+        XCTAssertTrue(app.buttons["shift.break.start"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["shift.break.end"].exists)
+        capture(app, "selected")
+        first.tap()
+        XCTAssertTrue(app.buttons["shift.break.end"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testManualWorkRestRestartAndEnd() {
         let app = syntheticProfile()
         XCTAssertFalse(app.tabBars.buttons["График"].exists)
@@ -202,6 +235,18 @@ final class FoundationUITests: XCTestCase {
         tapAction("shift.summary", in: app)
         reveal(app.buttons["shift.break.add"], in: app)
         capture(app, "summary")
+        app.buttons["shift.close"].tap()
+        tapAction("work.history", in: app)
+        let record = app.buttons["history.shift"].firstMatch
+        reveal(record, in: app)
+        capture(app, "history")
+        record.tap()
+        reveal(app.buttons["shift.correct"], in: app)
+        app.buttons["shift.correct"].tap()
+        let save = app.buttons["shift.editor.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        XCTAssertFalse(save.isEnabled)
+        capture(app, "correction")
     }
 
     @MainActor

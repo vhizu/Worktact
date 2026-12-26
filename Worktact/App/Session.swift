@@ -30,6 +30,9 @@ final class Session {
         busy = true
         do {
             state = try await repository.open()
+            #if DEBUG && targetEnvironment(simulator)
+            try await SimulatorScenarios.seed(repository, initial: state)
+            #endif
             adopt(try await tracker.refreshTracking())
             failure = nil
             loaded = true
