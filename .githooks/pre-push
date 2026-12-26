@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+test "$2" = "https://github.com/vhizu/Worktact.git"
+while read -r local_ref sha remote_ref old; do
+    test "$local_ref" = refs/heads/main
+    test "$remote_ref" = refs/heads/main
+    node scripts/privacy.mjs history "$sha"
+done
