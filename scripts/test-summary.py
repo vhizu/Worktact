@@ -31,6 +31,7 @@ for failure in result.get('testFailures', []):
                       'Expectation failed', 'Failed to tap', 'not hittable', 'Timed out', 'Caught error',
                       'waiting for application to quiesce', 'loading snapshot', 'launching', 'terminating',
                       'check-reveal', 'check-terminated', 'check-foreground', 'check-create', 'check-profile',
+                      'check-draft', 'check-resume', 'check-resumed', 'check-discard', 'check-dismissed', 'check-appearance',
                       'check-profile-ready', 'Failed to scroll', 'Failed to synthesize event', 'Failed to get matching snapshot'):
         if condition in text:
             print('Failure type:', condition)

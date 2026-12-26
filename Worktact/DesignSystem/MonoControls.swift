@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct MonoPrimaryStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -119,6 +120,9 @@ struct MonoEditorSheet<Content: View>: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .cancel) {
                         if hasChanges {
+                            // Make room for the full set of choices at larger text sizes.
+                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                            to: nil, from: nil, for: nil)
                             confirmingExit = true
                         } else {
                             dismiss()

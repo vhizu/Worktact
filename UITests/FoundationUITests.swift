@@ -104,23 +104,29 @@ final class FoundationUITests: XCTestCase {
         create.tap()
         let field = openNameField(in: app)
         field.typeText("Draft")
-        app.buttons["editor.cancel"].tap()
+        XCTAssertTrue(app.buttons["editor.save"].wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-draft")
+        tapAction("editor.cancel", in: app)
         let discard = app.buttons["Не сохранять"]
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
         capture(app, "discard")
         let resume = app.buttons["Продолжить редактирование"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertTrue(resume.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-resume")
         resume.tap()
+        XCTAssertTrue(resume.waitForNonExistence(timeout: 8), "check-resumed")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, "Draft")
-        app.buttons["editor.cancel"].tap()
+        tapAction("editor.cancel", in: app)
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        XCTAssertTrue(discard.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-discard")
         discard.tap()
+        XCTAssertTrue(app.buttons["editor.cancel"].waitForNonExistence(timeout: 10), "check-dismissed")
         XCTAssertTrue(create.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["profiles.menu"].exists)
         app.tabBars.buttons["Ещё"].tap()
         let appearance = app.buttons["settings.appearance"]
         reveal(appearance, in: app)
+        XCTAssertTrue(appearance.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-appearance")
         appearance.tap()
         for key in ["dark", "light", "system"] {
             let option = app.buttons["theme." + key]

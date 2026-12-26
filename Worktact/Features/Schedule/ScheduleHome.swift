@@ -214,6 +214,9 @@ struct ScheduleHome: View {
         Section {
             if slice.isRestDay(day) { Label("Выходной", systemImage: "moon.zzz") }
             else if day.periods.isEmpty && edits.isEmpty { Text("Нет плана").foregroundStyle(.secondary) }
+            Button("Добавить смену в план", systemImage: "plus") {
+                sheet = ScheduleSheet(.exception(policy, day.bounds?.start ?? date, nil, nil))
+            }.accessibilityIdentifier("calendar.extra")
             ForEach(day.periods) { row in
                 if let rules = session.tracking?.policies[row.id.profile] {
                     let previous = edits.first { $0.id == row.id }
@@ -236,9 +239,6 @@ struct ScheduleHome: View {
                     }
                 }
             }
-            Button("Добавить смену в план", systemImage: "plus") {
-                sheet = ScheduleSheet(.exception(policy, day.bounds?.start ?? date, nil, nil))
-            }.accessibilityIdentifier("calendar.extra")
         } header: { Text(date, format: .dateTime.weekday(.wide).day().month(.wide)) }
         if !facts.isEmpty {
             Section("Факт") {
