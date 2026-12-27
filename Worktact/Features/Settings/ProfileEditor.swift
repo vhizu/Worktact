@@ -109,6 +109,15 @@ struct ProfilesView: View {
                             Text(verbatim: profile.notes)
                             Text(verbatim: profile.zone)
                             NavigationLink("История смен") { WorkHistory(profile: profile) }
+                            if session.state.preferences.modules.contains(.earnings) {
+                                NavigationLink("Заработок") {
+                                    let storage = session.modules
+                                    PayHome(profile: profile, generation: Int64(session.state.revision),
+                                            read: { try await storage.payPage($0, request: $1) },
+                                            commit: { _, _ in PayEntryCopy.conflict })
+                                        .id(session.storeIdentity)
+                                }
+                            }
                             Button("Вернуть в работу") { session.send(.archive(profile.id, false)) }
                         }
                     }

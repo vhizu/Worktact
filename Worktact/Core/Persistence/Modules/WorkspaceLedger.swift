@@ -118,9 +118,41 @@ struct WorkspaceLedger {
             case .record: throw StoreFailure.damaged
             }
         }
+        let versions = try profile.archived && published != nil ? schemas(profile.id) : ([], [])
         return try WorkspaceSnapshot(profile: profile.id, profileName: profile.name, zone: zone,
                                      generation: published ?? generation(profile.id), shifts: shifts, suggestedShift: suggested,
-                                     catalog: catalog, forms: forms, checklists: lists, runs: runs, reminders: reminders)
+                                     catalog: catalog, forms: forms, checklists: lists, runs: runs,
+                                     reminders: reminders, archived: profile.archived,
+                                     formHistory: versions.0, checklistHistory: versions.1)
+    }
+
+    /// Only for archived profile inspection. Skip the journal records and
+    /// repeated visibility changes that carry the same immutable schema.
+    private func schemas(_ owner: UUID) throws -> ([FormVersion], [ChecklistVersion]) {
+        var forms: [FormVersion] = []
+        var lists: [ChecklistVersion] = []
+        var seen: Set<UUID> = []
+        var after = 0
+        while true {
+            try Task.checkCancellation()
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT ordinal, payload FROM workspaceRevision
+                WHERE profile=? AND ordinal>? AND kind IN ('form','checklist') ORDER BY ordinal LIMIT 8
+                """, arguments: [owner, after])
+            for row in rows {
+                let entry = try ArchiveJSON.decode(WorkspaceEvent.self, from: row.decode(forColumn: "payload"))
+                after = try row.decode(forColumn: "ordinal")
+                guard entry.profile == owner, entry.number == after else { throw StoreFailure.damaged }
+                switch entry.value {
+                case .form(let form):
+                    if seen.insert(form.current.id).inserted { forms.append(form.current) }
+                case .checklist(let list):
+                    if seen.insert(list.current.id).inserted { lists.append(list.current) }
+                default: throw StoreFailure.damaged
+                }
+            }
+            if rows.count < 8 { return (forms, lists) }
+        }
     }
 
     func photo(_ id: UUID, profile: UUID) throws -> Data? {

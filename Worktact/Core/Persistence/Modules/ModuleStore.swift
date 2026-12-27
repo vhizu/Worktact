@@ -4,9 +4,12 @@ import GRDB
 /// Screens use the database revision, which also invalidates a preview if a
 /// shift, owner, or module setting changes. Ledger ordinals stay profile-local.
 extension LocalRepository: PayStorage, WorkspaceStorage {
-    private static func owner(_ id: UUID, in state: FoundationState, module: Module) throws -> WorkProfile {
+    private static func owner(_ id: UUID, in state: FoundationState, module: Module,
+                              history: Bool = false) throws -> WorkProfile {
         guard state.preferences.modules.contains(module) else { throw TrackingIssue.disabled }
-        guard let profile = state.active.first(where: { $0.id == id }) else { throw TrackingIssue.inactiveProfile }
+        guard let profile = state.profiles.first(where: { $0.id == id }), history || !profile.archived else {
+            throw TrackingIssue.inactiveProfile
+        }
         return profile
     }
 
@@ -26,11 +29,12 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
         guard now <= instant, now.timeIntervalSinceReferenceDate.isFinite else { throw StoreFailure.invalid }
         return try access().read { db in
             let state = try FoundationDatabase.read(db)
-            let profile = try Self.owner(owner, in: state, module: .earnings)
+            let profile = try Self.owner(owner, in: state, module: .earnings, history: true)
             let book = try PayLedger(db: db).read(profile: owner)
             return try PayPage(profile: profile, book: book, workRevision: Int64(state.revision),
                                request: request, now: now) { period in
-                let page = try TrackingWriter(state: state, now: now, in: db).page(for: [owner], range: period.range)
+                let reader = TrackingWriter(state: state, now: now, in: db, includingArchived: true)
+                let page = try reader.page(for: [owner], range: period.range)
                 return try page.earnings(profile: owner, coverage: period.coverage)
             }
         }
@@ -64,7 +68,7 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
 
     private static func workspace(_ profile: WorkProfile, state: FoundationState, now: Date,
                                   ledger: WorkspaceLedger) throws -> WorkspaceSnapshot {
-        let since = now.addingTimeInterval(-90 * 86_400)
+        let since = profile.archived ? Date.distantPast : now.addingTimeInterval(-90 * 86_400)
         let open = try ShiftDatabase.open(profile: profile.id, in: ledger.db)
         let running = open.filter { shift in
             if case let .working(start, deadline) = shift.phase { return start <= now && (deadline.map { $0 > now } ?? true) }
@@ -83,7 +87,7 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
         let now = clock.now()
         return try access().read { db in
             let state = try FoundationDatabase.read(db)
-            let profile = try Self.owner(owner, in: state, module: .workspace)
+            let profile = try Self.owner(owner, in: state, module: .workspace, history: true)
             return try Self.workspace(profile, state: state, now: now, ledger: WorkspaceLedger(db: db))
         }
     }
@@ -91,7 +95,7 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
     func journal(_ query: JournalQuery, after: JournalQuery.Cursor?, generation: Int) throws -> JournalQuery.Page {
         try access().read { db in
             let state = try FoundationDatabase.read(db)
-            _ = try Self.owner(query.profile, in: state, module: .workspace)
+            _ = try Self.owner(query.profile, in: state, module: .workspace, history: true)
             guard state.revision == generation else { throw JournalIssue.stale }
             let ledger = WorkspaceLedger(db: db)
             return try ledger.page(query, after: after, expected: ledger.generation(query.profile), published: generation)
@@ -101,7 +105,7 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
     func photo(_ owner: UUID, id: UUID) throws -> Data? {
         let files = attachments
         return try access().read { db in
-            _ = try Self.owner(owner, in: FoundationDatabase.read(db), module: .workspace)
+            _ = try Self.owner(owner, in: FoundationDatabase.read(db), module: .workspace, history: true)
             try Task.checkCancellation()
             return try WorkspaceLedger(db: db, files: files).photo(id, profile: owner)
         }

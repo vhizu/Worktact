@@ -22,7 +22,12 @@ struct PayHome: View {
     var body: some View {
         let query = Query(profile: profile, generation: generation, request: request, retry: retry)
         List {
-            ProfileMenu()
+            if profile.archived {
+                Section {
+                    LabeledContent("Профиль") { Text(verbatim: profile.name) }
+                    Text("Архивный профиль доступен для просмотра.")
+                }
+            } else { ProfileMenu() }
             if let screen, screen.page.profile == profile {
                 let page = screen.page
                 if page.window.calendar != nil { controls(page) }
@@ -34,7 +39,7 @@ struct PayHome: View {
                         Label("Статистика заработка", systemImage: "chart.bar")
                     }.disabled(loading)
                     PayComponents(screen: screen) { modal = PayModal(screen, .factors($0)) }
-                        .disabled(loading || profile.archived)
+                        .disabled(loading)
                 } else if page.window.bucket != nil {
                     Section {
                         if !page.work.pendingBreaks.isEmpty {
@@ -47,7 +52,11 @@ struct PayHome: View {
                 } else {
                     if !profile.archived { onboarding(screen) }
                 }
-                if !profile.archived { actions(screen) }
+                if !profile.archived {
+                    actions(screen)
+                } else if screen.value != nil {
+                    Section { PayExport(page: page) }
+                }
                 PayHistory(page: page)
             } else if failed {
                 Section {

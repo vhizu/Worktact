@@ -105,7 +105,7 @@ struct PayComponents: View {
                     if value.combined != nil && screen.page.now < value.period.range.end {
                         lines(component, title: "Прогноз с учётом факта")
                     }
-                    if !PayCheckField.fields(component.version.rules).isEmpty {
+                    if !screen.page.profile.archived && !PayCheckField.fields(component.version.rules).isEmpty {
                         Button("Данные для расчёта", systemImage: "pencil") { edit(component) }
                             .accessibilityIdentifier("pay.inputs")
                     }

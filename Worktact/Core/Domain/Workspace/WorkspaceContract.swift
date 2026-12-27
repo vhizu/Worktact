@@ -36,12 +36,16 @@ struct WorkspaceSnapshot: Equatable, Sendable {
     let checklists: [ChecklistTemplate]
     let runs: [ChecklistRun]
     let reminders: [WorkspaceReminder.Rule]
+    let archived: Bool
+    let formHistory: [FormVersion]
+    let checklistHistory: [ChecklistVersion]
 
     init(
         profile: UUID, profileName: String, zone: TimeZone, generation: Int,
         shifts: [WorkspaceShift] = [], suggestedShift: UUID? = nil, catalog: [JournalItem] = [],
         forms: [FormTemplate] = [], checklists: [ChecklistTemplate] = [],
-        runs: [ChecklistRun] = [], reminders: [WorkspaceReminder.Rule] = []
+        runs: [ChecklistRun] = [], reminders: [WorkspaceReminder.Rule] = [], archived: Bool = false,
+        formHistory: [FormVersion] = [], checklistHistory: [ChecklistVersion] = []
     ) throws {
         func unique<T: Identifiable>(_ rows: [T]) -> Bool { Set(rows.map(\.id)).count == rows.count }
         guard generation >= 0, !profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -50,6 +54,7 @@ struct WorkspaceSnapshot: Equatable, Sendable {
               suggestedShift.map({ id in shifts.contains { $0.id == id } }) ?? true,
               shifts.allSatisfy({ $0.title.isFormLabel }) else { throw JournalIssue.invalid }
         guard shifts.allSatisfy({ $0.profile == profile }), catalog.allSatisfy({ $0.profile == profile }),
+              formHistory.allSatisfy({ $0.profileID == profile }), checklistHistory.allSatisfy({ $0.profile == profile }),
               forms.allSatisfy({ $0.current.profileID == profile }),
               checklists.allSatisfy({ $0.current.profile == profile }),
               runs.allSatisfy({ $0.version.profile == profile }),
@@ -66,6 +71,10 @@ struct WorkspaceSnapshot: Equatable, Sendable {
         self.checklists = checklists
         self.runs = runs
         self.reminders = reminders
+        self.archived = archived
+        guard unique(formHistory), unique(checklistHistory) else { throw JournalIssue.invalid }
+        self.formHistory = formHistory
+        self.checklistHistory = checklistHistory
     }
 
     func available(_ destination: WorkspaceReminder.Destination) -> Bool {

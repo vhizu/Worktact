@@ -100,6 +100,36 @@ struct ModuleStoreTests {
         #expect(retained.suggestedShift == shift)
     }
 
+    @Test func archivedRecordsAreReadableAndRemainImmutableUntilReactivation() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, _) = try await store()
+        let priced = try await price(source, owner)
+        let draft = JournalDraft(occurred: Fixed(hour: 0).now(), zone: owner.zone, title: "A")
+        let note = WorkspaceChange.record(id: UUID(), previous: nil, draft: draft)
+        let saved = try await source.saveWorkspace(note, owner: owner.id, generation: priced.revision, staged: [:])
+        let archived = try await source.commit(.archive(owner.id, true), revision: saved.state.revision)
+        #expect(archived.active.isEmpty)
+        let snapshot = try await source.workspace(owner.id)
+        let page = try await source.payPage(owner.id, request: PayRequest())
+        let query = JournalQuery(profile: owner.id)
+        let records = try await source.journal(query, after: nil, generation: snapshot.generation)
+        #expect(snapshot.archived && page.profile.archived)
+        #expect(records.records.first?.draft == draft)
+        #expect(page.book.history.count == 2)
+        #expect(try page.projection().actual.milliseconds == 0)
+        let first = try #require(page.book.history.first)
+        await #expect(throws: TrackingIssue.inactiveProfile) {
+            try await source.savePay(first, expected: page.revision)
+        }
+        await #expect(throws: TrackingIssue.inactiveProfile) {
+            try await source.saveWorkspace(note, owner: owner.id, generation: archived.revision, staged: [:])
+        }
+        let restored = try await source.commit(.archive(owner.id, false), revision: archived.revision)
+        let after = try await source.journal(query, after: nil, generation: restored.revision)
+        let earnings = try await source.payPage(owner.id, request: PayRequest())
+        #expect(after == records && earnings.book == page.book && !earnings.profile.archived)
+    }
+
     @Test func payAndWorkspaceChangesInvalidateEachOtherAndOldRestoreConsent() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let (source, owner, state) = try await store()
