@@ -18,6 +18,8 @@ Each publication produces an immutable snapshot unless the draft is unchanged. A
 
 Migration requires an explicit target version of the same template and profile. Every existing answer must retain its field ID, kind and unit and satisfy the target constraints. Number precision and choice lists can change if all retained values still validate. Required additions must be supplied explicitly. No default overwrites or silently replaces an answer.
 
+Open the unchanged saved record and choose the separate transfer action. Review both versions, including renamed options and any incompatible answers. Only empty fields accept input. Changing an input clears confirmation. The transaction verifies the previous record, target version, links and the whole proposed entry. It stores both version identifiers with the new revision. The old event stays in the archive. Other records keep their own versions. A normal edit cannot change the version. Search and display use localized flag labels while CSV retains true and false.
+
 ## Export and integration
 
 Build `FormTable` from distinct snapshots for a selected range. It preserves input order and separates revisions even when a field ID survives. Feed one entry at a time. Include journal, profile, template and version identifiers in the common export columns so a row of optional blank answers remains attributable. Treat all returned cells and headings as untrusted text and apply spreadsheet formula protection and CSV escaping downstream. Attachment references require a separate archive.

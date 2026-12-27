@@ -57,3 +57,9 @@ PayProjection aggregates each version before rounding. The remaining gross is th
 The ledger distinguishes a new calendar from a revision to its payment dates by the event and calendar identifiers. Changing a label, date rule or reminder time records another decision against the same calendar. The pay periods, manual inputs, adjustments and receipts retain their identifiers. Changing the zone, period definition or credit boundary creates a separate calendar. Historical calendars with identical terms remain separate. Editing one does not select it for current alerts.
 
 Archived time suppresses derived plans and boundary credits. Recorded attendance and receipts remain available. A missing legacy archive date can make an estimate incomplete. Future rate changes are rechecked in the writer transaction before they take effect.
+
+## Reviewing a new rate
+
+Keep the illustrative example separate from the comparison against actual periods. Compare earned amounts, forecasts and availability against the same ledger revision. A change requires a fresh review. An unavailable amount remains unknown even when the remaining periods are valid.
+
+For a conflict policy that rejects overlapping premiums, compare affected paid intervals and rules with the existing conflict. An already incomplete period must still reject newly conflicting work. A change may narrow an existing conflict without restoring a complete forecast. Report the overlapping rules by name. Keep receipts and previously earned components when reviewing future changes.
