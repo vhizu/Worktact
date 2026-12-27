@@ -9,9 +9,9 @@ import sys
 from unittest.mock import patch
 
 
-def exercise(bundle, result):
+def exercise(bundle, result, nodes=None):
     def reply(argv):
-        return json.dumps(result if argv[4] == "summary" else {"testNodes": []}).encode()
+        return json.dumps(result if argv[4] == "summary" else {"testNodes": nodes or []}).encode()
 
     output = StringIO()
     arguments = ["scripts/test-summary.py", "out/" + bundle + ".xcresult"]
@@ -23,6 +23,11 @@ def exercise(bundle, result):
         else:
             status = 0
     assert "untrusted-line" not in output.getvalue()
+    if nodes:
+        assert "Test failure: testWorkspaceWorkflow" in output.getvalue()
+        assert "Assertion location: WorkspaceUITests.swift:12" in output.getvalue()
+        assert "UnknownTests" not in output.getvalue()
+        assert "swift:99999" not in output.getvalue()
     return status
 
 
@@ -46,6 +51,11 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
         assert exercise(bundle, {**ok, **diff}) == 1
     init = dict(result="Failed", passedTests=before, failedTests=1, skippedTests=0, testFailures=[ax])
     assert exercise(bundle, init) == 75
+    untrusted = "untrusted-line/sample/test"
+    fail = dict(testName=untrusted, failureText="UnknownTests.swift:34 WorkspaceUITests.swift:99999")
+    safe = dict(testName="testWorkspaceWorkflow()", failureText="WorkspaceUITests.swift:12")
+    node = dict(result="Failed", nodeType="Test Case", name=untrusted)
+    assert exercise(bundle, {**init, "failedTests": 2, "testFailures": [fail, safe]}, [node]) == 1
     for diff in [dict(passedTests=before-1), dict(passedTests=before+1), dict(skippedTests=1),
                  dict(failedTests=2), dict(result="Passed"), dict(testFailures=[ax, ax]),
                  dict(testFailures=[{**ax, "testName": "testCases"}]),

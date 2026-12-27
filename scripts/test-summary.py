@@ -5,14 +5,29 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Never reproduce argument values, absolute paths, suite descriptions
+# or arbitrary strings accepted by a broad character filter.
+known = set()
+locations = {}
+for root in ('Tests', 'UITests'):
+    for file in Path(root).rglob('*.swift'):
+        body = file.read_text(encoding='utf-8')
+        locations[file.name] = len(body.splitlines())
+        known.update(re.findall(r'\b(?:struct|class|func)\s+([A-Za-z_][A-Za-z0-9_]*)\b', body))
+
+def identifier(value):
+    # XCTest and Swift Testing both put any argument list after the method.
+    name = (value or '').split('(', 1)[0].rsplit('.', 1)[-1]
+    return name if name in known else None
+
 def report(kind):
     command = ['xcrun', 'xcresulttool', 'get', 'test-results', kind, '--path', sys.argv[1]]
     return json.loads(subprocess.check_output(command))
 
 def walk(node):
     if node.get('result') == 'Failed' and node.get('nodeType') in ('Test Case', 'Test Suite', 'Unit test bundle', 'UI test bundle'):
-        name = node.get('name') or ''
-        if re.fullmatch(r'[A-Za-z0-9._()/ :\-]{1,140}', name):
+        name = identifier(node.get('name'))
+        if name:
             print('Failure:', name)
     for child in node.get('children', []):
         walk(child)
@@ -26,14 +41,22 @@ interface = count('UITests', r'^\s*func test\w+\s*\(')
 bundle = Path(sys.argv[1]).name
 result = report('summary')
 for key in ['result', 'passedTests', 'failedTests', 'skippedTests']:
-    print(key, result.get(key))
+    value = result.get(key)
+    if key == 'result':
+        valid = value in ('Passed', 'Failed')
+    else:
+        valid = type(value) is int and 0 <= value <= 1000000
+    if not valid:
+        sys.exit('Malformed result summary')
+    print(key, value)
 for failure in result.get('testFailures', []):
-    case = failure.get('testName') or ''
-    if re.fullmatch(r'[A-Za-z0-9._()/ :\-]{1,140}', case):
+    case = identifier(failure.get('testName'))
+    if case:
         print('Test failure:', case)
     text = failure.get('failureText') or ''
-    for location in re.findall(r'(?:[A-Za-z]+Tests|ModuleScenarios)[.]swift:[0-9]+', text):
-        print('Assertion location:', location)
+    for filename, line in re.findall(r'([A-Za-z0-9_]+[.]swift):([1-9][0-9]{0,3})\b', text):
+        if int(line) <= locations.get(filename, 0):
+            print('Assertion location:', filename + ':' + line)
     for condition in ('XCTAssertTrue', 'XCTAssertEqual', 'XCTAssertFalse', 'XCTAssertGreaterThanOrEqual',
                       'Expectation failed', 'Failed to tap', 'not hittable', 'Timed out', 'Caught error',
                       'waiting for application to quiesce', 'loading snapshot', 'launching', 'terminating',
