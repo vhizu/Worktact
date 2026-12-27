@@ -126,8 +126,12 @@ struct PayPage: Sendable {
     let now: Date
     let work: PayWorkSource
     let labels: [PayWorkSource.Origin: String]
+    var archiveHistoryIncomplete: Bool {
+        window.period.map { work.availability.incomplete(in: $0.range) } ?? false
+    }
 
     init(profile: WorkProfile, book: PayBook, workRevision: Int64, request: PayRequest, now: Date,
+         archiveGaps: [ProfileArchiveGap] = [],
          read: (PayPeriodCalendar.Period) throws -> (PayWorkSource, [PayWorkSource.Origin: String])) throws {
         let window = try PayWindow(profile: profile, book: book, request: request, now: now)
         self.window = window
@@ -139,7 +143,7 @@ struct PayPage: Sendable {
         if let period = window.period {
             let (input, names) = try read(period)
             var source = input
-            source.historyOnly = profile.archived
+            try source.applyAvailability(archived: profile.archived, gaps: archiveGaps)
             work = source
             labels = names
             guard work.profile == profile.id else { throw PayBook.Issue.wrongProfile }

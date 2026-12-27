@@ -112,7 +112,7 @@ struct ModuleReminderTests {
         let chosen = try batch(saved, [owner: .init(tasks: true)])
         #expect(chosen.requests.count == 1)
         #expect(chosen.requests.first?.sound == false)
-        try saved.apply(.archive(owner, true))
+        try saved.apply(.archive(owner, true), at: epoch)
         #expect(try batch(saved, [owner: all]).requests.isEmpty)
     }
 

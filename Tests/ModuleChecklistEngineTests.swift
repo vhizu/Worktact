@@ -90,7 +90,7 @@ struct ModuleChecklistEngineTests {
             off.preferences.modules = []
             #expect(try !engine.reconcile(off).changed)
             var archived = state
-            try archived.apply(.archive(owner.id, true))
+            try archived.apply(.archive(owner.id, true), at: instant(200))
             #expect(try !engine.reconcile(archived).changed)
             #expect(try runs(owner, in: db).isEmpty)
             let created = try engine.reconcile(state)
@@ -200,7 +200,7 @@ struct ModuleChecklistEngineTests {
         let other = state.profiles[1]
         try queue.write { db in
             var fallState = state
-            try fallState.apply(.archive(owner.id, true))
+            try fallState.apply(.archive(owner.id, true), at: repeated.date)
             try publish(template(other, schedule: fold), owner: other, at: repeated.date, in: db)
             let first = try ChecklistEngine(db: db, now: repeated.date).reconcile(fallState)
             #expect(first.changed && first.clockWarning)

@@ -78,6 +78,7 @@ struct FoundationState: Codable, Equatable, Sendable {
     var preferred: UUID?
     var preferences = Preferences()
     var revision = 0
+    var archiveGaps: [UUID: [ProfileArchiveGap]]?
 
     var current: WorkProfile? { profiles.first { $0.id == selected } }
     var active: [WorkProfile] { profiles.filter { !$0.archived } }
@@ -91,17 +92,18 @@ struct FoundationState: Codable, Equatable, Sendable {
               preferred.map(ids.contains) ?? ids.isEmpty,
               Set(cards) == Set(TodayCard.allCases), cards.count == TodayCard.allCases.count
         else { throw StoreFailure.invalid }
+        try validateArchives()
     }
 
-    mutating func apply(_ change: FoundationChange) throws {
+    mutating func apply(_ change: FoundationChange, at instant: Date? = nil) throws {
         try validate()
         var next = self
-        try next.applyToDraft(change)
+        try next.applyToDraft(change, at: instant)
         try next.validate()
         self = next
     }
 
-    private mutating func applyToDraft(_ change: FoundationChange) throws {
+    private mutating func applyToDraft(_ change: FoundationChange, at instant: Date?) throws {
         switch change {
         case .save(var profile):
             profile.name = profile.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -119,6 +121,8 @@ struct FoundationState: Codable, Equatable, Sendable {
         case .archive(let id, let archived):
             guard let i = profiles.firstIndex(where: { $0.id == id }), profiles[i].archived != archived
             else { throw StoreFailure.stale }
+            guard let instant else { throw StoreFailure.invalid }
+            try recordArchive(id, archived: archived, at: instant)
             profiles[i].archived = archived
             profiles[i].revision += 1
         case .select(let id):

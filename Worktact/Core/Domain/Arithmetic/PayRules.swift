@@ -27,7 +27,8 @@ struct PayFacts: Sendable {
     var quantities: [String: PayNumber] = [:]
     /// The individual calculator normally receives a whole period. A sliced
     /// calculation designates exactly one version and one instant of credit.
-    var creditFullPeriod = true
+    /// Nil means an older archive did not record whether the profile was active.
+    var creditFullPeriod: Bool? = true
     /// Paid time may already be known while the eligibility of a premium
     /// is still pending. Preserve the known base and other independent lines.
     var unknownMarks = Set<PayMark>()
@@ -92,6 +93,7 @@ struct PayRules: Sendable, Codable, Equatable {
 }
 
 enum PayMissing: Equatable, Sendable {
+    case archiveHistory
     case segments, units(String), share(PayMeasure), quantity(String)
     case base, gross, remaining
 }

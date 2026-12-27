@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Дата архивирования неизвестна. В этом периоде план и начисления за полный период могут быть неполными. Проверьте записи и выплаты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дата архивирования неизвестна. В этом периоде план и начисления за полный период могут быть неполными. Проверьте записи и выплаты."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archive date is unknown. Planned time and full-period earnings may be incomplete. Check your entries and payments."
+          }
+        }
+      }
+    },
     "Не удалось создать чек-листы. Повторить": {
       "extractionState": "manual",
       "localizations": {
@@ -8752,6 +8769,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shorter months use the last day of the month."
+          }
+        }
+      }
+    },
+    "Дата архивирования неизвестна": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дата архивирования неизвестна"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archive date is unknown"
           }
         }
       }

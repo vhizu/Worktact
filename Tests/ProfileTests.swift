@@ -5,9 +5,9 @@ import Testing
 struct ProfileTests {
     @Test func diagnosticsNeverEchoUntrustedStrings() {
         let report = Diagnostics(version: "Example Work", build: "A/B", backupIssue: true)
-        #expect(report.report == "Worktact\nversion=unknown\nbuild=unknown\nschema=4\nbackupWarning=true")
+        #expect(report.report == "Worktact\nversion=unknown\nbuild=unknown\nschema=5\nbackupWarning=true")
         let valid = Diagnostics(version: "1.0", build: "42", backupIssue: false)
-        #expect(valid.report == "Worktact\nversion=1.0\nbuild=42\nschema=4\nbackupWarning=false")
+        #expect(valid.report == "Worktact\nversion=1.0\nbuild=42\nschema=5\nbackupWarning=false")
     }
 
     @Test func preferredProfileIsIndependentOfSelection() throws {
@@ -22,13 +22,13 @@ struct ProfileTests {
         try model.apply(.select(a.id))
         #expect(model.current?.name == "Alpha")
         #expect(model.preferred == b.id)
-        try model.apply(.archive(a.id, true))
+        try model.apply(.archive(a.id, true), at: Date(timeIntervalSinceReferenceDate: 1))
         #expect(model.current?.id == b.id)
-        try model.apply(.archive(b.id, true))
+        try model.apply(.archive(b.id, true), at: Date(timeIntervalSinceReferenceDate: 2))
         #expect(model.selected == nil)
         #expect(model.preferred == nil)
         #expect(model.profiles.count == 2)
-        try model.apply(.archive(a.id, false))
+        try model.apply(.archive(a.id, false), at: Date(timeIntervalSinceReferenceDate: 3))
         #expect(model.selected == a.id)
         #expect(model.preferred == a.id)
     }

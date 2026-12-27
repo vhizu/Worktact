@@ -211,6 +211,7 @@ struct PayLineDetail: View {
 
     @ViewBuilder private func missingText(_ reason: PayMissing) -> some View {
         switch reason {
+        case .archiveHistory: Text("Дата архивирования неизвестна")
         case .segments: Text("Не задано рабочее время")
         case .units(let name): LabeledContent("Не указано количество", value: name)
         case .quantity(let name): LabeledContent("Не указана выработка", value: name)

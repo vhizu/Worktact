@@ -32,7 +32,7 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             let profile = try Self.owner(owner, in: state, module: .earnings, history: true)
             let book = try PayLedger(db: db).read(profile: owner)
             return try PayPage(profile: profile, book: book, workRevision: Int64(state.revision),
-                               request: request, now: now) { period in
+                               request: request, now: now, archiveGaps: state.archiveGaps?[owner] ?? []) { period in
                 let reader = TrackingWriter(state: state, now: now, in: db, includingArchived: true)
                 let page = try reader.page(for: [owner], range: period.range)
                 return try page.earnings(profile: owner, coverage: period.coverage)

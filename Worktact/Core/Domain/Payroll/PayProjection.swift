@@ -9,7 +9,12 @@ enum PayTrackingIssue: Error, Equatable, Sendable {
 struct PayWorkSource: Sendable {
     struct Plan: Sendable {
         let link: String
-        let interval: WorkInterval
+        var intervals: [WorkInterval]
+
+        init(link: String, interval: WorkInterval) {
+            self.link = link
+            intervals = [interval]
+        }
     }
 
     struct Fact: Sendable {
@@ -24,10 +29,27 @@ struct PayWorkSource: Sendable {
     }
 
     let profile: UUID
-    let plans: [Plan]
+    var plans: [Plan]
     let facts: [Fact]
     var pendingBreaks: Set<UUID> = []
     var historyOnly = false
+    var availability = ProfileAvailability()
+
+    mutating func applyAvailability(archived: Bool, gaps: [ProfileArchiveGap]) throws {
+        let calendar = try ProfileAvailability(archived: archived, gaps: gaps)
+        historyOnly = archived
+        availability = calendar
+        // Split the occurrence's time, never its identity. A linked fact
+        // suppresses every remaining fragment of the same planned shift.
+        var seen = Set<String>()
+        plans = try plans.compactMap { plan in
+            try Task.checkCancellation()
+            guard !plan.link.isEmpty, seen.insert(plan.link).inserted else { throw PayBook.Issue.duplicate }
+            var filtered = plan
+            filtered.intervals = plan.intervals.flatMap(calendar.portions)
+            return filtered.intervals.isEmpty ? nil : filtered
+        }
+    }
 
     enum Origin: Hashable, Sendable {
         case fact(UUID)
@@ -64,21 +86,24 @@ struct PayWorkSource: Sendable {
                     throw PayBook.Issue.invalidTime
                 }
                 if !historyOnly, let end, let remainder = WorkInterval(start: now, end: end) {
-                    let work = PayClock.Work(interval: remainder, breaks: [])
-                    try observe(.fact(fact.id), work, true)
-                    future.append(work)
+                    for part in availability.portions(of: remainder) {
+                        let work = PayClock.Work(interval: part, breaks: [])
+                        try observe(.fact(fact.id), work, true)
+                        future.append(work)
+                    }
                 }
             }
         }
         for plan in plans where !historyOnly {
             try Task.checkCancellation()
             guard !plan.link.isEmpty, planned.insert(plan.link).inserted else { throw PayBook.Issue.duplicate }
-            guard !linked.contains(plan.link),
-                  let remainder = WorkInterval(start: max(now, plan.interval.start), end: plan.interval.end)
-            else { continue }
-            let work = PayClock.Work(interval: remainder, breaks: [])
-            try observe(.plan(plan.link), work, true)
-            future.append(work)
+            guard !linked.contains(plan.link) else { continue }
+            for part in plan.intervals {
+                guard let remainder = WorkInterval(start: max(now, part.start), end: part.end) else { continue }
+                let work = PayClock.Work(interval: remainder, breaks: [])
+                try observe(.plan(plan.link), work, true)
+                future.append(work)
+            }
         }
         return (actual, future)
     }
@@ -119,6 +144,7 @@ struct PayProjection: Sendable {
     }
 
     let forecastIssue: ForecastIssue?
+    let archiveHistoryIncomplete: Bool
     var forecastOverlap: Bool { forecastIssue == .clock(.overlappingInputs) }
     let remainingGross: PayMoney?
 
@@ -140,7 +166,11 @@ struct PayProjection: Sendable {
         let paid = try PayClock.paidTime(scoped)
         self.bucket = bucket
         self.period = period
-        let context = Evaluation(book: book, bucket: bucket, period: period, credit: credit, now: now)
+        archiveHistoryIncomplete = source.availability.incomplete(in: period.range)
+        let due = credit == .beginning ? period.range.start : period.range.end
+        let active = source.availability.active(at: due, fromLeft: credit == .end)
+        let context = Evaluation(book: book, bucket: bucket, period: period, credit: credit,
+                                 activeAtCredit: active, now: now)
         actual = try context.calculate(paid: paid, forecast: false)
         if source.historyOnly {
             combined = nil
@@ -208,6 +238,7 @@ struct PayProjection: Sendable {
         let bucket: PayBucket
         let period: PayPeriodCalendar.Period
         let credit: PayCredit
+        let activeAtCredit: Bool?
         let now: Date
 
         func calculate(paid: IntervalSet, forecast: Bool) throws -> Totals {
@@ -250,7 +281,7 @@ struct PayProjection: Sendable {
                 for span in spans.spans {
                     paidTime += try PayClock.instant(span.end) - PayClock.instant(span.start)
                 }
-                facts.creditFullPeriod = version.id == owner && (forecast || now >= due)
+                facts.creditFullPeriod = version.id == owner && (forecast || now >= due) ? activeAtCredit : false
                 let hasFuture = bounds.spans.contains { $0.end > now }
                 try inputs?.apply(to: &facts, forecast: forecast && hasFuture)
                 let estimate = try PayCalculator(snapshot: version).calculate(facts)

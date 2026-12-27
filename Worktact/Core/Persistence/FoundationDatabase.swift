@@ -35,11 +35,15 @@ enum FoundationDatabase {
         migrations.registerMigration(ModuleSchema.migration) { db in
             try ModuleSchema.install(in: db)
         }
+        migrations.registerMigration(ProfileArchiveStore.migration) { db in
+            try ProfileArchiveStore.install(in: db)
+        }
         try queue.read { db in
             if try db.tableExists("grdb_migrations") {
                 let ids = try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid")
                 // GRDB can create an empty ledger before the first migration rolls back.
-                let known = ["foundation-v1", TrackingSchema.name, TrackingBudget.migration, ModuleSchema.migration]
+                let known = ["foundation-v1", TrackingSchema.name, TrackingBudget.migration, ModuleSchema.migration,
+                             ProfileArchiveStore.migration]
                 guard ids == Array(known.prefix(ids.count)) else { throw StoreFailure.unsupported }
             }
         }
@@ -70,7 +74,8 @@ enum FoundationDatabase {
         let profiles = try WorkProfile.fetchAll(db, sql: "SELECT * FROM profile ORDER BY rowid")
         let state = FoundationState(profiles: profiles, selected: try row.decode(forColumn: "selected"),
                                     preferred: try row.decode(forColumn: "preferred"), preferences: settings,
-                                    revision: try row.decode(forColumn: "revision"))
+                                    revision: try row.decode(forColumn: "revision"),
+                                    archiveGaps: try ProfileArchiveStore.read(db))
         try state.validate()
         return state
     }
@@ -81,6 +86,8 @@ enum FoundationDatabase {
             try db.execute(sql: "DELETE FROM configuration; DELETE FROM profile")
         }
         for profile in state.profiles { try profile.save(db) }
+        // The v1 seed has no profiles and runs before the history table exists.
+        if !state.profiles.isEmpty { try ProfileArchiveStore.save(state.archiveGaps, in: db) }
         let prefs = state.preferences
         try db.execute(sql: """
             INSERT INTO configuration(id, selected, preferred, theme, accent, haptics, revision)

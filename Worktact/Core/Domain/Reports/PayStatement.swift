@@ -8,7 +8,7 @@ struct PayStatement: Sendable {
         case base, addition, deduction
         case gross, deductions, net, paid, balance, receipt
         case increaseGross, increaseDeduction, refundDeduction, reduceGross
-        case unavailableForecast, uncoveredTime, paidTime
+        case unavailableForecast, uncoveredTime, paidTime, unknownArchiveStart
     }
     struct Row: Sendable {
         let stage: Stage
@@ -69,6 +69,10 @@ struct PayStatement: Sendable {
             }
         }
         try totals(.actual, value.actual)
+        if value.archiveHistoryIncomplete {
+            result.append(Row(stage: .actual, kind: .unknownArchiveStart, start: range.start,
+                              end: range.end, incomplete: true))
+        }
         if let combined = value.combined {
             summary(.remainingForecast, .gross, value.remainingGross)
             try totals(.combinedForecast, combined)
@@ -135,8 +139,9 @@ struct PayStatement: Sendable {
             }
         }
         for plan in source.plans {
-            let end = source.historyOnly ? min(plan.interval.end, asOf) : plan.interval.end
-            if let span = WorkInterval(start: plan.interval.start, end: end) {
+            for part in plan.intervals {
+                let end = source.historyOnly ? min(part.end, asOf) : part.end
+                guard let span = WorkInterval(start: part.start, end: end) else { continue }
                 try collect(.plan(plan.link), PayClock.Work(interval: span, breaks: []), .plan)
             }
         }

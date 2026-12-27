@@ -23,6 +23,15 @@ enum ScheduleDatabase {
 
     static func save(_ policy: TrackingPolicy, in db: Database, importing: Bool = false) throws {
         try policy.validate()
+        // Applies both to an imported policy and to a new automatic consent.
+        // A stale decision must never restart attendance across an archive.
+        if let consent = policy.consent,
+           try Int.fetchOne(db, sql: """
+            SELECT 1 FROM profileArchiveGap
+            WHERE profile=? AND (reopened IS NULL OR reopened>?) LIMIT 1
+            """, arguments: [policy.profile, consent.decidedAt.timeIntervalSinceReferenceDate]) != nil {
+            throw StoreFailure.invalid
+        }
         let revision = try Int.fetchOne(db, sql: "SELECT revision FROM trackingPolicy WHERE profile=?",
                                         arguments: [policy.profile])
         if importing {

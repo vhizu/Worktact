@@ -50,7 +50,7 @@ actor LocalRepository: FoundationRepository {
             let before = state
             let writer = TrackingWriter(state: before, now: now, in: db)
             _ = try writer.catchUp()
-            try state.apply(change)
+            try state.apply(change, at: now)
             try writer.transition(from: before, to: state)
             // Preserve the ability to create a protective copy before every restore.
             _ = try FoundationArchive.encode(state)

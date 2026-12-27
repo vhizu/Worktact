@@ -29,7 +29,7 @@ private enum PayPrintSection: Equatable {
 
     init(_ kind: PayStatement.Kind) {
         switch kind {
-        case .gross, .deductions, .net, .paid, .balance, .paidTime, .unavailableForecast, .uncoveredTime:
+        case .gross, .deductions, .net, .paid, .balance, .paidTime, .unavailableForecast, .uncoveredTime, .unknownArchiveStart:
             self = .summary
         case .receipt, .increaseGross, .reduceGross, .increaseDeduction, .refundDeduction:
             self = .events
@@ -84,6 +84,7 @@ private enum PayPrintText {
         case .reduceGross: String(localized: "Уменьшение начисления")
         case .increaseDeduction: String(localized: "Увеличение удержания")
         case .refundDeduction: String(localized: "Возврат удержания")
+        case .unknownArchiveStart: String(localized: "Дата архивирования неизвестна")
         case .unavailableForecast: String(localized: "Прогноз недоступен")
         case .uncoveredTime: String(localized: "Время без правил оплаты")
         case .paidTime: String(localized: "Оплачиваемое время в выбранной валюте")

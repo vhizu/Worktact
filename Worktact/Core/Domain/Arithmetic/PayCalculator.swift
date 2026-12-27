@@ -131,7 +131,8 @@ struct PayCalculator: Sendable {
             factor = .units(count)
             value = try rules.rounding.line(amount.amount, times: Decimal(count))
         case .period(.full):
-            guard facts.creditFullPeriod else { return .calculated(money(.zero), using: .outsideCredit) }
+            guard let earned = facts.creditFullPeriod else { return .incomplete(.archiveHistory) }
+            guard earned else { return .calculated(money(.zero), using: .outsideCredit) }
             factor = .fullPeriod
             value = try rules.rounding.line(amount.amount)
         case let .period(.proportion(measure)):

@@ -459,7 +459,8 @@ struct PayProjectionTests {
         var (book, _) = try start(credit)
         try add("350", to: &book, salary: "10")
         func page() throws -> PayPage {
-            try PayPage(profile: user, book: book, workRevision: 1, request: .init(), now: at(5)) { _ in
+            let gaps: [ProfileArchiveGap] = user.archived ? [.init(start: at(5), end: nil)] : []
+            return try PayPage(profile: user, book: book, workRevision: 1, request: .init(), now: at(5), archiveGaps: gaps) { _ in
                 (PayWorkSource(profile: profile, plans: [.init(link: "A", interval: span(8, 16))],
                                facts: [closed(1, 3)]), [:])
             }

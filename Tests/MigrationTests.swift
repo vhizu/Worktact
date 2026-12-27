@@ -33,7 +33,8 @@ struct MigrationTests {
         #expect(initial == FoundationState())
         try inspect { db in
             let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
-            #expect(count == 4)
+            #expect(count == 5)
+            #expect(try integer(db, "SELECT COUNT(*) FROM profileArchiveGap") == 0)
             let modules = try integer(db, "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('payDecision','workspaceRevision','workspacePhoto')")
             #expect(modules == 3)
             let diagnostic = Diagnostics(version: "1.0", build: "42", backupIssue: false)
@@ -51,6 +52,7 @@ struct MigrationTests {
         let saved = try await original.commit(.save(profile), revision: 0)
         try inspect { db in
             let sql = """
+                DROP TABLE profileArchiveGap;
                 DROP TABLE workspacePhotoLink;
                 DROP TABLE workspacePhoto;
                 DROP TABLE workspaceIdentity;
@@ -68,7 +70,7 @@ struct MigrationTests {
                 DROP TABLE trackingPolicy;
                 DROP TABLE archiveSize;
                 DROP TABLE archiveTotal;
-                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3','pay-workspace-v4');
+                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3','pay-workspace-v4','profile-archives-v5');
                 CREATE TABLE actualShift(test INTEGER);
                 INSERT INTO actualShift VALUES(42);
                 """
@@ -101,6 +103,7 @@ struct MigrationTests {
         let active = try await original.perform(command, revision: saved.revision)
         try inspect { db in
             let sql = """
+                DROP TABLE profileArchiveGap;
                 DROP TABLE workspacePhotoLink;
                 DROP TABLE workspacePhoto;
                 DROP TABLE workspaceIdentity;
@@ -109,7 +112,7 @@ struct MigrationTests {
                 DROP TABLE payPosting;
                 DROP TABLE payWindow;
                 DROP TABLE payDecision;
-                DELETE FROM grdb_migrations WHERE identifier='pay-workspace-v4';
+                DELETE FROM grdb_migrations WHERE identifier IN ('pay-workspace-v4','profile-archives-v5');
                 CREATE TABLE workspacePhoto(test INTEGER);
                 INSERT INTO workspacePhoto VALUES(24);
                 """
@@ -129,6 +132,38 @@ struct MigrationTests {
         #expect(migrated == active.state)
         #expect(current.snapshot.shifts == active.snapshot.shifts)
         #expect(current.snapshot.shifts.count == 1)
+    }
+
+    @Test func fifthMigrationPreservesV4ArchiveStatusAndRetriesADDLConflict() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = LocalRepository(root: root)
+        _ = try await original.open()
+        let profile = WorkProfile(name: "Legacy", zone: "UTC")
+        let saved = try await original.commit(.save(profile), revision: 0)
+        var archived = try await original.commit(.archive(profile.id, true), revision: saved.revision)
+        try inspect { db in
+            let sql = """
+                DROP TABLE profileArchiveGap;
+                DELETE FROM grdb_migrations WHERE identifier='profile-archives-v5';
+                CREATE TABLE profileArchiveGap(test INTEGER);
+                INSERT INTO profileArchiveGap VALUES(37);
+                """
+            try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        let retry = LocalRepository(root: root)
+        await #expect(throws: (any Error).self) { try await retry.open() }
+        try inspect { db in
+            let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
+            let marker = try integer(db, "SELECT test FROM profileArchiveGap")
+            #expect(count == 4 && marker == 37)
+            try #require(sqlite3_exec(db, "DROP TABLE profileArchiveGap", nil, nil, nil) == SQLITE_OK)
+        }
+        archived.archiveGaps = nil
+        let migrated = try await retry.open()
+        #expect(migrated == archived)
+        let active = try await retry.commit(.archive(profile.id, false), revision: migrated.revision)
+        let gap = try #require(active.archiveGaps?[profile.id]?.first)
+        #expect(gap.start == nil && gap.end != nil)
     }
 
     @Test func archiveCapacityRejectsWholeOperationBeforeOverrun() async throws {

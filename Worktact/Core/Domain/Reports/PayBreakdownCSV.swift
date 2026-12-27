@@ -75,6 +75,7 @@ struct PayBreakdownCSV {
             let type: String
             let unit: Field
             switch key {
+            case .archiveHistory: type = "archive_history"; unit = .text("period")
             case .segments: type = "duration"; unit = .text("ms")
             case .units(let name): type = "units"; unit = .text(name)
             case .share(let key): type = "share"; unit = measure(key)

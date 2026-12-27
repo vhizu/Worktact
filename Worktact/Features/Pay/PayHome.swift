@@ -35,6 +35,9 @@ struct PayHome: View {
             }
             if let screen, screen.page.profile == profile {
                 let page = screen.page
+                if page.archiveHistoryIncomplete {
+                    MonoWarning("Дата архивирования неизвестна. В этом периоде план и начисления за полный период могут быть неполными. Проверьте записи и выплаты.")
+                }
                 if page.window.calendar != nil { controls(page) }
                 if let value = screen.value {
                     PayOverview(value: value, asOf: page.now)
