@@ -293,7 +293,6 @@ struct PayRulesEditor: View {
                 Text("Каждая строка округляется один раз после суммирования её часов или единиц. Итог складывается из округлённых строк.")
                     .font(Mono.detail)
             }
-                .accessibilityIdentifier("pay.rounding")
             if draft.rounding == nil || draft.scale == nil { MonoWarning(PayDraftIssue.rounding.message) }
         }
     }

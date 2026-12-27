@@ -77,8 +77,11 @@ final class FinanceUITests: XCTestCase {
         let ui = try beginFinanceJourney()
         ui.open("preview.earnings", trial: true)
         ui.choose("pay.system", "Почасовая")
+        ui.capture("financeBasis")
         ui.base("Trial", rate: "350", field: "Ставка за оплачиваемый час")
+        ui.capture("financeSetup")
         ui.rounding()
+        ui.capture("financeRounding")
         ui.add("Добавить надбавку", "Процент от часовой ставки")
         ui.enter("Night", id: "pay.addition.name")
         ui.enter("20", label: "Процент")
@@ -434,7 +437,7 @@ private struct FinanceFlow {
     }
 
     func rounding() {
-        tap("pay.rounding")
+        tapButton("Округление")
         choose("pay.rounding.mode", "Ближайшее, половины к чётному")
         choose("pay.rounding.scale", "2")
     }

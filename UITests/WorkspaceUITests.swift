@@ -83,7 +83,8 @@ private final class WorkspaceJourney {
     func openArchive() {
         let more = app.tabBars.buttons["Ещё"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 25))
-        tap(more)
+        visible(more)
+        more.tap()
         tap(button("settings.profiles"))
         let owner = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sample A")).firstMatch
         tap(owner)
@@ -193,8 +194,10 @@ private final class WorkspaceJourney {
     func buildAndPreview() throws {
         visible(button("workspace.new"))
         section("Шаблоны", towardTop: false)
+        capture("wsTemplates")
         tap(button("workspace.template.create"))
         enter(input("forms.template.title", label: "Название шаблона"), "Meter")
+        capture("wsTemplateName")
         addField("Code", number: false)
         addField("Count", number: true)
         let code = field("Code")
@@ -202,6 +205,7 @@ private final class WorkspaceJourney {
         reveal(code)
         codeID = try identity(code)
         reveal(count)
+        capture("wsFields")
         countID = try identity(count)
         XCTAssertNotEqual(codeID, countID)
         XCTAssertLessThan(code.frame.minY, count.frame.minY)
@@ -532,7 +536,6 @@ private final class WorkspaceJourney {
                         centered: Bool = false,
                         file: StaticString = #filePath, line: UInt = #line) {
         print("Worktact step WorkspaceUITests.swift:\(line)")
-        if !inspect && !centered && element.exists && element.isHittable { return }
         // Short drags keep adjacent large Dynamic Type rows in view on the SE.
         let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.34))
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.68))
@@ -545,7 +548,11 @@ private final class WorkspaceJourney {
             let present = element.exists
             let frame = present ? element.frame : .zero
             if present && !inspect && element.isHittable &&
-                (!centered || viewport.contains(CGPoint(x: frame.midX, y: frame.midY))) { return }
+                (!centered || viewport.contains(CGPoint(x: frame.midX, y: frame.midY))) {
+                if frame.midY < bounds.maxY - 125 || cancel.exists { return }
+                let tabs = app.tabBars.firstMatch
+                if !tabs.exists || frame.midY <= tabs.frame.minY - 8 { return }
+            }
             // A disabled action must be visible but cannot be required to take a tap.
             if inspect && !frame.isEmpty && frame.intersection(viewport).height >= min(32, frame.height) {
                 return

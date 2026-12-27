@@ -22,6 +22,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'financeDeduction', 'financeVersions', 'financeConflict', 'financeResolved', 'financePeriod',
            'financeHourly', 'financeReceipt', 'financeSalary', 'financeEffective', 'financeRestored', 'financeHistory',
            'financeFutureReplacement', 'financeFutureWithdrawal', 'financeNewForecast',
+           'financeBasis', 'financeSetup', 'financeRounding', 'wsTemplates', 'wsTemplateName', 'wsFields',
            'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsRevision', 'wsDone', 'wsOld',
            'wsFilter', 'wsExport', 'wsRepeat', 'wsArchive', 'wsArchivedEntry', 'wsIncompatible',
            'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred',
