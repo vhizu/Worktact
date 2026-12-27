@@ -185,6 +185,10 @@ struct PayHome: View {
             action("Правила оплаты", "slider.horizontal.3", "pay.rules", screen, .rules)
             action("Расчётный период", "calendar", "pay.period", screen, .period)
             if screen.value != nil { PayExport(page: page) }
+            LabeledContent("Событий в истории профиля") {
+                Text(page.book.history.count, format: .number).monospacedDigit()
+            }
+            .accessibilityIdentifier("pay.history.count")
         }.disabled(loading)
         Section {
             action("Проверить расчёт", "function", "preview.earnings", screen, .trial)

@@ -244,6 +244,7 @@ private struct WorkspaceFormSections: View {
                 DisclosureGroup("Действия с шаблоном") {
                     if !archive {
                         Button("Изменить шаблон") { model.open(.template(template, copy: false)) }
+                            .accessibilityIdentifier("workspace.template.edit")
                     }
                     Button("Создать копию") { model.open(.template(template, copy: true)) }
                     Button("Записи по шаблону") {
@@ -253,6 +254,7 @@ private struct WorkspaceFormSections: View {
                     }
                     WorkspaceArchiveButton(archived: archive, change: archiveChange(template), model: model)
                 }
+                    .accessibilityIdentifier("workspace.template.actions")
             }
         }
     }

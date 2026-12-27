@@ -306,6 +306,7 @@ private struct PayPostingReview: View {
                 PayReviewLine("Не распределено") {
                     PayOperationAmount(money: PayMoney(amount: rest, currency: scope.currency))
                 }
+                    .accessibilityIdentifier("posting.unallocated")
                 if rest.decimal > 0 {
                     MonoWarning("Эта часть выплаты не уменьшит остаток ни одного периода.")
                 }

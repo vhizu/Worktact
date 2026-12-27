@@ -64,6 +64,7 @@ struct WorkspaceChecklistSections: View {
                 } label: {
                     Label { Text(verbatim: template.current.schema.title) } icon: { Image(systemName: "checklist") }
                 }
+                    .accessibilityIdentifier("workspace.checklist.actions")
             }
         }
         Section("Напоминания") {
@@ -205,11 +206,13 @@ struct WorkspaceRunSheet: View {
                     }
                     .disabled(run.completed)
                     .frame(minHeight: Mono.minimumTarget)
+                    .accessibilityIdentifier("workspace.run.item")
                 }
             }
             Section {
                 if run.completed {
                     Button("Открыть снова", systemImage: "arrow.uturn.backward") { apply(.reopen) }
+                        .accessibilityIdentifier("workspace.run.reopen")
                 } else {
                     if !run.remainingRequired.isEmpty { MonoWarning(WorkspaceProblem.required.message) }
                     Button("Завершить чек-лист") { apply(.complete) }

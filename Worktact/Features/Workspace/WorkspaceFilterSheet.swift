@@ -47,7 +47,7 @@ struct WorkspaceFilterSheet: View {
         } content: {
             Section {
                 LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
-                MonoField("Поиск по журналу", text: $draft.text)
+                MonoField("Поиск по журналу", text: $draft.text, inputID: "workspace.filter.text")
                 Picker("Порядок", selection: $draft.oldestFirst) {
                     Text("Сначала новые").tag(false)
                     Text("Сначала старые").tag(true)

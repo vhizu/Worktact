@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Пример с 20:00 до 08:00": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пример с 20:00 до 08:00"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example from 20:00 to 08:00"
+          }
+        }
+      }
+    },
+    "Пример заменяет только время работы. Проверьте границы периода и перерывы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пример заменяет только время работы. Проверьте границы периода и перерывы."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The example changes only the working hours. Check the period and breaks."
+          }
+        }
+      }
+    },
+    "Событий в истории профиля": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Событий в истории профиля"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Events in profile history"
+          }
+        }
+      }
+    },
     "Без поворота": {
       "extractionState": "manual",
       "localizations": {

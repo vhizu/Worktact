@@ -150,6 +150,7 @@ struct PayPeriodSheet: View {
                 PayMonthDayPicker(title: "День начала", value: $draft.startDay)
             case .repeatingDays:
                 PayDayField(title: "Первый день периода", day: $draft.anchor, zone: initial.zone)
+                    .accessibilityIdentifier("pay.period.anchor")
                 MonoField("Длительность в днях", text: $draft.length)
                     .keyboardType(.numberPad)
                     .focused($focus, equals: .length)

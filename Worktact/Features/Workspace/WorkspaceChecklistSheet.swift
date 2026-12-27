@@ -79,13 +79,15 @@ struct WorkspaceChecklistSheet: View {
                 VStack(alignment: .leading, spacing: Mono.Space.small) {
                     HStack {
                         MonoField("Название пункта", text: $item.title,
-                                  issue: item.title.isFormLabel ? nil : FormInputIssue.title.message)
+                                  issue: item.title.isFormLabel ? nil : FormInputIssue.title.message,
+                                  inputID: "workspace.checklist.item")
                         if draft.schema.items.count > 1 && !ordering.isEditing {
                             FormMoveMenu(id: item.id, items: $draft.schema.items)
                                 .accessibilityHint(Text(verbatim: item.title))
                         }
                     }
                     Toggle("Обязательный пункт", isOn: $item.required)
+                        .accessibilityIdentifier("workspace.checklist.required")
                     Button("Удалить пункт", role: .destructive) { removal = .item(item.id) }
                         .buttonStyle(.borderless)
                         .frame(minHeight: Mono.minimumTarget)

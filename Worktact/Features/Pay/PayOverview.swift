@@ -42,11 +42,13 @@ struct PayOverview: View {
             PayAmountRow("Удержано", actual.deductions)
             PayAmountRow("Ожидается на руки", actual.net)
             PayAmountRow("Выплачено за период", actual.paid)
+                .accessibilityIdentifier("pay.total.paid")
             if let balance = actual.balance, balance.amount.decimal < 0 {
                 PayReviewLine("Переплата") {
                     Text(-balance.amount.decimal, format: .currency(code: balance.currency.code).precision(.fractionLength(0...8)))
                         .monospacedDigit()
                 }
+                    .accessibilityIdentifier("pay.total.overpaid")
             } else {
                 PayAmountRow("Остаток к выплате", actual.balance)
             }
@@ -58,6 +60,7 @@ struct PayOverview: View {
                 duration("Осталось по плану", estimate.milliseconds - value.actual.milliseconds)
                 PayAmountRow("Ещё до удержаний", value.remainingGross)
                 PayAmountRow("Прогноз с учётом факта", estimate.settlement.gross)
+                    .accessibilityIdentifier("pay.total.forecast")
                 PayAmountRow("Прогноз на руки", estimate.settlement.net)
                 if estimate.settlement.gross == nil {
                     MonoWarning("Проверьте тарифы, условия доплат и ожидаемую выработку.")
@@ -167,6 +170,7 @@ struct PayHistory: View {
                         }.font(Mono.detail)
                     }
                 }
+                    .accessibilityIdentifier("pay.history.operations")
             }
         }
         if !page.book.timeline.history.isEmpty {
@@ -185,6 +189,7 @@ struct PayHistory: View {
                         }
                     }
                 }
+                    .accessibilityIdentifier("pay.history.rules")
             }
         }
     }
@@ -192,6 +197,7 @@ struct PayHistory: View {
     private func event(_ date: Date, _ note: String) -> some View {
         VStack(alignment: .leading) {
             Text(verbatim: note)
+                .accessibilityIdentifier("pay.history.note")
             if let zone = TimeZone(identifier: page.profile.zone) { PayEventText(instant: date, zone: zone) }
         }
     }

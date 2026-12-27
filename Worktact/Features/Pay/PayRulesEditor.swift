@@ -212,13 +212,16 @@ struct PayRulesEditor: View {
                     Text("Вниз").tag(Optional(PayRounding.Mode.down))
                     Text("Вверх").tag(Optional(PayRounding.Mode.up))
                 }
+                    .accessibilityIdentifier("pay.rounding.mode")
                 Picker("Знаков после запятой", selection: $draft.scale) {
                     Text("Выберите").tag(Int?.none)
                     ForEach(0...8, id: \.self) { n in Text(verbatim: String(n)).tag(Optional(n)) }
                 }
+                    .accessibilityIdentifier("pay.rounding.scale")
                 Text("Каждая строка округляется один раз после суммирования её часов или единиц. Итог складывается из округлённых строк.")
                     .font(Mono.detail)
             }
+                .accessibilityIdentifier("pay.rounding")
             if draft.rounding == nil || draft.scale == nil { MonoWarning(PayDraftIssue.rounding.message) }
         }
     }

@@ -91,6 +91,7 @@ struct WorkspaceJournalSections: View {
                 } else {
                     MonoEmpty("Записей нет", symbol: "book.closed",
                               detail: "Добавьте запись или измените параметры поиска.")
+                        .accessibilityIdentifier("workspace.journal.empty")
                 }
             } else {
                 ForEach(groups(page.records)) { group in
@@ -102,6 +103,7 @@ struct WorkspaceJournalSections: View {
                                 WorkspaceJournalRow(record: record)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityIdentifier("workspace.journal.row.\(record.id)")
                         }
                     } header: {
                         Text(group.date, style: .date)

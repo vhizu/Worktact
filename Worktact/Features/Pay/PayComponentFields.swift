@@ -44,7 +44,9 @@ struct PayComponentFields: View {
     var body: some View {
         if group != .base { Toggle("Применять правило", isOn: $row.enabled) }
         if row.enabled {
-            MonoField("Название", text: $row.name, issue: row.name.hasPayLabel ? nil : PayDraftIssue.label.message)
+            MonoField("Название", text: $row.name, issue: row.name.hasPayLabel ? nil : PayDraftIssue.label.message,
+                      inputID: group == .base ? "pay.base.name" :
+                          group == .addition ? "pay.addition.name" : "pay.deduction.name")
                 .modifier(PayFocus(scroll: scroll, anchor: "name." + row.id.uuidString))
             HStack(alignment: .firstTextBaseline) {
                 MonoField(row.kind.valueTitle, text: $row.amount,
@@ -62,6 +64,7 @@ struct PayComponentFields: View {
                         Text(choice.editorTitle).tag(Optional(choice))
                     }
                 }
+                    .accessibilityIdentifier("pay.component.basis")
                 if row.basis == nil { MonoWarning(PayDraftIssue.basis.message) }
             }
             if row.needsUnit {
@@ -80,6 +83,7 @@ struct PayComponentFields: View {
                         Text(verbatim: hour.name + " · " + hour.amount + " " + currency).tag(Optional(hour.id))
                     }
                 }
+                    .accessibilityIdentifier("pay.component.source")
                 if !hours.contains(where: { $0.id == row.source }) { MonoWarning(PayDraftIssue.source.message) }
             }
             if row.kind.premium { conditions }

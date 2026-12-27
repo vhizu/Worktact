@@ -105,18 +105,21 @@ private struct PayCheckSummary: View {
                 Text("Ожидаемая сумма на руки").font(Mono.detail)
                 if let net = estimate.net {
                     Text(verbatim: money(net)).font(Mono.display).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("pay.estimate.net")
                 } else {
                     MonoWarning("Неполные данные")
                 }
             }.accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pay.estimate.net")
             LabeledContent("Оплачиваемое время") { duration(result.paidMilliseconds) }
             total("Основная оплата", estimate.base)
+                .accessibilityIdentifier("pay.estimate.base")
             ForEach(estimate.lines.filter { $0.group == .base }, id: \.id) { line in detail(line) }
             ForEach(estimate.lines.filter { $0.group == .addition }, id: \.id) { line in detail(line) }
             total("Начислено до удержаний", estimate.gross)
+                .accessibilityIdentifier("pay.estimate.gross")
             ForEach(estimate.lines.filter { $0.group == .deduction }, id: \.id) { line in detail(line) }
             total("Удержано", estimate.deducted)
+                .accessibilityIdentifier("pay.estimate.deducted")
             Text("Это оценка по вашим правилам. Фактическая выплата может отличаться.")
                 .font(Mono.detail).foregroundStyle(Mono.muted)
         }

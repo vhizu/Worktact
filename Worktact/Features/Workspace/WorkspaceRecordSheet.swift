@@ -90,6 +90,7 @@ struct WorkspaceRecordSheet: View {
                 }
                 ForEach(snapshot.shifts) { row in Text(verbatim: row.title).tag(Optional(row.id)) }
             }
+                .accessibilityIdentifier("workspace.record.shift")
             WorkspaceInstantControl(date: $draft.value.occurred, invalid: $draft.invalidDate, zone: draft.zone)
         }
     }
@@ -103,6 +104,7 @@ struct WorkspaceRecordSheet: View {
                     MonoRow(title: Text(verbatim: entry.version.schema.title), symbol: "list.bullet.rectangle",
                             detail: Text("Открыть значения формы"))
                 }
+                    .accessibilityIdentifier("workspace.record.form")
                 LabeledContent("Версия формы") { Text(entry.version.number, format: .number) }
                 if draft.original?.draft.form == nil {
                     Button("Убрать форму", role: .destructive) { askRemoveForm = true }
