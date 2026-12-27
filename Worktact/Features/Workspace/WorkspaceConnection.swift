@@ -69,17 +69,24 @@ struct WorkspaceSurface: View {
     var body: some View {
         Group {
             if let snapshot, snapshot.profile == owner, connection.photos.profile == owner {
-                WorkspaceHome(snapshot: snapshot, gateway: connection, attachments: connection.photos.access,
-                              launch: launch, showProfiles: showProfiles, onClosed: connection.photos.discardDrafts)
-                    .workspacePhotoHost(connection.photos)
-                    .refreshable { retry = UUID() }
-                    .safeAreaInset(edge: .top) {
-                        if failed {
-                            Button("Данные устарели. Повторить загрузку") { retry = UUID() }
-                                .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget)
-                                .background(.bar)
-                        }
+                Group {
+                    if snapshot.archived {
+                        ArchivedWorkspaceHome(snapshot: snapshot, storage: storage)
+                            .id(snapshot.profile)
+                    } else {
+                        WorkspaceHome(snapshot: snapshot, gateway: connection, attachments: connection.photos.access,
+                                      launch: launch, showProfiles: showProfiles, onClosed: connection.photos.discardDrafts)
+                            .workspacePhotoHost(connection.photos)
                     }
+                }
+                .refreshable { retry = UUID() }
+                .safeAreaInset(edge: .top) {
+                    if failed {
+                        Button("Данные устарели. Повторить загрузку") { retry = UUID() }
+                            .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget)
+                            .background(.bar)
+                    }
+                }
             } else if failed {
                 List {
                     MonoWarning("Не удалось загрузить рабочие записи.")
@@ -100,6 +107,11 @@ struct WorkspaceSurface: View {
                 let value = try await connection.storage.workspace(owner, launch: launch)
                 try Task.checkCancellation()
                 guard value.profile == owner, owner == connection.photos.profile else { throw JournalIssue.wrongProfile }
+                if value.archived {
+                    connection.photos.clear()
+                } else if snapshot?.archived == true {
+                    connection = WorkspaceConnection(owner: owner, storage: storage, commit: commit)
+                }
                 failed = false
                 snapshot = value
             } catch {

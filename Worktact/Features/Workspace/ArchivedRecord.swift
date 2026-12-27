@@ -1,0 +1,238 @@
+import SwiftUI
+
+struct ArchivedRecord: View {
+    let record: JournalRecord
+    let snapshot: WorkspaceSnapshot
+    let reader: ArchivedWorkspaceReader
+
+    var body: some View {
+        let draft = record.draft
+        List {
+            Section {
+                if !draft.title.isEmpty { Text(verbatim: draft.title).font(Mono.action) }
+                ArchivedInstant(date: draft.occurred, zone: draft.zone)
+                if !draft.text.isEmpty { Text(verbatim: draft.text).textSelection(.enabled) }
+            }
+            Section {
+                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
+                if let shift = draft.shift {
+                    LabeledContent("Смена") {
+                        if let row = snapshot.shifts.first(where: { $0.id == shift }) {
+                            Text(verbatim: row.title)
+                        } else { Text("Исходная смена") }
+                    }
+                } else {
+                    Text("Вне смены")
+                }
+                if let category = draft.category {
+                    LabeledContent("Категория") { Text(verbatim: category.title) }
+                }
+                if let object = draft.object {
+                    LabeledContent("Объект") { Text(verbatim: object.title) }
+                    if case .free = object { Text("Свободный ввод").font(Mono.detail).foregroundStyle(Mono.muted) }
+                }
+            }
+            if let downtime = draft.downtime {
+                Section("Простой") {
+                    LabeledContent("Начало") { ArchivedInstant(date: downtime.start, zone: draft.zone) }
+                    LabeledContent("Окончание") { ArchivedInstant(date: downtime.end, zone: draft.zone) }
+                    LabeledContent("Длительность") {
+                        Text(Duration.seconds(downtime.seconds),
+                             format: .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+                    }
+                }
+            }
+            ArchivedFiles(files: draft.files, reader: reader)
+            if let entry = draft.form {
+                ArchivedFormContent(entry: entry, reader: reader)
+            }
+            Section {
+                LabeledContent("Версия записи") { Text(record.revision, format: .number) }
+                LabeledContent("Создано") { ArchivedInstant(date: record.created, zone: draft.zone) }
+                LabeledContent("Изменено") { ArchivedInstant(date: record.modified, zone: draft.zone) }
+            }
+        }
+        .navigationTitle("Запись")
+        .accessibilityIdentifier("workspace.archive.record")
+    }
+}
+
+struct ArchivedInstant: View {
+    let date: Date
+    let zone: String
+
+    var body: some View {
+        if let original = TimeZone(identifier: zone) {
+            VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                Text(date, format: .dateTime.day().month(.abbreviated).year().hour().minute().second())
+                    .environment(\.timeZone, original)
+                Text(verbatim: "\(zone) · \(offset(original))")
+                    .font(Mono.detail).foregroundStyle(Mono.muted)
+            }
+        } else {
+            Text(verbatim: "\(date.timeIntervalSince1970) [\(zone)]")
+        }
+    }
+
+    private func offset(_ zone: TimeZone) -> String {
+        let value = zone.secondsFromGMT(for: date)
+        let seconds = abs(value)
+        let sign = value < 0 ? "−" : "+"
+        let rest = seconds.isMultiple(of: 60) ? "" : String(format: ":%02d", seconds % 60)
+        return "UTC" + sign + String(format: "%02d:%02d", seconds / 3_600, seconds / 60 % 60) + rest
+    }
+}
+
+struct ArchivedCatalog: View {
+    @Environment(\.dismiss) private var dismiss
+    let snapshot: WorkspaceSnapshot
+    let reader: ArchivedWorkspaceReader
+    let showHistory: @MainActor (JournalItem) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if snapshot.catalog.isEmpty { Text("Справочник пуст.").foregroundStyle(Mono.muted) }
+                ArchivedRows(rows: snapshot.catalog) { item in
+                    NavigationLink {
+                        List {
+                            Section {
+                                Text(verbatim: item.detail.title).font(Mono.action)
+                                if item.archived { Label("В архиве", systemImage: "archivebox") }
+                                if let group = item.detail.group {
+                                    LabeledContent("Группа объекта") { Text(verbatim: group) }
+                                }
+                                if !item.detail.notes.isEmpty {
+                                    Text(verbatim: item.detail.notes).textSelection(.enabled)
+                                }
+                                LabeledContent("Версия") { Text(item.revision, format: .number) }
+                                Button("Связанные записи", systemImage: "book.closed") { showHistory(item) }
+                            }
+                            ArchivedFiles(files: item.detail.files, reader: reader)
+                        }
+                        .navigationTitle(item.kind == .object ? Text("Объект") : Text("Категория"))
+                    } label: {
+                        VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                            MonoRow(title: Text(verbatim: item.detail.title),
+                                    symbol: item.kind == .object ? "shippingbox" : "tag",
+                                    detail: item.kind == .object ? Text("Объект") : Text("Категория"))
+                            if item.archived {
+                                Label("В архиве", systemImage: "archivebox").font(Mono.detail).foregroundStyle(Mono.muted)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Объекты и категории")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+        }
+        .privacySensitive()
+    }
+}
+
+private struct ArchivedFiles: View {
+    let files: [UUID]
+    let reader: ArchivedWorkspaceReader
+
+    var body: some View {
+        if !files.isEmpty {
+            Section("Фотографии") {
+                ForEach(files.indices, id: \.self) { index in
+                    ArchivedPhotoLink(id: files[index], reader: reader, number: index + 1)
+                }
+            }
+        }
+    }
+}
+
+struct ArchivedPhotoLink: View {
+    let id: UUID
+    let reader: ArchivedWorkspaceReader
+    var number: Int?
+
+    var body: some View {
+        NavigationLink {
+            ArchivedPhoto(id: id, reader: reader).id(id)
+        } label: {
+            HStack {
+                Label("Фотография", systemImage: "photo")
+                if let number { Text(number, format: .number) }
+            }
+            .frame(minHeight: Mono.minimumTarget)
+        }
+        .accessibilityIdentifier("workspace.archive.photo")
+    }
+}
+
+private struct ArchivedPhoto: View {
+    @Environment(\.scenePhase) private var phase
+    let id: UUID
+    let reader: ArchivedWorkspaceReader
+    @State private var image: CGImage?
+    @State private var zoom = false
+    @State private var failed = false
+    @State private var retry = UUID()
+
+    var body: some View {
+        Group {
+            if phase != .active {
+                Color.clear
+            } else if let image {
+                GeometryReader { region in
+                    let factor: CGFloat = zoom ? 3 : 1
+                    let scale = min(region.size.width / CGFloat(image.width), region.size.height / CGFloat(image.height))
+                    ScrollView([.horizontal, .vertical]) {
+                        Image(decorative: image, scale: 1)
+                            .resizable()
+                            .frame(width: CGFloat(image.width) * scale * factor,
+                                   height: CGFloat(image.height) * scale * factor)
+                            .frame(minWidth: region.size.width, minHeight: region.size.height)
+                            .accessibilityLabel("Прикреплённая фотография")
+                    }
+                    .defaultScrollAnchor(.center)
+                }
+            } else if failed {
+                VStack {
+                    MonoWarning("Не удалось открыть фотографию.")
+                    Button("Повторить загрузку") { retry = UUID() }
+                        .frame(minHeight: Mono.minimumTarget)
+                }
+                .padding()
+            } else {
+                ProgressView()
+            }
+        }
+        .toolbar {
+            if image != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { zoom.toggle() } label: {
+                        if zoom { Label("Уменьшить", systemImage: "minus.magnifyingglass") }
+                        else { Label("Увеличить", systemImage: "plus.magnifyingglass") }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Фотография")
+        .navigationBarTitleDisplayMode(.inline)
+        .privacySensitive()
+        .task(id: phase == .active ? retry : nil) {
+            image = nil
+            failed = false
+            guard phase == .active else { return }
+            do {
+                let data = try await reader.photo(id)
+                let result = try await WorkspaceJPEG.prepare(data)
+                try Task.checkCancellation()
+                image = result
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+        }
+        .onDisappear { image = nil }
+    }
+}

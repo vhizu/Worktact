@@ -118,6 +118,15 @@ struct ProfilesView: View {
                                         .id(session.storeIdentity)
                                 }
                             }
+                            if session.state.preferences.modules.contains(.workspace) {
+                                NavigationLink("Работа") {
+                                    WorkspaceSurface(owner: profile.id, generation: session.state.revision,
+                                                     storage: session.modules, showProfiles: false,
+                                                     commit: { _, _, _, _ in throw JournalIssue.archived })
+                                        .id(session.storeIdentity)
+                                }
+                                .accessibilityIdentifier("profiles.archive.workspace")
+                            }
                             Button("Вернуть в работу") { session.send(.archive(profile.id, false)) }
                         }
                     }

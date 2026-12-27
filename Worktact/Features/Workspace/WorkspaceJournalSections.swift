@@ -44,7 +44,7 @@ struct WorkspaceJournalSections: View {
                 .disabled(!model.profileActive || model.search != model.filters.text || model.pages.page == nil)
                 .accessibilityIdentifier("workspace.export")
             }
-            catalog
+            if !model.snapshot.archived { catalog }
         }
         rows
         if model.pages.hasPrevious || model.pages.page?.next != nil {
@@ -90,7 +90,8 @@ struct WorkspaceJournalSections: View {
                     MonoNotice(.info, "На этой странице совпадений нет. Продолжите поиск на следующей.")
                 } else {
                     MonoEmpty("Записей нет", symbol: "book.closed",
-                              detail: "Добавьте запись или измените параметры поиска.")
+                              detail: model.snapshot.archived ? "В архиве нет записей по этому запросу."
+                                  : "Добавьте запись или измените параметры поиска.")
                         .accessibilityIdentifier("workspace.journal.empty")
                 }
             } else {
