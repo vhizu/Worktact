@@ -12,7 +12,8 @@ extension LocalRepository: TrackingRepository {
 
     private func updateTracking(_ command: TrackingCommand?, revision: Int?) throws -> TrackingResult {
         let now = clock.now()
-        return try access().write { db in
+        let queue = try access()
+        let tracked = try queue.write { db in
             let before = try FoundationDatabase.read(db)
             let writer = TrackingWriter(state: before, now: now, in: db)
             let result = try writer.run(command, revision: revision, state: before)
@@ -21,6 +22,21 @@ extension LocalRepository: TrackingRepository {
                 guard try FoundationDatabase.read(db) == result.state else { throw StoreFailure.damaged }
             }
             return result
+        }
+        // Attendance has committed. Failure to recover a checklist must not
+        // roll back the shift or tell the user that their command failed.
+        guard tracked.state.preferences.modules.contains(.workspace) else { return tracked }
+        do {
+            return try queue.write { db in
+                let pass = try ChecklistEngine(db: db, now: now).reconcile(tracked.state)
+                let updated = pass.changed ? try Self.advance(tracked.state, in: db) : tracked.state
+                return TrackingResult(state: updated, snapshot: tracked.snapshot, checklistDeadline: pass.next,
+                                      checklistClockWarning: pass.clockWarning)
+            }
+        } catch {
+            var recoverable = tracked
+            recoverable.checklistIssue = true
+            return recoverable
         }
     }
 

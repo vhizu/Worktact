@@ -47,6 +47,15 @@ struct WorktactShell: View {
         case .workspace:
             WorkspaceSurface(owner: profile.id, generation: generation, storage: storage,
                              commit: session.saveWorkspace)
+                .safeAreaInset(edge: .top) {
+                    if session.checklistIssue {
+                        Button("Не удалось создать чек-листы. Повторить") { Task { await session.refreshWork() } }
+                            .frame(minHeight: Mono.minimumTarget)
+                            .background(.bar)
+                    } else if session.checklistClockWarning {
+                        MonoWarning("При переводе часов пропущенное время не создаёт чек-лист, а повторное создаёт один.")
+                    }
+                }
         }
     }
 }

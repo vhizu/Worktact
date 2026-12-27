@@ -48,12 +48,15 @@ final class Session {
 
     private var reminderVersion = UUID()
     private var moduleRefresh: Date?
+    private var checklistRefresh: Date?
+    private(set) var checklistIssue = false
+    private(set) var checklistClockWarning = false
     private(set) var reminderWarnings = [ModuleReminders.Warning]()
     private(set) var pendingReminders = [ModuleReminderTap]()
     var reminderDestination: ReminderDestination?
 
     var refreshAt: Date? {
-        [tracking?.refreshAt, moduleRefresh].compactMap { $0 }.min()
+        [tracking?.refreshAt, moduleRefresh, checklistRefresh].compactMap { $0 }.min()
     }
 
     func receive(_ tap: ModuleReminderTap) {
@@ -91,6 +94,9 @@ final class Session {
         let version = UUID()
         reminderVersion = version
         moduleRefresh = nil
+        checklistRefresh = result.checklistDeadline
+        checklistIssue = result.checklistIssue
+        checklistClockWarning = result.checklistClockWarning
         Task {
             do {
                 let plan = try await repository.reminderPlan(result, respondingTo: nil)

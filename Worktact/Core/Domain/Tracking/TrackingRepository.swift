@@ -21,6 +21,9 @@ struct TrackingCounts: Equatable, Sendable {
 struct TrackingResult: Sendable {
     let state: FoundationState
     let snapshot: TrackingSnapshot
+    var checklistDeadline: Date?
+    var checklistIssue = false
+    var checklistClockWarning = false
 }
 
 protocol TrackingRepository: Sendable {

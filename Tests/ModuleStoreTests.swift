@@ -44,6 +44,38 @@ struct ModuleStoreTests {
         return try await source.savePay(event, expected: selected.revision)
     }
 
+    @Test func trackingDrivesSeparateChecklistRunsAndPreservesTheyAreUniqueAfterRestart() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, state) = try await store()
+        let slot = ChecklistSchedule.Slot(id: UUID(), time: try #require(WallTime(hour: 2)))
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let schedule = ChecklistSchedule(zone: owner.zone, first: day, rhythm: .every(days: 1), slots: [slot])
+        let draft = ChecklistDraft(title: "A", items: [.init(id: UUID(), title: "B", required: true)],
+                                   atShiftStart: true, schedule: schedule)
+        let list = try ChecklistTemplate(profile: owner.id, schema: draft)
+        let saved = try await source.saveWorkspace(.checklist(previous: nil, value: list),
+                                                   owner: owner.id, generation: state.revision, staged: [:])
+        let first = try await source.refreshTracking()
+        #expect(first.state == saved.state && first.checklistDeadline == Fixed(hour: 2).now())
+        let policy = try #require(first.snapshot.policies[owner.id])
+        let start = TrackingCommand(policy: policy, operation: .start(plan: nil, at: nil, until: nil))
+        let active = try await source.perform(start, revision: first.state.revision)
+        let shift = try #require(active.snapshot.shifts.first)
+        #expect(!active.checklistIssue && active.snapshot.reminders.isEmpty)
+        let firstRun = try await source.workspace(owner.id)
+        #expect(firstRun.runs.map(\.source) == [.shift(shift.id)])
+        let later = LocalRepository(root: root, clock: Fixed(hour: 3))
+        _ = try await later.open()
+        let after = try await later.refreshTracking()
+        #expect(after.state.revision == active.state.revision + 1)
+        #expect(after.checklistDeadline == Fixed(hour: 26).now())
+        let repeated = try await later.refreshTracking()
+        #expect(repeated.state == after.state && repeated.checklistDeadline == after.checklistDeadline)
+        let runs = try await later.workspace(owner.id)
+        #expect(runs.runs.count == 2)
+        #expect(Set(runs.runs.map(\.source)) == [.shift(shift.id), .scheduled(slot: slot.id, day: day)])
+    }
+
     @Test func futureWithdrawalAtEffectiveInstantRollsBackDecisionAndRevision() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let (source, owner, _) = try await store()

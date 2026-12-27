@@ -86,12 +86,22 @@ final class WorkspaceModel {
             section = .checklists
             if let run = snapshot.runs.first(where: { $0.id == key }) {
                 open(.run(run, creating: false))
-            } else if case .prompted(let id) = key.source, snapshot.shifts.contains(where: { $0.id == id }),
-                      let list = snapshot.checklists.first(where: { $0.id == key.template }),
-                      let run = try? list.start(key, at: clock.now(), basedOn: list.current.id, existing: nil) {
-                open(.run(run, creating: true))
             } else {
-                notice = WorkspaceProblem.explain(JournalIssue.missingLink)
+                // A template can be published after the current shift began.
+                // Only an explicit action may open a new linked draft then.
+                let linked: UUID?
+                switch key.source {
+                case .prompted(let id), .shift(let id): linked = id
+                default: linked = nil
+                }
+                if let linked, snapshot.shifts.contains(where: { $0.id == linked }),
+                   key.profile == snapshot.profile, let list = snapshot.checklists.first(where: { $0.id == key.template }),
+                   let run = try? list.start(ChecklistKey(profile: key.profile, template: key.template, source: .prompted(linked)),
+                                             at: clock.now(), basedOn: list.current.id, existing: nil) {
+                    open(.run(run, creating: true))
+                } else {
+                    notice = WorkspaceProblem.explain(JournalIssue.missingLink)
+                }
             }
         }
     }

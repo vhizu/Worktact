@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Не удалось создать чек-листы. Повторить": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось создать чек-листы. Повторить"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create checklists. Retry"
+          }
+        }
+      }
+    },
+    "При переводе часов пропущенное время не создаёт чек-лист, а повторное создаёт один.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При переводе часов пропущенное время не создаёт чек-лист, а повторное создаёт один."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped clock times create no checklist. Repeated times create one."
+          }
+        }
+      }
+    },
     "Прежнее начало": {
       "extractionState": "manual",
       "localizations": {

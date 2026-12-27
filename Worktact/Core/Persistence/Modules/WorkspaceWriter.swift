@@ -81,10 +81,22 @@ struct WorkspaceWriter {
     func start(_ key: ChecklistKey, shift: (UUID) throws -> WorkspaceShift?,
                reserve: (WorkspaceEvent) throws -> Void) throws -> WorkspaceEvent? {
         guard !profile.archived, profile.id == key.profile else { throw JournalIssue.wrongProfile }
-        var links = Links()
-        links.run = key
-        if case .shift(let id) = key.source { links.shift = id }
-        let tx = try transaction(links, staged: [], shift: shift)
+        guard key.source.isAutomaticallyCreated else { throw ChecklistIssue.wrongTarget }
+        var choices = [WorkspaceShift]()
+        if case .shift(let id) = key.source {
+            guard let row = try shift(id), row.id == id, row.profile == profile.id else {
+                throw JournalIssue.missingLink
+            }
+            choices.append(row)
+        }
+        if try ledger.head(profile: profile.id, kind: "run", target: key.storageKey) != nil { return nil }
+        guard let zone = TimeZone(identifier: profile.zone),
+              case .checklist(let template)? = try ledger.head(profile: profile.id, kind: "checklist",
+                                                              target: key.template.uuidString)
+        else { throw ChecklistIssue.wrongTarget }
+        let snapshot = try WorkspaceSnapshot(profile: profile.id, profileName: profile.name, zone: zone,
+            generation: ledger.generation(profile.id), shifts: choices, checklists: [template])
+        let tx = WorkspaceTransaction(snapshot: snapshot, head: nil, shifts: Set(choices.map(\.id)), files: [])
         guard let event = try tx.automatic(key, at: now) else { return nil }
         try reserve(event)
         try ledger.insert(event, checkedBy: tx)

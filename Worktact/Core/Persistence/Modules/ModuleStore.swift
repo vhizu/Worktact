@@ -13,7 +13,7 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
         return profile
     }
 
-    private static func advance(_ state: FoundationState, in db: Database) throws -> FoundationState {
+    static func advance(_ state: FoundationState, in db: Database) throws -> FoundationState {
         try Task.checkCancellation()
         var updated = state
         updated.revision += 1
