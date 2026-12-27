@@ -91,6 +91,74 @@ struct ModuleLedgerTests {
         }
     }
 
+    @Test func writerRequiresOwnedShiftAndSavesOnlyReferencedFilesWithTheJournalHead() throws {
+        let queue = try database()
+        let owner = WorkProfile(id: profile, name: "A", zone: "UTC")
+        let image = UUID(), unused = UUID(), shift = UUID(), record = UUID()
+        let data = Data([1, 2, 3])
+        let draft = JournalDraft(occurred: now, zone: "UTC", shift: shift, title: "Entry", files: [image])
+        let change = WorkspaceChange.record(id: record, previous: nil, draft: draft)
+        func submit(_ shiftOwner: UUID, fail: Bool = false) throws -> WorkspaceEvent {
+            try queue.write { db in
+                let writer = WorkspaceWriter(ledger: WorkspaceLedger(db: db), profile: owner, now: now)
+                return try writer.save(change, generation: 0, staged: [image: data, unused: Data()],
+                                       shift: { WorkspaceShift(id: $0, profile: shiftOwner, title: "A") },
+                                       validate: { if $0 != data { throw StoreFailure.invalid } },
+                                       reserve: { event, staged in
+                    #expect(event.value.fileIDs == [image] && staged == [image: data])
+                    if fail { throw StoreFailure.tooLarge }
+                })
+            }
+        }
+        #expect(throws: JournalIssue.missingLink) { try submit(other) }
+        #expect(throws: StoreFailure.tooLarge) { try submit(profile, fail: true) }
+        try queue.read { db throws -> Void in
+            let ledger = WorkspaceLedger(db: db)
+            #expect(try ledger.photo(image, profile: profile) == nil)
+            #expect(try ledger.generation(profile) == 0)
+        }
+        let event = try submit(profile)
+        #expect(throws: JournalIssue.stale) { try submit(profile) }
+        let result = try queue.read { db in
+            let ledger = WorkspaceLedger(db: db)
+            #expect(try ledger.photo(image, profile: profile) == data)
+            #expect(try ledger.photo(unused, profile: profile) == nil)
+            return try ledger.record(profile: profile, id: record)
+        }
+        let current = try #require(result)
+        #expect(event.value == .record(current))
+        let deleted = try queue.write { db in
+            let writer = WorkspaceWriter(ledger: WorkspaceLedger(db: db), profile: owner, now: now)
+            return try writer.save(.delete(current), generation: 1, staged: [:],
+                shift: { WorkspaceShift(id: $0, profile: profile, title: "A") },
+                validate: { _ in throw StoreFailure.invalid }, reserve: { _, staged in #expect(staged.isEmpty) })
+        }
+        let restored = try database()
+        #expect(throws: JournalIssue.missingLink) {
+            try restored.write { db in
+                let writer = WorkspaceWriter(ledger: WorkspaceLedger(db: db), profile: owner, now: now)
+                try writer.replay(event) { WorkspaceShift(id: $0, profile: profile, title: "A") }
+            }
+        }
+        try restored.write { db in
+            let ledger = WorkspaceLedger(db: db)
+            try ledger.addPhoto(image, profile: profile, jpeg: data) { bytes in #expect(bytes == data) }
+            var historical = owner
+            historical.archived = true
+            let writer = WorkspaceWriter(ledger: ledger, profile: historical, now: now)
+            for item in [event, deleted] {
+                try writer.replay(item) { WorkspaceShift(id: $0, profile: profile, title: "A") }
+            }
+            #expect(try ledger.history(profile: profile, after: 0, limit: 3) == [event, deleted])
+            #expect(try ledger.record(profile: profile, id: record)?.deleted == true)
+            #expect(try ledger.page(JournalQuery(profile: profile), after: nil, expected: 2).records.isEmpty)
+            #expect(throws: JournalIssue.archived) {
+                try writer.save(change, generation: 2, staged: [:], shift: { _ in nil },
+                                validate: { _ in throw StoreFailure.invalid }, reserve: { _, _ in })
+            }
+        }
+    }
+
     @Test func mismatchedPhotoOwnerRollsBackEveryDerivedIndex() throws {
         let queue = try database()
         let id = UUID(), image = UUID()
