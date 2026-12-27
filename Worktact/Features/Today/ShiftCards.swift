@@ -130,7 +130,9 @@ struct ShiftCompletedCard: View {
                 ShiftLine("Учтённые перерывы", Text(verbatim: ShiftDisplay.duration(meter.rest.allSeconds)))
             }
             if case .finished(let span) = shift.phase {
-                ShiftLine("Фактическое время", Text(verbatim: ShiftDisplay.interval(span, zone: shift.zone)))
+                ShiftLine("Фактическое время", Text(verbatim: ShiftDisplay.interval(
+                    span, zone: shift.zone, exact: true, fractions: span.seconds < 1
+                )))
             }
             Text(shift.source.shiftCaption).font(Mono.detail).foregroundStyle(Mono.muted)
         }

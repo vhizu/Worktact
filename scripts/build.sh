@@ -91,6 +91,7 @@ evidence)
     if [ -f "out/$name.xcresult/Info.plist" ]; then
       xcrun xcresulttool export attachments --path "out/$name.xcresult" --output-path "out/$name-attachments"
       python3 scripts/evidence.py "$name" || outcome=$?
+      python3 scripts/check-titles.py "out/evidence/$name-welcome.png" "out/evidence/$name-english.png" || outcome=$?
     else
       echo "Missing $name simulator evidence"
       outcome=1

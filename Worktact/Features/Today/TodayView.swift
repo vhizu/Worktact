@@ -62,6 +62,7 @@ struct TodayView: View {
         .toolbarBackground(Mono.background, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         .navigationTitle("Сегодня")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var welcome: some View {

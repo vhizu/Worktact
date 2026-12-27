@@ -84,7 +84,8 @@ struct ShiftDashboard: View {
                     let date = ShiftDisplay.stamp(start, zone: item.zone, exact: true)
                     let kindID = item.rest.sessions.first { $0.end == nil }?.kindID
                     let kind = item.rest.policy.kinds.first { $0.id == kindID }
-                    let description = [item.planned?.title, date, kind?.name].compactMap { $0 }.joined(separator: " · ")
+                    let qualifier = distinction(for: item, in: overview, owner: owner.name, stamp: date)
+                    let description = [item.planned?.title, date, qualifier, kind?.name].compactMap { $0 }.joined(separator: " · ")
                     Button {
                         selectedID = item.id
                     } label: {
@@ -106,6 +107,20 @@ struct ShiftDashboard: View {
                 }
             }
         }
+    }
+
+    private func distinction(for item: ActualShift, in overview: ShiftOverview, owner: String, stamp: String) -> String? {
+        let matches = overview.active.filter { other in
+            guard let start = other.phase.start,
+                  session.state.active.first(where: { $0.id == other.profile })?.name == owner else { return false }
+            return ShiftDisplay.stamp(start, zone: other.zone, exact: true) == stamp
+        }
+        guard matches.count > 1, let index = matches.firstIndex(where: { $0.id == item.id }) else { return nil }
+        let number = "№ " + String(index + 1)
+        if case .working(_, let deadline?) = item.phase {
+            return "→ " + ShiftDisplay.stamp(deadline, zone: item.zone, exact: true) + " · " + number
+        }
+        return number
     }
 
     private func showLast(_ item: ActualShift) -> Bool {
