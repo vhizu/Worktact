@@ -36,6 +36,9 @@ print(max(choices))')
   xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
     -quiet build-for-testing
   xcrun simctl bootstatus "$simulator" >/dev/null
+  # Only the UI bundle opts into parallel classes. Xcode clones this
+  # destination, preserving one complete result bundle per device size.
+  workers=(-parallel-testing-worker-count 2)
   outcome=0
   if [ "$suite" != Compact ]; then
     for attempt in 1 2; do
@@ -43,7 +46,7 @@ print(max(choices))')
       buildStatus=0
       reportStatus=0
       xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
-        -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult test-without-building 2>&1 \
+        "${workers[@]}" -resultBundlePath out/Tests.xcresult test-without-building 2>&1 \
         | python3 -I -B scripts/test-progress.py || buildStatus=$?
       python3 scripts/test-summary.py out/Tests.xcresult || reportStatus=$?
       xcrun simctl shutdown "$simulator"
@@ -70,7 +73,7 @@ print(max(choices))')
     buildStatus=0
     reportStatus=0
     xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact,arch=$architecture" \
-      -parallel-testing-enabled NO -resultBundlePath out/Compact.xcresult \
+      "${workers[@]}" -resultBundlePath out/Compact.xcresult \
       -only-testing:WorktactUITests test-without-building 2>&1 \
       | python3 -I -B scripts/test-progress.py || buildStatus=$?
     python3 scripts/test-summary.py out/Compact.xcresult || reportStatus=$?

@@ -63,12 +63,15 @@ with redirect_stdout(progress):
         b"Worktact step WorkspaceUITests.swift:22 untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:38: error: untrusted-line\n",
         b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
-        b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n"
+        b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n",
+        b"Test case 'WorkspaceUITests.testWorkspaceWorkflow()' passed on 'untrusted-line' (89.7 seconds)\n",
+        b"Test case 'WorkspaceUITests.testUnlisted()' passed on 'untrusted-line' (0.1 seconds)\n"
     ])
 assert progress.getvalue().splitlines() == [
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost started",
     "Step FinanceUITests.swift:19",
     "Issue WorkspaceUITests.swift:38",
-    "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed"
+    "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
+    "UI testWorkspaceWorkflow passed"
 ]
 print("Synthetic test count, redaction and runner retry checks passed")

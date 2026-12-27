@@ -1,7 +1,7 @@
 import XCTest
 
 /// The host supplies one isolated synthetic profile and the same database on relaunch.
-final class WorkspaceUITests: XCTestCase {
+final class TodayTransferUITests: XCTestCase {
     @MainActor
     func testTodayEntryAndExplicitTransferSurviveRestart() throws {
         continueAfterFailure = false
@@ -18,7 +18,9 @@ final class WorkspaceUITests: XCTestCase {
         try openWorkspace(app, restarting: true)
         flow.verifyTransferredReading(oldID)
     }
+}
 
+final class WorkspaceArchiveUITests: XCTestCase {
     @MainActor
     func testWorkspaceArchiveKeepsItsOwnerAcrossRestartAndCannotEdit() throws {
         continueAfterFailure = false
@@ -33,7 +35,9 @@ final class WorkspaceUITests: XCTestCase {
         let flow = WorkspaceJourney(app: app, test: self)
         flow.openArchive()
     }
+}
 
+final class WorkspaceUITests: XCTestCase {
     @MainActor
     func testWorkspaceWorkflow() throws {
         continueAfterFailure = false
@@ -67,11 +71,11 @@ final class WorkspaceUITests: XCTestCase {
 @MainActor
 private final class WorkspaceJourney {
     private let app: XCUIApplication
-    private unowned let test: WorkspaceUITests
+    private unowned let test: XCTestCase
     private var countID = ""
     private var codeID = ""
 
-    init(app: XCUIApplication, test: WorkspaceUITests) {
+    init(app: XCUIApplication, test: XCTestCase) {
         self.app = app
         self.test = test
     }
@@ -551,7 +555,7 @@ private final class WorkspaceJourney {
             start.press(forDuration: 0.05, thenDragTo: above ? bottom : top,
                         withVelocity: .slow, thenHoldForDuration: 0.15)
         }
-        XCTFail("check-reveal", file: file, line: line)
+        XCTFail("check-reveal WorkspaceUITests.swift:\(line)", file: file, line: line)
     }
 
     private func capture(_ name: String) {

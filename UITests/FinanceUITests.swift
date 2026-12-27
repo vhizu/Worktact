@@ -1,8 +1,8 @@
 import XCTest
 
-final class FinanceUITests: XCTestCase {
+private extension XCTestCase {
     @MainActor
-    private func begin() throws -> FinanceFlow {
+    func beginFinanceJourney() throws -> FinanceFlow {
         continueAfterFailure = false
         let app = XCUIApplication()
         try openPayHome(app, restarting: false)
@@ -10,10 +10,12 @@ final class FinanceUITests: XCTestCase {
         flow.checkEvents(0)
         return flow
     }
+}
 
+final class FinanceFutureUITests: XCTestCase {
     @MainActor
     func testFinanceFutureReplacementAndWithdrawalHaveSeparateReviews() throws {
-        let ui = try begin()
+        let ui = try beginFinanceJourney()
         ui.open("pay.period")
         ui.choose("pay.period.kind", "Через заданное число дней")
         _ = ui.selectToday()
@@ -67,10 +69,12 @@ final class FinanceUITests: XCTestCase {
         ui.findLabel("Revised hourly")
         ui.findLabel("Future salary")
     }
+}
 
+final class FinanceUITests: XCTestCase {
     @MainActor
     func testFinanceNightTrialAndUnpaidBreakDoNotPost() throws {
-        let ui = try begin()
+        let ui = try beginFinanceJourney()
         ui.open("preview.earnings", trial: true)
         ui.choose("pay.system", "Почасовая")
         ui.base("Trial", rate: "350", field: "Ставка за оплачиваемый час")
@@ -104,10 +108,12 @@ final class FinanceUITests: XCTestCase {
         ui.checkEvents(0)
         ui.capture("financeDiscard")
     }
+}
 
+final class FinanceFixedUITests: XCTestCase {
     @MainActor
     func testFinanceFixedPieceAndCombinedRulesKeepTheirVersions() throws {
-        let ui = try begin()
+        let ui = try beginFinanceJourney()
         ui.open("pay.rules")
         ui.choose("pay.system", "Фиксированная сумма")
         ui.base("Fixed", rate: "350", field: "Сумма")
@@ -161,10 +167,12 @@ final class FinanceUITests: XCTestCase {
         for name in ["Piece", "Hours", "Tax", "Fixed"] { ui.findLabel(name) }
         ui.capture("financeVersions")
     }
+}
 
+final class FinanceConflictingUITests: XCTestCase {
     @MainActor
     func testFinanceConflictingPremiumsBlockTheConfirmedVersion() throws {
-        let ui = try begin()
+        let ui = try beginFinanceJourney()
         ui.open("pay.rules")
         ui.choose("pay.system", "Почасовая")
         ui.base("Time", rate: "10", field: "Ставка за оплачиваемый час")
@@ -191,10 +199,12 @@ final class FinanceUITests: XCTestCase {
         ui.confirmVersion()
         ui.commit(events: 1)
     }
+}
 
+final class FinanceCalendarUITests: XCTestCase {
     @MainActor
     func testFinanceCalendarPaymentAndFutureSalarySurviveRestart() throws {
-        let ui = try begin()
+        let ui = try beginFinanceJourney()
         ui.open("pay.period")
         ui.choose("pay.period.kind", "Через заданное число дней")
         let anchor = ui.selectToday()
@@ -311,7 +321,7 @@ private struct FinanceFlow {
             start.press(forDuration: 0.05, thenDragTo: earlier ? bottom : top,
                         withVelocity: .slow, thenHoldForDuration: 0.15)
         }
-        XCTFail("check-reveal", file: file, line: line)
+        XCTFail("check-reveal FinanceUITests.swift:\(line)", file: file, line: line)
     }
 
     private func press(_ control: XCUIElement, up: Bool = false, line: UInt = #line) {

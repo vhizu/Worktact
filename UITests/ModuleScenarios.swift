@@ -46,13 +46,11 @@ import XCTest
     XCTAssertTrue(loaded.waitForExistence(timeout: 25), "check-module-open")
 }
 
-extension FinanceUITests {
+extension XCTestCase {
     @MainActor func openPayHome(_ app: XCUIApplication, restarting: Bool) throws {
         try openModule(app, work: false, restarting: restarting)
     }
-}
 
-extension WorkspaceUITests {
     @MainActor func openWorkspace(_ app: XCUIApplication, restarting: Bool) throws {
         try openModule(app, work: true, restarting: restarting)
     }

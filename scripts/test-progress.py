@@ -29,10 +29,17 @@ def monitor(lines):
             r"Test Case '[-+]\[[A-Za-z0-9_.]+ (test[A-Za-z0-9_]+)\]' "
             r"(started|passed|failed)(?: \([0-9.]+ seconds\))?\.?", line
         )
+        if not case:
+            # Parallel execution reports a clone name and a process ID.
+            # Emit neither. Validate the method against the current sources.
+            case = re.fullmatch(
+                r"Test case '[A-Za-z0-9_.]+[. ](test[A-Za-z0-9_]+)(?:\(\))?' "
+                r"(passed|failed|started) on .+", line, re.I
+            )
         if case and case[1] in names:
-            emit("UI " + case[1] + " " + case[2])
+            emit("UI " + case[1] + " " + case[2].lower())
             last = None
-        point = re.fullmatch(r"Worktact step (FinanceUITests|WorkspaceUITests)\.swift:([1-9][0-9]{0,3})", line)
+        point = re.fullmatch(r"Worktact step ([A-Za-z0-9_]+UITests)\.swift:([1-9][0-9]{0,3})", line)
         if point:
             filename = point[1] + ".swift"
             number = int(point[2])
