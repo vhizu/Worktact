@@ -412,6 +412,7 @@ private final class WorkspaceJourney {
     private func reveal(_ element: XCUIElement, towardTop: Bool = false, inspect: Bool = false,
                         centered: Bool = false,
                         file: StaticString = #filePath, line: UInt = #line) {
+        print("Worktact step WorkspaceUITests.swift:\(line)")
         if !inspect && !centered && element.exists && element.isHittable { return }
         // Short drags keep adjacent large Dynamic Type rows in view on the SE.
         let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.34))

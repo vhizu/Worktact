@@ -281,6 +281,7 @@ private struct FinanceFlow {
     // Move by less than a viewport and correct direction when a real frame appears.
     private func reveal(_ element: XCUIElement, up: Bool = false,
                         file: StaticString = #filePath, line: UInt = #line) {
+        print("Worktact step FinanceUITests.swift:\(line)")
         let bounds = app.frame
         let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.30))
         let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.73))
@@ -303,15 +304,15 @@ private struct FinanceFlow {
         XCTFail("check-reveal", file: file, line: line)
     }
 
-    private func press(_ control: XCUIElement, up: Bool = false) {
-        reveal(control, up: up)
-        XCTAssertTrue(control.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+    private func press(_ control: XCUIElement, up: Bool = false, line: UInt = #line) {
+        reveal(control, up: up, line: line)
+        XCTAssertTrue(control.wait(for: \.isEnabled, toEqual: true, timeout: 10), line: line)
         control.tap()
     }
 
-    func tap(_ key: String, up: Bool = false) { press(item(key), up: up) }
-    func tapButton(_ title: String, up: Bool = false) { press(app.buttons[title].firstMatch, up: up) }
-    func tapLabel(_ title: String) { press(label(title)) }
+    func tap(_ key: String, up: Bool = false, line: UInt = #line) { press(item(key), up: up, line: line) }
+    func tapButton(_ title: String, up: Bool = false, line: UInt = #line) { press(app.buttons[title].firstMatch, up: up, line: line) }
+    func tapLabel(_ title: String, line: UInt = #line) { press(label(title), line: line) }
     func findLabel(_ title: String, containing: Bool = false) { reveal(label(title, containing: containing)) }
 
     func dialog(_ title: String) {
@@ -320,8 +321,8 @@ private struct FinanceFlow {
         action.tap()
     }
 
-    func choose(_ control: String, _ option: String, up: Bool = false) {
-        tap(control, up: up)
+    func choose(_ control: String, _ option: String, up: Bool = false, line: UInt = #line) {
+        tap(control, up: up, line: line)
         let target = label(option)
         XCTAssertTrue(target.wait(for: \.isHittable, toEqual: true, timeout: 8))
         target.tap()
@@ -332,8 +333,8 @@ private struct FinanceFlow {
         dialog(kind)
     }
 
-    func turnOn(_ key: String) {
-        toggle(key, enabled: true, up: false)
+    func turnOn(_ key: String, line: UInt = #line) {
+        toggle(key, enabled: true, up: false, line: line)
     }
 
     func setRule(enabled: Bool) {
@@ -341,29 +342,29 @@ private struct FinanceFlow {
         toggle("Применять правило", enabled: enabled, up: true)
     }
 
-    private func toggle(_ key: String, enabled: Bool, up: Bool) {
+    private func toggle(_ key: String, enabled: Bool, up: Bool, line: UInt = #line) {
         let toggle = app.switches[key].firstMatch
-        reveal(toggle, up: up)
+        reveal(toggle, up: up, line: line)
         XCTAssertTrue(toggle.isEnabled)
         XCTAssertEqual(toggle.value as? String, enabled ? "0" : "1")
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
         XCTAssertTrue(until { toggle.exists && toggle.value as? String == (enabled ? "1" : "0") })
     }
 
-    func enter(_ text: String, id: String) {
-        type(text, matching: "identifier", key: id, up: false)
+    func enter(_ text: String, id: String, line: UInt = #line) {
+        type(text, matching: "identifier", key: id, up: false, line: line)
     }
 
-    func enter(_ text: String, label: String, up: Bool = false) {
-        type(text, matching: "label", key: label, up: up)
+    func enter(_ text: String, label: String, up: Bool = false, line: UInt = #line) {
+        type(text, matching: "label", key: label, up: up, line: line)
     }
 
-    private func type(_ text: String, matching property: String, key: String, up: Bool) {
+    private func type(_ text: String, matching property: String, key: String, up: Bool, line: UInt) {
         let selector = NSPredicate(format: "%K == %@ AND (elementType == %d OR elementType == %d)",
                                    property, key, XCUIElement.ElementType.textField.rawValue,
                                    XCUIElement.ElementType.textView.rawValue)
         let field = app.descendants(matching: .any).matching(selector).firstMatch
-        press(field, up: up)
+        press(field, up: up, line: line)
         field.typeText(text)
         let keyboard = app.keyboards.firstMatch
         if keyboard.exists {
@@ -375,8 +376,8 @@ private struct FinanceFlow {
         XCTAssertEqual(field.value as? String, text)
     }
 
-    func open(_ action: String, trial: Bool = false) {
-        tapButton(action)
+    func open(_ action: String, trial: Bool = false, line: UInt = #line) {
+        tapButton(action, line: line)
         XCTAssertTrue(cancel.waitForExistence(timeout: 10))
         if trial {
             XCTAssertFalse(save.exists)
@@ -405,9 +406,9 @@ private struct FinanceFlow {
         XCTAssertFalse(content(node).contains("RUB") || content(node).contains("₽"))
     }
 
-    func base(_ name: String, rate: String, field: String) {
-        enter(name, id: "pay.base.name")
-        enter(rate, label: field)
+    func base(_ name: String, rate: String, field: String, line: UInt = #line) {
+        enter(name, id: "pay.base.name", line: line)
+        enter(rate, label: field, line: line)
     }
 
     func rounding() {

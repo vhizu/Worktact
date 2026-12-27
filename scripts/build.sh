@@ -43,7 +43,8 @@ print(max(choices))')
       buildStatus=0
       reportStatus=0
       xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
-        -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet test-without-building || buildStatus=$?
+        -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult test-without-building 2>&1 \
+        | python3 -I -B scripts/test-progress.py || buildStatus=$?
       python3 scripts/test-summary.py out/Tests.xcresult || reportStatus=$?
       xcrun simctl shutdown "$simulator"
       if [ "$attempt" = 1 ] && [ "$reportStatus" = 75 ] && [ "$buildStatus" != 0 ]; then
@@ -70,7 +71,8 @@ print(max(choices))')
     reportStatus=0
     xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact,arch=$architecture" \
       -parallel-testing-enabled NO -resultBundlePath out/Compact.xcresult \
-      -only-testing:WorktactUITests -quiet test-without-building || buildStatus=$?
+      -only-testing:WorktactUITests test-without-building 2>&1 \
+      | python3 -I -B scripts/test-progress.py || buildStatus=$?
     python3 scripts/test-summary.py out/Compact.xcresult || reportStatus=$?
     xcrun simctl shutdown "$compact"
     if [ "$attempt" = 1 ] && [ "$reportStatus" = 75 ] && [ "$buildStatus" != 0 ]; then

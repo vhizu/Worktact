@@ -51,4 +51,24 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
                  dict(testFailures=[{**ax, "testName": "testCases"}]),
                  dict(testFailures=[{**ax, "failureText": "Timed out"}])]:
         assert exercise(bundle, {**init, **diff}) == 1
+monitor = runpy.run_path("scripts/test-progress.py")["monitor"]
+progress = StringIO()
+with redirect_stdout(progress):
+    monitor([
+        b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' started.\n",
+        b"Test Case '-[WorktactUITests.FinanceUITests testUnlisted]' started.\n",
+        b"Worktact step FinanceUITests.swift:19\n",
+        b"Worktact step FinanceUITests.swift:19\n",
+        b"Worktact step WorkspaceUITests.swift:9999\n",
+        b"Worktact step WorkspaceUITests.swift:22 untrusted-line\n",
+        b"untrusted-line/WorkspaceUITests.swift:38: error: untrusted-line\n",
+        b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
+        b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n"
+    ])
+assert progress.getvalue().splitlines() == [
+    "UI testFinanceNightTrialAndUnpaidBreakDoNotPost started",
+    "Step FinanceUITests.swift:19",
+    "Issue WorkspaceUITests.swift:38",
+    "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed"
+]
 print("Synthetic test count, redaction and runner retry checks passed")
