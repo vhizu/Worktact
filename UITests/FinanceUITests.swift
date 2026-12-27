@@ -12,6 +12,63 @@ final class FinanceUITests: XCTestCase {
     }
 
     @MainActor
+    func testFinanceFutureReplacementAndWithdrawalHaveSeparateReviews() throws {
+        let ui = try begin()
+        ui.open("pay.period")
+        ui.choose("pay.period.kind", "Через заданное число дней")
+        _ = ui.selectToday()
+        ui.enter("30", label: "Длительность в днях")
+        ui.tapLabel("При завершении периода")
+        ui.turnOn("pay.period.confirm")
+        ui.commit(events: 1)
+
+        ui.open("pay.rules")
+        ui.choose("pay.system", "Оклад")
+        ui.base("Future salary", rate: "3000", field: "Оклад за полный период")
+        ui.choose("pay.component.basis", "Один раз за период")
+        ui.rounding()
+        ui.confirmVersion()
+        ui.commit(events: 2)
+
+        let original = try ui.openPlanned("pay.future.edit.")
+        ui.choose("pay.system", "Почасовая")
+        ui.dialog("Заменить")
+        ui.base("Revised hourly", rate: "10", field: "Ставка за оплачиваемый час")
+        ui.money("pay.estimate.net", "120.00")
+        ui.confirmVersion(blocked: true)
+        ui.tap("pay.future.review")
+        ui.money("pay.future.before", "3000")
+        ui.money("pay.future.after", "0")
+        XCTAssertFalse(ui.save.isEnabled)
+        ui.capture("financeFutureReplacement")
+        ui.turnOn("pay.future.confirm")
+        ui.commit(events: 3)
+
+        try openPayHome(ui.app, restarting: true)
+        ui.money("pay.total.forecast", "0")
+        ui.checkEvents(3)
+        let replacement = try ui.openPlanned("pay.future.withdraw.")
+        XCTAssertNotEqual(original, replacement)
+        ui.tap("pay.future.review")
+        ui.money("pay.future.before", "0")
+        ui.expectUnknown("pay.future.after")
+        ui.capture("financeFutureWithdrawal")
+        ui.turnOn("pay.future.availability")
+        ui.turnOn("pay.future.incomplete")
+        XCTAssertFalse(ui.save.isEnabled)
+        ui.turnOn("pay.future.confirm")
+        ui.commit(events: 4)
+
+        try openPayHome(ui.app, restarting: true)
+        ui.expectUnknown("pay.total.forecast")
+        ui.checkEvents(4)
+        ui.tap("pay.history.rules")
+        ui.findLabel("Отзыв версии")
+        ui.findLabel("Revised hourly")
+        ui.findLabel("Future salary")
+    }
+
+    @MainActor
     func testFinanceNightTrialAndUnpaidBreakDoNotPost() throws {
         let ui = try begin()
         ui.open("preview.earnings", trial: true)
@@ -327,6 +384,25 @@ private struct FinanceFlow {
             XCTAssertTrue(save.waitForExistence(timeout: 8))
             XCTAssertFalse(save.isEnabled)
         }
+    }
+
+    func openPlanned(_ prefix: String) throws -> UUID {
+        tap("pay.future")
+        let action = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
+        reveal(action)
+        let id = try XCTUnwrap(UUID(uuidString: String(action.identifier.dropFirst(prefix.count))))
+        press(action)
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        XCTAssertFalse(save.isEnabled)
+        return id
+    }
+
+    func expectUnknown(_ key: String) {
+        let node = item(key)
+        reveal(node)
+        XCTAssertTrue(until { node.exists && content(node).contains("Недостаточно данных") })
+        XCTAssertFalse(content(node).contains("RUB") || content(node).contains("₽"))
     }
 
     func base(_ name: String, rate: String, field: String) {

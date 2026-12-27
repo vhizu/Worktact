@@ -25,15 +25,17 @@ struct PayVersionDraft: Equatable, Sendable {
     var effective: Date
     var confirmed = false
 
-    init(zone: String, currencyCode: String?, source: PayTimeline.Version?, now: Date) {
+    init(zone: String, currencyCode: String?, source: PayTimeline.Version?, now: Date,
+         replacingFuture: Bool = false) {
         self.zone = zone
         originalZone = source?.zone
         originalCurrency = source?.rules.currency.code ?? currencyCode
-        earliest = source?.effective
+        earliest = replacingFuture ? nil : source?.effective
         currency = source?.rules.currency.code ?? currencyCode ?? ""
         let lower = max(now, source?.effective ?? now)
         effective = Date(timeIntervalSinceReferenceDate: (lower.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60 + 3600)
         guard let source else { return }
+        if replacingFuture { effective = source.effective }
         let rules = source.rules
         func named(_ row: PayComponentDraft) -> PayComponentDraft {
             var result = row

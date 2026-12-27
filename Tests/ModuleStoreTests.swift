@@ -44,6 +44,34 @@ struct ModuleStoreTests {
         return try await source.savePay(event, expected: selected.revision)
     }
 
+    @Test func futureWithdrawalAtEffectiveInstantRollsBackDecisionAndRevision() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, _) = try await store()
+        _ = try await price(source, owner)
+        let initial = try await source.payPage(owner.id, request: PayRequest())
+        let live = try #require(initial.book.timeline.active.first)
+        let later = PayTimeline.Version(id: UUID(), effective: Fixed(hour: 5).now(), rules: live.rules,
+                                        zone: live.zone, night: live.night, specialDays: live.specialDays,
+                                        labels: live.labels)
+        let change = PayTimeline.Change(id: UUID(), recorded: initial.now, retiring: nil,
+                                        replacement: later, historicalReason: nil)
+        let insert = PayEvent(id: change.id, profile: owner.id, recorded: initial.now, entry: .change(change))
+        let expected = try await source.savePay(insert, expected: initial.revision)
+        let page = try await source.payPage(owner.id, request: PayRequest())
+        let read: PayCorrectionRead = { try await source.payPage($0, request: $1) }
+        let withdrawal = PayFutureChange(target: later, replacement: nil)
+        let review = try await PayFutureReview.prepare(page: page, change: withdrawal, read: read)
+        let consent = PayFutureConsent(reviewID: review.id, confirmed: true)
+        let event = try await review.event(page: page, current: withdrawal, consent: consent, read: read)
+        let late = LocalRepository(root: root, clock: Fixed(hour: 5))
+        let reopened = try await late.open()
+        #expect(reopened == expected)
+        await #expect(throws: StoreFailure.stale) { try await late.savePay(event, expected: page.revision) }
+        let after = try await late.payPage(owner.id, request: PayRequest())
+        #expect(after.revision == page.revision && after.book == page.book)
+        #expect(after.book.timeline.active == [live, later])
+    }
+
     @Test func nightAndJournalSurviveModuleChangesRestartAndFullReplacement() async throws {
         defer {
             try? FileManager.default.removeItem(at: root)

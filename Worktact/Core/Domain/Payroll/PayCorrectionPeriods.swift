@@ -13,8 +13,19 @@ struct PayCorrectionPeriods {
     let items: [Item]
 
     init(page: PayPage, start: Date, end: Date?) throws {
+        try self.init(page: page, start: start, end: end, boundaries: [])
+    }
+
+    /// A future version may be planned before the first calendar exists.
+    /// Include both changed boundaries even if neither period has a posting.
+    init(page: PayPage, future: PayFutureChange, end: Date?) throws {
+        let dates = [future.target.effective, future.replacement?.effective, end].compactMap { $0 }
+        try self.init(page: page, start: future.start, end: end, boundaries: dates)
+    }
+
+    private init(page: PayPage, start: Date, end: Date?, boundaries: [Date]) throws {
         let book = page.book
-        guard !book.calendars.isEmpty else { throw PayCorrectionIssue.noPeriods }
+        guard !book.calendars.isEmpty || !boundaries.isEmpty else { throw PayCorrectionIssue.noPeriods }
         var result = [Item]()
         let limit = min(end ?? page.now, page.now)
         let registered = Dictionary(grouping: book.buckets.values, by: \.calendar)
@@ -36,6 +47,10 @@ struct PayCorrectionPeriods {
                 guard let period = try calendar.period(containing: anchor) else { throw PayCorrectionIssue.noPeriods }
                 try include(period)
             } else {
+                for date in Set(boundaries) {
+                    guard let period = try calendar.period(containing: date) else { throw PayCorrectionIssue.noPeriods }
+                    try include(period)
+                }
                 var cursor = start
                 // Rollbacks through midnight may revisit the same period.
                 // Only advance to the end of the containing absolute span.
@@ -60,9 +75,11 @@ struct PayCorrectionPeriods {
                 if !seen.contains(bucket.first) { try include(book.period(for: bucket)) }
             }
         }
-        guard let elapsed = WorkInterval(start: start, end: limit),
-              result.contains(where: { $0.period.coverage.overlaps(elapsed) }) else {
-            throw PayCorrectionIssue.noPeriods
+        if boundaries.isEmpty {
+            guard let elapsed = WorkInterval(start: start, end: limit),
+                  result.contains(where: { $0.period.coverage.overlaps(elapsed) }) else {
+                throw PayCorrectionIssue.noPeriods
+            }
         }
         items = result.sorted { ($0.period.first, $0.number) < ($1.period.first, $1.number) }
     }

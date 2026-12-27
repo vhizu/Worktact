@@ -178,17 +178,28 @@ struct PayHistory: View {
             }
         }
         if !page.book.timeline.history.isEmpty {
+            let history = page.book.timeline.history
+            let versions = Dictionary(uniqueKeysWithValues: history.compactMap(\.replacement).map { ($0.id, $0) })
+            let retired = Set(history.compactMap(\.retiring))
             Section {
                 DisclosureGroup("История правил") {
-                    ForEach(page.book.timeline.history.reversed()) { change in
+                    ForEach(history.reversed()) { change in
                         VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                            if let id = change.retiring, let old = versions[id] {
+                                if change.replacement == nil { Text("Отзыв версии").font(Mono.action) }
+                                else { Text("Замена версии").font(Mono.action) }
+                                let zone = TimeZone(identifier: old.zone) ?? .gmt
+                                PayReviewLine("Дата решения") { PayEventText(instant: change.recorded, zone: zone) }
+                                PayReviewLine("Прежнее начало") { PayEventText(instant: old.effective, zone: zone) }
+                            }
                             if let version = change.replacement {
+                                if retired.contains(version.id) { Text("Версия отозвана").foregroundStyle(Mono.muted) }
                                 Text(verbatim: version.rules.currency.code + " · " + version.zone).font(Mono.action)
                                 if let zone = TimeZone(identifier: version.zone) {
                                     PayEventText(instant: version.effective, zone: zone)
                                 }
                                 ForEach(version.labels, id: \.component) { label in Text(verbatim: label.text) }
-                            } else { Text("Отзыв версии") }
+                            }
                             if let reason = change.historicalReason { Text(verbatim: reason) }
                         }
                     }

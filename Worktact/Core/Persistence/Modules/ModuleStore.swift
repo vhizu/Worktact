@@ -41,19 +41,31 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
     }
 
     func savePay(_ event: PayEvent, expected: PayRevision) throws -> FoundationState {
-        let now = clock.now()
+        let workClock = clock
         return try access().write { db in
             let state = try FoundationDatabase.read(db)
             let profile = try Self.owner(event.profile, in: state, module: .earnings)
             guard profile.id == expected.profile, profile.revision == expected.profileRevision,
-                  expected.workRevision == Int64(state.revision), event.recorded <= now else { throw StoreFailure.stale }
+                  expected.workRevision == Int64(state.revision) else { throw StoreFailure.stale }
             let ledger = PayLedger(db: db)
             let prior = try ledger.read(profile: profile.id)
             guard prior.history.last?.id == expected.lastEvent else { throw StoreFailure.stale }
             let saved = try ledger.insert(event, after: prior)
-            if saved.history.count == prior.history.count { return state }
-            try TrackingBudget.reserve(.module(.pay(event)), in: db)
-            return try Self.advance(state, in: db)
+            let inserted = saved.history.count != prior.history.count
+            var updated = state
+            if inserted {
+                try TrackingBudget.reserve(.module(.pay(event)), in: db)
+                updated = try Self.advance(state, in: db)
+            }
+            // A queued save can cross the effective date. Roll back the same
+            // transaction rather than implicitly turning it into a correction.
+            let now = workClock.now()
+            guard event.recorded <= now else { throw StoreFailure.stale }
+            if inserted, case .change(let change) = event.entry {
+                do { try prior.timeline.checkFutureRetirement(change, at: now) }
+                catch { throw StoreFailure.stale }
+            }
+            return updated
         }
     }
 

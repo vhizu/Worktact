@@ -59,6 +59,10 @@ struct PayHome: View {
                 }
                 if !profile.archived {
                     actions(screen)
+                    PayFutureList(versions: page.book.timeline.active.filter { $0.effective > page.now },
+                                  edit: { modal = PayModal(screen, .editFuture($0)) },
+                                  withdraw: { modal = PayModal(screen, .withdrawFuture($0)) })
+                        .disabled(loading)
                 } else if screen.value != nil {
                     Section { PayExport(page: page) }
                 }
@@ -243,6 +247,7 @@ struct PayScreen: Sendable {
 private struct PayModal: Identifiable {
     enum Route {
         case trial, rules, period, receipt, adjustment, correction
+        case editFuture(PayTimeline.Version), withdrawFuture(PayTimeline.Version)
         case factors(PayProjection.Component)
     }
     let id = UUID()
@@ -269,6 +274,11 @@ private struct PayPresentation: View {
             PayCorrectionEditor(screen: item.screen, read: read, commit: save)
         case .trial:
             PayRulesEditor(profileName: profile.name, zone: profile.zone, currencyCode: profile.currency, source: nil)
+        case .editFuture(let target):
+            PayRulesEditor(profileName: profile.name, zone: target.zone, currencyCode: profile.currency, source: target,
+                           future: PayFutureContext(page: page, target: target, read: read, save: save))
+        case .withdrawFuture(let target):
+            PayFutureWithdrawal(context: PayFutureContext(page: page, target: target, read: read, save: save))
         case .rules:
             PayRulesEditor(profileName: profile.name, zone: profile.zone, currencyCode: profile.currency,
                            source: page.book.timeline.active.last) { version in

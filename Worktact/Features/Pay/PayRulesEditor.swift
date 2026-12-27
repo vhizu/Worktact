@@ -6,6 +6,8 @@ struct PayRulesEditor: View {
     let source: PayTimeline.Version?
     private let liveZone: String
     private let liveCurrency: String?
+    private let future: PayFutureContext?
+    @State private var verification = PayFutureCheck()
     let save: (@MainActor (PayTimeline.Version) async -> LocalizedStringKey?)?
     @State private var initial: PayVersionDraft
     @State private var initialSource: PayTimeline.Version?
@@ -19,13 +21,16 @@ struct PayRulesEditor: View {
     @State private var specialDate: Date
 
     init(profileName: String, zone: String, currencyCode: String?, source: PayTimeline.Version?,
+         future: PayFutureContext? = nil,
          save: (@MainActor (PayTimeline.Version) async -> LocalizedStringKey?)? = nil) {
         self.profileName = profileName
         self.source = source
         liveZone = zone
         liveCurrency = currencyCode
         self.save = save
-        let value = PayVersionDraft(zone: zone, currencyCode: currencyCode, source: source, now: .now)
+        self.future = future
+        let value = PayVersionDraft(zone: zone, currencyCode: currencyCode, source: source, now: .now,
+                                    replacingFuture: future != nil)
         _initial = State(initialValue: value)
         _initialSource = State(initialValue: source)
         _initialCurrency = State(initialValue: currencyCode)
@@ -58,15 +63,17 @@ struct PayRulesEditor: View {
     private func editor(_ scroll: ScrollViewProxy) -> some View {
         let version = try? draft.version()
         let request = version.map { PayCheckRequest(version: $0, sample: sample) }
-        let valid = !changedExternally && request != nil && outcome?.request == request && outcome?.blocksSave == false
+        let ready = !changedExternally && request != nil && outcome?.request == request && outcome?.blocksSave == false
             && draft.confirmed && draft.isFuture(.now)
             && (!draft.currencyChanged || draft.currencyConfirmed)
             && (!draft.zoneChanged || draft.zoneConfirmed)
         let edited = draft != initial || sample != PayCheckSample(start: initial.effective)
-        return MonoEditorSheet("Правила оплаты", hasChanges: edited, isValid: valid, previewOnly: save == nil,
+        let previewOnly = save == nil && future == nil
+        let valid = ready && (future.map { verification.permits($0.change(version)) } ?? true)
+        return MonoEditorSheet("Правила оплаты", hasChanges: edited, isValid: valid, previewOnly: previewOnly,
                                keyboardDone: dismissKeyboard, save: commit) {
             Section {
-                if save == nil {
+                if previewOnly {
                     MonoNotice(.info, "Пробный расчёт не меняет начисления. Правила и пример исчезнут при закрытии.")
                 }
                 MonoRow(title: Text(verbatim: initialName), symbol: "briefcase",
@@ -75,6 +82,19 @@ struct PayRulesEditor: View {
                 if draft.zoneChanged {
                     MonoWarning("Часы ночи и особые дни будут определяться в новом часовом поясе.")
                     Toggle("Подтверждаю часовой пояс", isOn: $draft.zoneConfirmed)
+                }
+            }
+            if let future {
+                Section("Изменение запланированной версии") {
+                    PayFutureSummary(version: future.target)
+                    Text("Выберите время в будущем между соседними версиями. Остальные версии сохранят даты начала и условия.")
+                    let versions = future.page.book.timeline.active
+                    if let previous = versions.last(where: { $0.effective < future.target.effective }) {
+                        PayReviewLine("Начало предыдущей версии") { PayEventText(instant: previous.effective, zone: zone) }
+                    }
+                    if let next = versions.first(where: { $0.effective > future.target.effective }) {
+                        PayReviewLine("Начало следующей версии") { PayEventText(instant: next.effective, zone: zone) }
+                    }
                 }
             }
             mainPay(scroll)
@@ -101,11 +121,17 @@ struct PayRulesEditor: View {
                         MonoWarning(validationMessage)
                     }
                 }
-                if save != nil { applicability }
+                if !previewOnly { applicability }
+                if let future, let version {
+                    PayFutureVerification(context: future, change: future.change(version), ready: ready, check: $verification)
+                }
             }
         }
         .environment(\.timeZone, zone)
         .environment(\.calendar, calendar)
+        .onChange(of: draft) {
+            if future != nil { verification = PayFutureCheck() }
+        }
         .task(id: request) {
             guard let request else { return }
             let updated = await PayCheckOutcome.calculate(request)
@@ -119,11 +145,17 @@ struct PayRulesEditor: View {
     }
 
     private func commit() async -> LocalizedStringKey? {
-        guard let save, !changedExternally else { return conflictMessage }
+        guard !changedExternally else { return conflictMessage }
         do {
             let version = try draft.version(forSaveAt: .now)
             guard outcome?.request == PayCheckRequest(version: version, sample: sample),
                   outcome?.blocksSave == false else { return "Проверьте расчёт перед сохранением." }
+            if let future {
+                let result = await future.submit(future.change(version), check: verification)
+                if result != nil { verification = PayFutureCheck() }
+                return result
+            }
+            guard let save else { return conflictMessage }
             return await save(version)
         } catch {
             return PayEditorCopy.issue(error)

@@ -121,7 +121,7 @@ private struct PayCorrectionPeriodView: View {
     }
 }
 
-private struct PayCorrectionPriorInput: View {
+struct PayCorrectionPriorInput: View {
     let input: PayInputs.Input
 
     var body: some View {
