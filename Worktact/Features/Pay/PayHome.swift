@@ -60,7 +60,7 @@ struct PayHome: View {
         .task(id: query) { await load(query) }
         .refreshable { retry = UUID() }
         .sheet(item: $modal) { item in
-            PayPresentation(item: item) { event in
+            PayPresentation(item: item, read: read) { event in
                 let page = item.screen.page
                 guard page.profile == profile else { return PayEntryCopy.conflict }
                 if let reason = await commit(event, page.revision) { return reason }
@@ -184,6 +184,9 @@ struct PayHome: View {
             }
             action("Правила оплаты", "slider.horizontal.3", "pay.rules", screen, .rules)
             action("Расчётный период", "calendar", "pay.period", screen, .period)
+            if page.window.calendar != nil {
+                action("Исправление прошлых правил", "clock.arrow.circlepath", "pay.history.edit", screen, .correction)
+            }
             if screen.value != nil { PayExport(page: page) }
             LabeledContent("Событий в истории профиля") {
                 Text(page.book.history.count, format: .number).monospacedDigit()
@@ -220,7 +223,7 @@ struct PayScreen: Sendable {
 
 private struct PayModal: Identifiable {
     enum Route {
-        case trial, rules, period, receipt, adjustment
+        case trial, rules, period, receipt, adjustment, correction
         case factors(PayProjection.Component)
     }
     let id = UUID()
@@ -235,6 +238,7 @@ private struct PayModal: Identifiable {
 
 private struct PayPresentation: View {
     let item: PayModal
+    let read: PayCorrectionRead
     let save: @MainActor (PayEvent) async -> LocalizedStringKey?
 
     var body: some View {
@@ -242,6 +246,8 @@ private struct PayPresentation: View {
         let profile = page.profile
         let window = page.window
         switch item.route {
+        case .correction:
+            PayCorrectionEditor(screen: item.screen, read: read, commit: save)
         case .trial:
             PayRulesEditor(profileName: profile.name, zone: profile.zone, currencyCode: profile.currency, source: nil)
         case .rules:

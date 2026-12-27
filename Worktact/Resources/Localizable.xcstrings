@@ -1,6 +1,958 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Будет начислено": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Будет начислено"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposed gross pay"
+          }
+        }
+      }
+    },
+    "В комбинированной оплате складываются все основные суммы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В комбинированной оплате складываются все основные суммы."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Combined pay adds all base amounts together."
+          }
+        }
+      }
+    },
+    "Выработка, единицы, доли и условия доплат связаны с прежней версией. Они останутся в истории. Для новой версии их нужно указать заново.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выработка, единицы, доли и условия доплат связаны с прежней версией. Они останутся в истории. Для новой версии их нужно указать заново."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Output, units, shares and premium conditions belong to the previous version. They will remain in the history. Enter them again for the new version."
+          }
+        }
+      }
+    },
+    "Данные прежней версии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные прежней версии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous version inputs"
+          }
+        }
+      }
+    },
+    "Дата начала, валюта и часовой пояс останутся прежними. Позднейшие версии не изменятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дата начала, валюта и часовой пояс останутся прежними. Позднейшие версии не изменятся."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The effective date, currency and time zone will stay the same. Later versions will be preserved."
+          }
+        }
+      }
+    },
+    "Для исправления укажите момент в прошлом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для исправления укажите момент в прошлом."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a time in the past for this correction."
+          }
+        }
+      }
+    },
+    "Для проверки нужны данные остальных затронутых периодов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для проверки нужны данные остальных затронутых периодов."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data from the other affected periods is needed for this review."
+          }
+        }
+      }
+    },
+    "До исправления": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До исправления"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before correction"
+          }
+        }
+      }
+    },
+    "До первой версии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До первой версии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before the first version"
+          }
+        }
+      }
+    },
+    "До следующей версии, не включая её начало": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До следующей версии, не включая её начало"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Until the next version takes effect, exclusive"
+          }
+        }
+      }
+    },
+    "Доля времени в миллисекундах": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доля времени в миллисекундах"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time share in milliseconds"
+          }
+        }
+      }
+    },
+    "Есть данные прежней версии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть данные прежней версии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous inputs exist"
+          }
+        }
+      }
+    },
+    "Изменения в текущем черновике будут потеряны.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменения в текущем черновике будут потеряны."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes to this draft will be lost."
+          }
+        }
+      }
+    },
+    "Измените условия оплаты перед проверкой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Измените условия оплаты перед проверкой."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the pay rules before running the comparison."
+          }
+        }
+      }
+    },
+    "Интервалы доплаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Интервалы доплаты"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premium intervals"
+          }
+        }
+      }
+    },
+    "Исправление версии сохраняет её начало, валюту и часовой пояс.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправление версии сохраняет её начало, валюту и часовой пояс."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A correction keeps the version’s effective date, currency and time zone."
+          }
+        }
+      }
+    },
+    "Исправление прошлых правил": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправление прошлых правил"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct past pay rules"
+          }
+        }
+      }
+    },
+    "Исправляемая версия": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправляемая версия"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version to correct"
+          }
+        }
+      }
+    },
+    "Начало исправляемой версии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начало исправляемой версии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original effective date"
+          }
+        }
+      }
+    },
+    "Начало оплаты за прошлое время": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начало оплаты за прошлое время"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start of past pay coverage"
+          }
+        }
+      }
+    },
+    "Начислено раньше": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начислено раньше"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous gross pay"
+          }
+        }
+      }
+    },
+    "Не удалось проверить все затронутые периоды. Изменения не сохранены.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проверить все затронутые периоды. Изменения не сохранены."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not check all affected periods. No changes were saved."
+          }
+        }
+      }
+    },
+    "Не удалось проверить исходные начисления или прогноз. Проверьте рабочее время и правила.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проверить исходные начисления или прогноз. Проверьте рабочее время и правила."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not validate the original earnings or forecast. Check work hours and pay rules."
+          }
+        }
+      }
+    },
+    "Новые условия не позволяют рассчитать начисления или прогноз. Проверьте даты, ставки и пересечения доплат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые условия не позволяют рассчитать начисления или прогноз. Проверьте даты, ставки и пересечения доплат."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not calculate earnings or the forecast under the new rules. Check dates, rates and overlapping premiums."
+          }
+        }
+      }
+    },
+    "Нужен расчётный период, который пересекается с исправляемым временем.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен расчётный период, который пересекается с исправляемым временем."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pay period must overlap the time being corrected."
+          }
+        }
+      }
+    },
+    "Основание": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Основание"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reason"
+          }
+        }
+      }
+    },
+    "Остановить проверку": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить проверку"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop review"
+          }
+        }
+      }
+    },
+    "Подтверждаю пересчёт прошлых начислений": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтверждаю пересчёт прошлых начислений"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I confirm recalculating past earnings"
+          }
+        }
+      }
+    },
+    "Подтверждение исправления": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтверждение исправления"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm correction"
+          }
+        }
+      }
+    },
+    "Показаны прошедшие периоды, открытый период и будущие периоды с операциями. Разные календари могут охватывать одни и те же смены. Суммы между ними не складываются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показаны прошедшие периоды, открытый период и будущие периоды с операциями. Разные календари могут охватывать одни и те же смены. Суммы между ними не складываются."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past periods, the open period and future periods with entries are shown. Different calendars may cover the same shifts. Their amounts are kept separate."
+          }
+        }
+      }
+    },
+    "Порог сверхурочных": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порог сверхурочных"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overtime threshold"
+          }
+        }
+      }
+    },
+    "После исправления": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После исправления"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After correction"
+          }
+        }
+      }
+    },
+    "После исправления некоторые суммы останутся неопределёнными или станут недоступны до заполнения данных.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После исправления некоторые суммы останутся неопределёнными или станут недоступны до заполнения данных."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After this correction, some amounts may remain unknown or become unavailable until you supply the missing data."
+          }
+        }
+      }
+    },
+    "Правила продолжат действовать и после текущего периода до начала следующей версии.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила продолжат действовать и после текущего периода до начала следующей версии."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These rules continue beyond the current period until another version takes effect."
+          }
+        }
+      }
+    },
+    "Принимаю неполный расчёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принимаю неполный расчёт"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I accept the incomplete estimate"
+          }
+        }
+      }
+    },
+    "Причина и история версий сохранятся. Изменения вступят в силу только после сохранения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причина и история версий сохранятся. Изменения вступят в силу только после сохранения."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The reason and version history will be retained. Changes take effect when you save."
+          }
+        }
+      }
+    },
+    "Причина исправления": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причина исправления"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reason for correction"
+          }
+        }
+      }
+    },
+    "Проверено периодов по валютам": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверено периодов по валютам"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Period and currency combinations checked"
+          }
+        }
+      }
+    },
+    "Проверка последствий": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка последствий"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review impact"
+          }
+        }
+      }
+    },
+    "Разовые корректировки": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разовые корректировки"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-time adjustments"
+          }
+        }
+      }
+    },
+    "Расчёт на момент": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расчёт на момент"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculated as of"
+          }
+        }
+      }
+    },
+    "Расчётные суммы и остаток могут измениться. Записанные выплаты и разовые корректировки сохранятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расчётные суммы и остаток могут измениться. Записанные выплаты и разовые корректировки сохранятся."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated amounts and the balance may change. Recorded payments and one-time adjustments will be preserved."
+          }
+        }
+      }
+    },
+    "Сверяем периоды и начисления": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сверяем периоды и начисления"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking periods and earnings"
+          }
+        }
+      }
+    },
+    "Состав начислений": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состав начислений"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earnings breakdown"
+          }
+        }
+      }
+    },
+    "Сравните начисления и подтвердите последствия исправления.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сравните начисления и подтвердите последствия исправления."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare earnings and confirm the consequences of this correction."
+          }
+        }
+      }
+    },
+    "Сравнить начисления": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сравнить начисления"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compare earnings"
+          }
+        }
+      }
+    },
+    "Суммы и операции проверены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Суммы и операции проверены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I have reviewed the amounts and entries"
+          }
+        }
+      }
+    },
+    "Удалить черновик и выбрать": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить черновик и выбрать"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard draft and select"
+          }
+        }
+      }
+    },
+    "Удалить черновик и сменить версию?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить черновик и сменить версию?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard the draft and switch versions?"
+          }
+        }
+      }
+    },
+    "Укажите местные дату и время до начала первой версии. Ранее введённые версии сохранят свои границы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите местные дату и время до начала первой версии. Ранее введённые версии сохранят свои границы."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a local time before the first version takes effect. Existing versions will retain their effective dates."
+          }
+        }
+      }
+    },
+    "Укажите причину пересмотра прошлых начислений.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите причину пересмотра прошлых начислений."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the reason for revising past earnings."
+          }
+        }
+      }
+    },
+    "Указать начало до первой версии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Указать начало до первой версии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a start time before the first version"
+          }
+        }
+      }
+    },
+    "Учитываю необходимость повторного ввода": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учитываю необходимость повторного ввода"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I understand I need to re-enter these inputs"
+          }
+        }
+      }
+    },
+    "Что изменится": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что изменится"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What will change"
+          }
+        }
+      }
+    },
+    "Это время уже покрыто правилами. Выберите существующую версию для исправления.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это время уже покрыто правилами. Выберите существующую версию для исправления."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These dates are already covered. Select an existing version to correct."
+          }
+        }
+      }
+    },
+    "Этот экран меняет расчёт за прошлое время. Для новых ставок на будущее используйте «Правила оплаты».": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот экран меняет расчёт за прошлое время. Для новых ставок на будущее используйте «Правила оплаты»."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This screen changes past earnings. Use Pay rules to set future rates."
+          }
+        }
+      }
+    },
     "Пример с 20:00 до 08:00": {
       "extractionState": "manual",
       "localizations": {
