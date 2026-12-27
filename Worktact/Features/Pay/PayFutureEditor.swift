@@ -64,6 +64,9 @@ struct PayFutureContext {
     }
 
     static func message(_ error: any Error) -> LocalizedStringKey {
+        if error is PayFutureReview.PremiumConflict {
+            return "Измените условия или порядок совмещения доплат перед сохранением."
+        }
         if let issue = error as? PayFutureIssue { return issue.message }
         if error is PayTrackingIssue {
             return "Уточните окончание перерыва в истории смен, чтобы рассчитать заработок."
@@ -75,6 +78,7 @@ struct PayFutureContext {
 struct PayFutureCheck {
     var request: UUID?
     var failure: LocalizedStringKey?
+    var conflicts: [PayProjection.Conflict] = []
     var review: PayFutureReview?
     var consent: PayFutureConsent?
 
@@ -133,6 +137,9 @@ struct PayFutureVerification: View {
                 .accessibilityIdentifier("pay.future.review")
             }
             if let failure = check.failure { MonoWarning(failure) }
+            ForEach(Array(check.conflicts.enumerated()), id: \.offset) { _, conflict in
+                PayOverlapNotice(conflict: conflict)
+            }
         }
         .task(id: check.request) {
             guard let requestID = check.request else { return }
@@ -142,7 +149,8 @@ struct PayFutureVerification: View {
                 check = PayFutureCheck(review: result, consent: PayFutureConsent(reviewID: result.id))
             } catch {
                 guard !Task.isCancelled, check.request == requestID else { return }
-                check = PayFutureCheck(failure: PayFutureContext.message(error))
+                check = PayFutureCheck(failure: PayFutureContext.message(error),
+                                       conflicts: (error as? PayFutureReview.PremiumConflict)?.issues ?? [])
             }
         }
         if let review = check.review, review.change == change, let consent = Binding($check.consent) {

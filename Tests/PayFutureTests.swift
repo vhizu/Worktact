@@ -109,6 +109,59 @@ private extension PayFutureReview {
 }
 
 struct PayFutureTests {
+    @Test func reusingComponentIDsCannotHideANewForecastConflict() async throws {
+        var f = try FutureFixture()
+        f.now = hour(8)
+        let line = PayComponent<PayBase>(id: UUID(), formula: .hourly(try cash("100")))
+        let night = PayComponent<PayAddition>(id: UUID(), formula: .premium(requiring: [.night], rate: .hourly(try cash("20"))))
+        let day = PayComponent<PayAddition>(id: UUID(), formula: .premium(requiring: [.specialDay], rate: .hourly(try cash("10"))))
+        let rules = try PayRules(currency: PayCurrency("RUB"), rounding: .init(scale: 2, mode: .nearestEven),
+                                 overlap: .reject, bases: [line], additions: [night, day], deductions: [])
+        let first = PayTimeline.Version(id: UUID(), effective: hour(1), rules: rules, zone: "UTC",
+            night: NightBand(start: WallTime(hour: 22)!, end: WallTime(hour: 6)!), specialDays: [origin],
+            labels: [.init(component: line.id, text: "Base"), .init(component: night.id, text: "Night"),
+                     .init(component: day.id, text: "Special")])
+        let decision = PayTimeline.Change(id: UUID(), recorded: hour(0), retiring: nil,
+                                          replacement: first, historicalReason: nil)
+        try f.book.append(.init(id: decision.id, profile: f.profile.id, recorded: hour(0), entry: .change(decision)))
+        f.facts = [.init(id: UUID(), link: nil, stage: .active(start: hour(7), expectedEnd: hour(23), breaks: []))]
+        let page = try f.page()
+        let old = try page.projection(diagnoseOverlaps: true)
+        #expect(old.conflicts.map(\.version) == [first.id])
+        var draft = PayVersionDraft(zone: "UTC", currencyCode: "RUB", source: first, now: f.now)
+        draft.bases[0].amount = "200"
+        draft.confirmed = true
+        let proposed = try draft.version(forSaveAt: f.now)
+        #expect(try PayCheckSample(start: proposed.effective).evaluate(proposed).estimate.net == cash("2520"))
+        do {
+            _ = try await PayFutureReview.adding(proposed, to: page, read: f.reader)
+            Issue.record("A new version inherited a hidden forecast conflict")
+        } catch let failure as PayFutureReview.PremiumConflict {
+            #expect(failure.issues.map(\.version) == [proposed.id])
+            #expect(failure.issues.first?.labels == ["Night", "Special"])
+        }
+        // The old version still conflicts for half an hour. Its first
+        // error must not mask a second conflict in the next version.
+        var late = draft
+        late.effective = hour(22).addingTimeInterval(1800)
+        let delayed = try late.version(forSaveAt: f.now)
+        do {
+            _ = try await PayFutureReview.adding(delayed, to: page, read: f.reader)
+            Issue.record("The previous version masked a second collision")
+        } catch let failure as PayFutureReview.PremiumConflict {
+            #expect(failure.issues.map(\.version) == [delayed.id])
+            #expect(failure.issues.first?.labels == ["Night", "Special"])
+        }
+        draft.overlap = .stack
+        let corrected = try draft.version(forSaveAt: f.now)
+        let preview = try await PayFutureReview.adding(corrected, to: page, read: f.reader)
+        let event = try await preview.checkedEvent(page: page, current: corrected, read: f.reader)
+        try f.book.append(event)
+        let priced = try f.page().projection()
+        #expect(try priced.actual.settlement.gross == cash("110"))
+        #expect(try priced.combined?.settlement.gross == cash("3180"))
+    }
+
     @Test func newRateSplitsFutureWorkWithoutChangingPriorAllocations() async throws {
         var f = try FutureFixture()
         let first = try f.rate(0, "100")

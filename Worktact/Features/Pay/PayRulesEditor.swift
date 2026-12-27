@@ -11,6 +11,7 @@ struct PayRulesEditor: View {
     private let addition: PayAdditionContext?
     @State private var comparison: PayFutureReview.Addition?
     @State private var comparisonIssue: LocalizedStringKey?
+    @State private var forecastConflicts: [PayProjection.Conflict] = []
     @State private var retry = UUID()
 
     private struct ComparisonID: Equatable {
@@ -148,6 +149,7 @@ struct PayRulesEditor: View {
             guard let addition else { return }
             comparison = nil
             comparisonIssue = nil
+            forecastConflicts = []
             guard let version else { return }
             do {
                 try await Task.sleep(for: .milliseconds(250))
@@ -155,7 +157,10 @@ struct PayRulesEditor: View {
                 try Task.checkCancellation()
                 comparison = review
             } catch {
-                if !Task.isCancelled { comparisonIssue = PayFutureContext.message(error) }
+                if !Task.isCancelled {
+                    comparisonIssue = PayFutureContext.message(error)
+                    forecastConflicts = (error as? PayFutureReview.PremiumConflict)?.issues ?? []
+                }
             }
         }
         .task(id: request) {
@@ -361,6 +366,9 @@ struct PayRulesEditor: View {
                     PayAdditionReport(comparison: comparison, zone: zone)
                 } else if let comparisonIssue {
                     MonoWarning(comparisonIssue)
+                    ForEach(Array(forecastConflicts.enumerated()), id: \.offset) { _, conflict in
+                        PayOverlapNotice(conflict: conflict)
+                    }
                     Button("Повторить") { retry = UUID() }
                 } else {
                     ProgressView("Сверяем периоды и начисления")

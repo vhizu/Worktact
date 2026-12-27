@@ -3,6 +3,10 @@ import Foundation
 /// A before/after comparison uses the same work, periods, currency and instant.
 /// No mutation escapes this preview. The store still compares PayRevision.
 struct PayFutureReview: Sendable {
+    struct PremiumConflict: Error, Equatable, Sendable {
+        let issues: [PayProjection.Conflict]
+    }
+
     struct Impact: Identifiable, Equatable, Sendable {
         let id: PayBook.Window
         let calendarNumber: Int
@@ -147,6 +151,27 @@ struct PayFutureReview: Sendable {
               a.milliseconds == b.milliseconds, a.uncovered == b.uncovered,
               a.settlement.paid == b.settlement.paid,
               a.components.isEmpty || a.settlement == b.settlement else { throw PayFutureIssue.actualChanged }
+        if case .calculation(.overlappingPremiums) = new.forecastIssue {
+            // Component IDs survive copying a rule into a new version. The
+            // first strict error can also hide a second, unrelated overlap.
+            // Exempt only an unchanged conflict on a subset of the same hours.
+            func diagnose(_ book: PayBook) throws -> [PayProjection.Component] {
+                let view = try PayProjection(book: book, bucket: bucket, source: page.work, asOf: page.now,
+                                             diagnoseOverlaps: true)
+                guard let combined = view.combined else { throw PayCorrectionIssue.invalidAfter }
+                return combined.components.filter { $0.conflict != nil }
+            }
+            let prior = try diagnose(page.book)
+            let proposed = try diagnose(after)
+            guard !proposed.isEmpty else { throw PayCorrectionIssue.invalidAfter }
+            let introduced = proposed.filter { part in
+                !prior.contains { earlier in
+                    earlier.version == part.version && earlier.conflict == part.conflict
+                        && part.paid.excluding(earlier.paid).spans.isEmpty
+                }
+            }.compactMap(\.conflict)
+            if !introduced.isEmpty { throw PremiumConflict(issues: introduced) }
+        }
         if let failure = new.forecastIssue, failure != old.forecastIssue { throw PayCorrectionIssue.invalidAfter }
 
         func coverage(_ book: PayBook, _ version: UUID) -> [WorkInterval] {

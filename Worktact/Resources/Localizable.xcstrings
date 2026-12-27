@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Измените условия или порядок совмещения доплат перед сохранением.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Измените условия или порядок совмещения доплат перед сохранением."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the premium conditions or how they combine before saving."
+          }
+        }
+      }
+    },
     "Данные предыдущей версии применяются в новых границах. Проверьте выработку, единицы и условия доплат.": {
       "extractionState": "manual",
       "localizations": {
