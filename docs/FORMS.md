@@ -1,6 +1,6 @@
 # Structured forms
 
-This Foundation-only library covers the schema, validated answers and versioned columns. It creates no journal rows, files, notifications or database connections.
+The forms library covers the schema, validated answers and versioned columns. The Workspace feature uses it for the editor, preview, entry, history and export.
 
 ## Input
 
@@ -22,4 +22,6 @@ Migration requires an explicit target version of the same template and profile. 
 
 Build `FormTable` from distinct snapshots for a selected range. It preserves input order and separates revisions even when a field ID survives. Feed one entry at a time. Include journal, profile, template and version identifiers in the common export columns so a row of optional blank answers remains attributable. Treat all returned cells and headings as untrusted text and apply spreadsheet formula protection and CSV escaping downstream. Attachment references require a separate archive.
 
-The persistence layer must verify profile ownership, attachment availability, immutable version identity, schema lineage, size budgets and optimistic revisions before an atomic write. The UI must preserve unfinished input separately from validated answers. These checks, native UI, file export and device tests remain integration work.
+WorkspaceWriter checks ownership and expected versions before committing. WorkspaceLedger reads each revision, including old field definitions. Attachment writes stage a fresh sanitized photo and a recovery marker before linking the event. An uncommitted entry keeps its files in the current editing session. Full backup includes the referenced images. Journal CSV contains references.
+
+Shift selection and checklist history use pages tied to a profile and revision. A selected shift stays available to its draft outside the recent page. Scheduled starts use the rule's local day and slot identity. A shift and its prompted start share a key. Automatic recovery excludes disabled and archived intervals. Every normal pass can create up to twelve runs. Republishing completes outstanding work under the prior version in the same transaction. Check the native recovery and image paths on both simulators and a device.
