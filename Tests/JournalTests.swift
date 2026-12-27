@@ -49,6 +49,47 @@ struct JournalTests {
         #expect(nested.title(first.reference) != nested.title(lookalike.reference))
     }
 
+    @Test func localizedMenuCommandsAndSavedReferencesCannotBeConfusedWithCatalogItems() throws {
+        let prior = try JournalItem(id: UUID(), profile: owner, kind: .object,
+                                    detail: .init(title: "Bench", assetCode: "Q10"))
+        for name in ["Не указано", "Not set", "Выберите объект", "Choose an object",
+                     "В записи · Bench · Q10", "In this entry · Bench · Q10", "Все категории", "All categories"] {
+            let caption = name.uppercased().replacingOccurrences(of: " ", with: "  ")
+            let item = try JournalItem(id: UUID(), profile: owner, kind: .object, detail: .init(title: caption))
+            let choices = JournalChoices([item, prior], original: prior.reference, reserving: [name])
+            #expect(choices.title(item.reference) == "#\(item.id.uuidString.prefix(8)) · \(caption)")
+            #expect(choices.title(prior.reference) == "Bench · Q10")
+        }
+    }
+
+    @Test func historicalCodesRemainDistinctInTheJournalAndSearchAcceptsTheVisibleLabel() throws {
+        let detail = JournalItem.Detail(title: "Bench", assetCode: "Q20")
+        let a = try #require(UUID(uuidString: "AAAA0000-0000-4000-8000-000000000001"))
+        let b = try #require(UUID(uuidString: "BBBB0000-0000-4000-8000-000000000002"))
+        let prior = try JournalItem(id: a, profile: owner, kind: .object, detail: detail)
+        let next = try JournalItem(id: b, profile: owner, kind: .object, detail: detail)
+        let context = JournalContext(profile: owner, catalog: [prior.id: prior, next.id: next])
+        let rows = try [prior, next].map { item in
+            var draft = note("Inspection")
+            draft.object = .selected(item.reference)
+            return try JournalRecord(id: UUID(), draft: draft, now: now, in: context)
+        }.sorted { JournalQuery.Position($0) > JournalQuery.Position($1) }
+        let replacements = try [prior, next].map {
+            try $0.updating(.init(title: $0.id.uuidString), archived: false, expected: 1)
+        }
+        let labels = JournalChoices(replacements, records: rows)
+        let first = labels.title(prior.reference)
+        #expect(first.hasPrefix("#") && first != labels.title(next.reference))
+        for term in [first, "#" + prior.id.uuidString, "#" + String(prior.id.uuidString.prefix(8))] {
+            let filtered = try JournalQuery(profile: owner, text: term)
+                .page(from: rows, generation: 1, limit: 10, scanLimit: 10)
+            #expect(filtered.records.compactMap { $0.draft.object?.reference } == [prior.reference])
+        }
+        let all = try JournalQuery(profile: owner, text: "Bench · Q20")
+            .page(from: rows, generation: 1, limit: 10, scanLimit: 10)
+        #expect(all.records == rows)
+    }
+
     @Test func noteOutsideShiftBecomesLinkedOnlyOnConfirmedEdit() throws {
         let shift = UUID()
         var context = JournalContext(profile: owner)

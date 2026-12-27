@@ -65,9 +65,17 @@ struct JournalQuery: Equatable, Sendable {
         let names = [value.title, value.text, value.category?.title, value.object?.title,
                      value.object?.reference?.assetCode, value.form?.version.schema.title]
         // A short query like "a" must not match most UUIDs.
-        if let linked = value.object?.reference, needle.utf8.count >= 8,
-           folded(linked.id.uuidString).hasPrefix(needle) { return true }
         if names.compactMap({ $0 }).contains(where: { folded($0).contains(needle) }) { return true }
+        for linked in [value.object?.reference, value.category].compactMap({ $0 }) {
+            let caption = folded(linked.caption)
+            if caption.contains(needle) { return true }
+            let prefix = needle.hasPrefix("#") ? String(needle.dropFirst()) : needle
+            if prefix.utf8.count >= 8 {
+                let full = folded(linked.id.uuidString)
+                if full.hasPrefix(prefix) || prefix == full + " · " + caption ||
+                    prefix == String(full.prefix(8)) + " · " + caption { return true }
+            }
+        }
         if let entry = value.form {
             let values = try FormTable.searchValues(for: entry, locale: locale)
             for value in values where folded(value).contains(needle) { return true }

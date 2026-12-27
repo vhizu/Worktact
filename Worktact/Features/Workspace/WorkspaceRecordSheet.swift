@@ -291,6 +291,7 @@ private struct WorkspaceInstantControl: View {
 }
 
 private struct WorkspaceReferencePicker: View {
+    @Environment(\.locale) private var locale
     enum Choice: Hashable { case none, original, current(UUID) }
     let snapshot: WorkspaceSnapshot
     let kind: JournalReference.Kind
@@ -300,7 +301,9 @@ private struct WorkspaceReferencePicker: View {
     private var title: LocalizedStringKey { kind == .category ? "Категория" : "Карточка объекта" }
 
     var body: some View {
-        let labels = JournalChoices(snapshot.catalog, original: original)
+        let none = String(localized: "Не указано", locale: locale)
+        let saved = original.map { String(localized: "В записи · \($0.caption)", locale: locale) }
+        let labels = JournalChoices(snapshot.catalog, original: original, reserving: [none, saved].compactMap { $0 })
         Picker(title, selection: Binding(get: {
             guard let selection else { return Choice.none }
             return selection == original ? .original : .current(selection.id)
@@ -312,14 +315,15 @@ private struct WorkspaceReferencePicker: View {
                 selection = snapshot.catalog.first { $0.id == id && $0.kind == kind && !$0.archived }?.reference
             }
         })) {
-            Text("Не указано").tag(Choice.none)
-            if let original {
-                Text("В записи · \(labels.title(original))").tag(Choice.original)
+            Text(verbatim: none).tag(Choice.none)
+            if let saved {
+                Text(verbatim: saved).tag(Choice.original)
             }
             ForEach(snapshot.catalog.filter { $0.kind == kind && !$0.archived && $0.reference != original }) { item in
                 Text(verbatim: labels.title(item.reference)).tag(Choice.current(item.id))
             }
         }
         .accessibilityIdentifier(kind == .category ? "workspace.record.category" : "workspace.record.object")
+        if let selection { WorkspaceReferenceDetail(item: selection) }
     }
 }

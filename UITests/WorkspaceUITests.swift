@@ -104,28 +104,39 @@ private final class WorkspaceJourney {
             if code == "Q20" { capture("wsItemCode") }
             commitOuter()
         }
-        tap(button("workspace.new"), towardTop: true)
-        enter(input("workspace.record.title", label: "Заголовок"), "Inspection")
-        tap(button("workspace.record.objectMode"))
-        let mode = button("Из справочника")
-        visible(mode)
-        mode.tap()
-        tap(button("workspace.record.object"))
-        let selected = button("Bench · Q20")
-        visible(selected)
-        XCTAssertTrue(button("Bench · Q10").exists)
-        capture("wsItemOptions")
-        selected.tap()
-        commitOuter()
+        for code in ["Q10", "Q20"] {
+            tap(button("workspace.new"), towardTop: true)
+            enter(input("workspace.record.title", label: "Заголовок"), "Inspection")
+            tap(button("workspace.record.objectMode"))
+            let mode = button("Из справочника")
+            visible(mode)
+            mode.tap()
+            tap(button("workspace.record.object"))
+            let selected = button("Bench · " + code)
+            visible(selected)
+            XCTAssertTrue(button("Bench · Q10").exists)
+            XCTAssertTrue(button("Bench · Q20").exists)
+            if code == "Q20" { capture("wsItemOptions") }
+            selected.tap()
+            let chosen = app.descendants(matching: .any).matching(identifier: "workspace.reference.code").firstMatch
+            reveal(chosen, inspect: true)
+            XCTAssertEqual(chosen.value as? String, code)
+            if code == "Q20" { capture("wsItemIdentity") }
+            commitOuter()
+        }
     }
 
     func searchEquipment() {
-        tap(button("workspace.filters"))
+        reveal(row("Q10"))
+        reveal(row("Q20"), towardTop: true)
+        tap(button("workspace.filters"), towardTop: true)
         enter(input("workspace.filter.text", label: "Поиск по журналу"), "q20")
         commitOuter()
-        let linked = row("Inspection")
+        let linked = row("Q20")
         reveal(linked)
         XCTAssertEqual(rows.count, 1)
+        XCTAssertTrue(linked.label.contains("Inspection"))
+        XCTAssertFalse(row("Q10").exists)
         XCTAssertTrue(linked.label.contains("Bench · Q20"))
         XCTAssertFalse(linked.label.contains("Q10"))
         capture("wsItemResult")

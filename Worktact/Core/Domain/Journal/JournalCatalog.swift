@@ -86,12 +86,13 @@ struct JournalChoices: Sendable {
     private let collisions: Set<String>
     private let reservePrefix: Bool
 
-    init(_ catalog: [JournalItem], original: JournalReference? = nil) {
+    init(_ catalog: [JournalItem], original: JournalReference? = nil, reserving captions: [String] = [],
+         records: [JournalRecord] = []) {
         var ids = [String: Set<UUID>]()
         var prefixes = [String: UUID]()
         var collisions = Set<String>()
         func include(_ item: JournalReference) {
-            ids[Self.key(item), default: []].insert(item.id)
+            ids[Self.key(item.caption), default: []].insert(item.id)
             let short = String(item.id.uuidString.prefix(8))
             if let previous = prefixes.updateValue(item.id, forKey: short), previous != item.id {
                 collisions.insert(short)
@@ -99,20 +100,24 @@ struct JournalChoices: Sendable {
         }
         catalog.forEach { include($0.reference) }
         if let original { include(original) }
-        repeated = Set(ids.compactMap { $0.value.count > 1 ? $0.key : nil })
+        for record in records {
+            if let object = record.draft.object?.reference { include(object) }
+            if let category = record.draft.category { include(category) }
+        }
+        repeated = Set(ids.compactMap { $0.value.count > 1 ? $0.key : nil }).union(captions.map(Self.key))
         reservePrefix = ids.keys.contains { $0.hasPrefix("#") }
         self.collisions = collisions
     }
 
     func title(_ reference: JournalReference) -> String {
-        guard reservePrefix || repeated.contains(Self.key(reference)) else { return reference.caption }
+        guard reservePrefix || repeated.contains(Self.key(reference.caption)) else { return reference.caption }
         let short = String(reference.id.uuidString.prefix(8))
         let code = collisions.contains(short) ? reference.id.uuidString : short
         return "#" + code + " · " + reference.caption
     }
 
-    private static func key(_ item: JournalReference) -> String {
-        item.caption.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func key(_ caption: String) -> String {
+        caption.split(whereSeparator: \.isWhitespace).joined(separator: " ")
             .folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 }

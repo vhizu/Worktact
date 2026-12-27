@@ -101,11 +101,13 @@ struct WorkspaceFilterSheet: View {
         .environment(\.calendar, Calendar(identifier: .gregorian))
     }
 
+    @ViewBuilder
     private func itemPicker(_ kind: JournalReference.Kind, selection: Binding<UUID?>, title: LocalizedStringKey) -> some View {
-        let labels = JournalChoices(snapshot.catalog)
-        return Picker(title, selection: selection) {
-            if kind == .category { Text("Все категории").tag(nil as UUID?) }
-            else { Text("Выберите объект").tag(nil as UUID?) }
+        let none = kind == .category ? String(localized: "Все категории", locale: locale)
+            : String(localized: "Выберите объект", locale: locale)
+        let labels = JournalChoices(snapshot.catalog, reserving: [none])
+        Picker(title, selection: selection) {
+            Text(verbatim: none).tag(nil as UUID?)
             ForEach(snapshot.catalog.filter { $0.kind == kind }) { row in
                 if row.archived {
                     Label { Text(verbatim: labels.title(row.reference)) } icon: { Image(systemName: "archivebox") }
@@ -114,6 +116,10 @@ struct WorkspaceFilterSheet: View {
                     Text(verbatim: labels.title(row.reference)).tag(Optional(row.id))
                 }
             }
+        }
+        if let id = selection.wrappedValue,
+           let item = snapshot.catalog.first(where: { $0.id == id && $0.kind == kind }) {
+            WorkspaceReferenceDetail(item: item.reference)
         }
     }
 }

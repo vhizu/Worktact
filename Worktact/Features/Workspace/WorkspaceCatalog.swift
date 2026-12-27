@@ -1,5 +1,33 @@
 import SwiftUI
 
+/// A menu can truncate its selected value. Keep the full identity available
+/// at every text size, including for a snapshot of an older revision.
+struct WorkspaceReferenceDetail: View {
+    let item: JournalReference
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Mono.Space.tight) {
+            Text(verbatim: item.title)
+            if let code = item.assetCode {
+                LabeledContent("Инвентарный код") { Text(verbatim: code) }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(Text("Инвентарный код"))
+                    .accessibilityValue(Text(verbatim: code))
+                    .accessibilityIdentifier("workspace.reference.code")
+            }
+            LabeledContent("Идентификатор") {
+                Text(verbatim: item.id.uuidString).monospacedDigit()
+            }
+            .foregroundStyle(Mono.muted)
+        }
+        .font(Mono.detail)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .textSelection(.enabled)
+        .privacySensitive()
+    }
+}
+
 struct WorkspaceItemSheet: View {
     let snapshot: WorkspaceSnapshot
     let kind: JournalReference.Kind

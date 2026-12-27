@@ -105,13 +105,14 @@ struct WorkspaceJournalSections: View {
                         .accessibilityIdentifier("workspace.journal.empty")
                 }
             } else {
+                let labels = JournalChoices(model.snapshot.catalog, records: page.records)
                 ForEach(groups(page.records)) { group in
                     Section {
                         ForEach(group.records) { record in
                             Button {
                                 model.open(.record(record, shift: nil, form: nil))
                             } label: {
-                                WorkspaceJournalRow(record: record)
+                                WorkspaceJournalRow(record: record, labels: labels)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("workspace.journal.row.\(record.id)")
@@ -161,6 +162,7 @@ struct WorkspaceJournalSections: View {
 
 private struct WorkspaceJournalRow: View {
     let record: JournalRecord
+    let labels: JournalChoices
     @Environment(\.locale) private var locale
 
     private var heading: Text {
@@ -179,9 +181,9 @@ private struct WorkspaceJournalRow: View {
                 Spacer()
                 Text(draft.occurred, style: .time).font(Mono.detail).monospacedDigit()
             }
-            if let category = draft.category { Text(verbatim: category.title).font(Mono.detail) }
+            if let category = draft.category { Text(verbatim: labels.title(category)).font(Mono.detail) }
             if let object = draft.object {
-                Label { Text(verbatim: object.reference?.caption ?? object.title) } icon: { Image(systemName: "shippingbox") }
+                Label { Text(verbatim: object.reference.map(labels.title) ?? object.title) } icon: { Image(systemName: "shippingbox") }
                     .font(Mono.detail)
             }
             if !draft.text.isEmpty {
