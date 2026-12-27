@@ -64,6 +64,7 @@ struct RootView: View {
         .environment(session)
         .preferredColorScheme(session.state.preferences.theme.scheme)
         .tint(session.state.preferences.accent.color)
+        .toggleStyle(SwitchToggleStyle(tint: session.state.preferences.accent.switchTint))
         .sensoryFeedback(.success, trigger: session.successfulWrites) { _, _ in
             session.state.preferences.haptics
         }
