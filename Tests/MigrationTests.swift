@@ -34,6 +34,8 @@ struct MigrationTests {
         try inspect { db in
             let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
             #expect(count == 3)
+            let diagnostic = Diagnostics(version: "1.0", build: "42", backupIssue: false)
+            #expect(diagnostic.report.contains("\nschema=\(count)\n"))
             let installed = try integer(db, "SELECT count(*) FROM sqlite_master WHERE name='actualShift'")
             #expect(installed == 1)
         }

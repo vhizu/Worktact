@@ -19,12 +19,16 @@ struct Diagnostics: Sendable {
         return value
     }
 
+    // Count installed database migrations, independently of the backup file format.
+    // MigrationTests checks this value against the live migration ledger.
+    private static let databaseSchemaVersion = 3
+
     var report: String {
         """
         Worktact
         version=\(version)
         build=\(build)
-        schema=1
+        schema=\(Self.databaseSchemaVersion)
         backupWarning=\(backupIssue)
         """
     }
