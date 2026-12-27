@@ -44,6 +44,74 @@ struct ModuleStoreTests {
         return try await source.savePay(event, expected: selected.revision)
     }
 
+    @Test(arguments: [false, true])
+    func overtimeInputsRepriceAtCommitAndStayEditableWhenNightStarts(delayed: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, _) = try await store()
+        let page = try await source.payPage(owner.id, request: PayRequest())
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: .monthly(startDay: 1), payments: [])
+        let event = PayEvent(id: calendar.id, profile: owner.id, recorded: page.now, entry: .calendar(calendar, credit: .end))
+        _ = try await source.savePay(event, expected: page.revision)
+        let selected = try await source.payPage(owner.id, request: PayRequest())
+        let currency = try PayCurrency("RUB")
+        func cash(_ text: String) throws -> PayMoney { try PayMoney(amount: PayNumber(text), currency: currency) }
+        let base = try PayComponent<PayBase>(id: UUID(), formula: .hourly(cash("100")))
+        let night = try PayComponent<PayAddition>(id: UUID(), formula: .premium(requiring: [.night], rate: .hourly(cash("20"))))
+        let extra = try PayComponent<PayAddition>(id: UUID(), formula: .premium(requiring: [.overtime], rate: .hourly(cash("10"))))
+        let rules = try PayRules(currency: currency, rounding: .init(scale: 2, mode: .nearestEven),
+                                 overlap: .reject, bases: [base], additions: [night, extra], deductions: [])
+        let version = PayTimeline.Version(id: UUID(), effective: Fixed(hour: 1).now(), rules: rules, zone: "UTC",
+            night: try NightBand(start: #require(WallTime(hour: 22)), end: #require(WallTime(hour: 6))), specialDays: [],
+            labels: [.init(component: base.id, text: "Base"), .init(component: night.id, text: "Night"),
+                     .init(component: extra.id, text: "Overtime")])
+        let change = PayTimeline.Change(id: UUID(), recorded: page.now, retiring: nil, replacement: version, historicalReason: nil)
+        let add = PayEvent(id: change.id, profile: owner.id, recorded: page.now, entry: .change(change))
+        _ = try await source.savePay(add, expected: selected.revision)
+        let early = LocalRepository(root: root, clock: Fixed(hour: 21))
+        _ = try await early.open()
+        let ready = try await early.refreshTracking()
+        let policy = try #require(ready.snapshot.policies[owner.id])
+        let start = TrackingOperation.start(plan: nil, at: Fixed(hour: 20).now(), until: nil)
+        _ = try await early.perform(.init(policy: policy, operation: start), revision: ready.state.revision)
+        let preview = try await early.payPage(owner.id, request: PayRequest())
+        let input = PayInputs(version: version.id, fields: [.afterPaidMilliseconds(3_600_000)])
+        let saved = try preview.factors(input)
+        #expect(try preview.projection(adding: saved).actual.settlement.gross == cash("100"))
+        if !delayed { _ = try await early.savePay(saved, expected: preview.revision) }
+        let late = LocalRepository(root: root, clock: Fixed(hour: 23))
+        _ = try await late.open()
+        if delayed {
+            let queued = PayEvent(id: saved.id, profile: saved.profile, recorded: Fixed(hour: 23).now(), entry: saved.entry)
+            await #expect(throws: PayError.overlappingPremiums([night.id, extra.id])) {
+                try await late.savePay(queued, expected: preview.revision)
+            }
+        }
+        let active = try await late.payPage(owner.id, request: PayRequest())
+        if delayed {
+            #expect(active.revision == preview.revision)
+            #expect(active.book == preview.book)
+        } else {
+            let diagnosis = try active.projection(diagnoseOverlaps: true)
+            let part = try #require(diagnosis.actual.components.first)
+            #expect(part.conflict?.labels == ["Night", "Overtime"])
+            #expect(diagnosis.actual.settlement.gross == nil)
+            let prior = try #require(active.book.factors(for: diagnosis.bucket, version: part.version.id))
+            let draft = PayFactorsDraft(component: part, stored: prior.value)
+            #expect(try draft.validated() == input)
+        }
+        let correction = try active.factors(.init(version: version.id, fields: [.afterPaidMilliseconds(14_400_000)]))
+        _ = try await late.savePay(correction, expected: active.revision)
+        let final = try await late.payPage(owner.id, request: PayRequest())
+        #expect(try final.projection().actual.settlement.gross == cash("320"))
+        #expect(final.work.facts.map(\.id) == active.work.facts.map(\.id))
+        let fact = try #require(final.work.facts.first)
+        guard case .active(let began, nil, let rests) = fact.stage else {
+            Issue.record("The original open shift must be preserved")
+            return
+        }
+        #expect(began == Fixed(hour: 20).now() && rests.isEmpty)
+    }
+
     @Test func trackingDrivesSeparateChecklistRunsAndPreservesTheyAreUniqueAfterRestart() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let (source, owner, state) = try await store()

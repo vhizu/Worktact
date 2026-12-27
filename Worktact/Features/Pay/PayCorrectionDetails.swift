@@ -19,6 +19,11 @@ struct PayCorrectionDetails: View {
             }
         }
         Section("Подтверждение исправления") {
+            if review.hasConflicts {
+                MonoWarning("В прежних правилах пересекались несовместимые надбавки. Неопределённые суммы оставлены без значения.")
+                Toggle("Проверены периоды с конфликтом надбавок", isOn: $consent.unavailableTotals)
+                    .accessibilityIdentifier("pay.correction.overlap")
+            }
             if review.ongoing {
                 MonoWarning("Смена продолжается. Сравнение показано на момент проверки. До сохранения сумма за отработанное время может вырасти.")
                 Toggle("Учитываю время работы до сохранения", isOn: $consent.ongoingWork)
@@ -90,6 +95,9 @@ private struct PayCorrectionPeriodView: View {
 
     @ViewBuilder private func amounts(_ title: LocalizedStringKey, _ sums: PayCorrectionReview.Amounts) -> some View {
         Text(title).font(Mono.action).accessibilityAddTraits(.isHeader)
+        ForEach(Array(sums.conflicts.enumerated()), id: \.offset) { _, issue in
+            PayOverlapNotice(conflict: issue)
+        }
         if sums.uncovered { MonoWarning("Для части отработанного времени нет правил оплаты.") }
         PayReviewLine("Оплачиваемое время") {
             Text(Duration.milliseconds(sums.milliseconds),
@@ -116,6 +124,22 @@ private struct PayCorrectionPeriodView: View {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+struct PayOverlapNotice: View {
+    let conflict: PayProjection.Conflict
+    var body: some View {
+        VStack(alignment: .leading, spacing: Mono.Space.tight) {
+            if conflict.forecast {
+                MonoWarning("В прогнозе пересекаются несовместимые доплаты.")
+            } else {
+                MonoWarning("Надбавки пересекаются. Сумма за отработанное время не определена.")
+            }
+            ForEach(Array(conflict.labels.enumerated()), id: \.offset) { _, label in
+                Text(verbatim: label).font(Mono.action).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

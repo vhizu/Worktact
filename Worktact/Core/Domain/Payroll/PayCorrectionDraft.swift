@@ -16,6 +16,7 @@ struct PayCorrectionDraft: Equatable, Sendable {
     var recipe: PayVersionDraft
     var start = PayPostingTime()
     var reason = ""
+    var reviewConflicts = false
 
     init(page: PayPage, target: PayTimeline.Version?) {
         self.target = target
@@ -77,9 +78,11 @@ struct PayCorrectionConsent: Equatable, Sendable {
     var previousAmounts = false
     var incomplete = false
     var ongoingWork = false
+    var unavailableTotals = false
 
     func authorizes(_ review: PayCorrectionReview) -> Bool {
         reviewID == review.id && changeHistory
+            && (!review.hasConflicts || unavailableTotals)
             && (!review.hasInputs || previousInputs)
             && (!review.hasAmounts || previousAmounts)
             && (!review.incomplete || incomplete)

@@ -39,6 +39,9 @@ struct PayHome: View {
                     MonoWarning("Дата архивирования неизвестна. В этом периоде план и начисления за полный период могут быть неполными. Проверьте записи и выплаты.")
                 }
                 if page.window.calendar != nil { controls(page) }
+                if let diagnosis = screen.diagnosis {
+                    conflictDetails(screen, diagnosis: diagnosis)
+                }
                 if let value = screen.value {
                     PayOverview(value: value, asOf: page.now)
                     NavigationLink {
@@ -53,7 +56,7 @@ struct PayHome: View {
                         if !page.work.pendingBreaks.isEmpty {
                             MonoWarning("Уточните окончание перерыва в истории смен, чтобы рассчитать заработок.")
                             NavigationLink("История смен") { WorkHistory(profile: profile) }
-                        } else {
+                        } else if screen.diagnosis == nil {
                             MonoWarning("Расчёт недоступен. Проверьте часы, пересечения доплат и точность сумм.")
                         }
                     }
@@ -192,6 +195,34 @@ struct PayHome: View {
         }.disabled(day == nil).accessibilityLabel(Text(title))
     }
 
+    @ViewBuilder private func conflictDetails(_ screen: PayScreen, diagnosis: PayProjection) -> some View {
+        Section("Конфликт надбавок") {
+            ForEach(Array(diagnosis.conflicts.enumerated()), id: \.offset) { _, conflict in
+                PayOverlapNotice(conflict: conflict)
+            }
+            if screen.value == nil {
+                PayAmountRow("Выплачено за период", diagnosis.actual.settlement.paid)
+            }
+            if !profile.archived {
+                let parts = diagnosis.combined?.components ?? diagnosis.actual.components
+                ForEach(parts.filter { $0.conflict != nil }, id: \.version.id) { part in
+                    if let zone = TimeZone(identifier: part.version.zone) {
+                        PayReviewLine("Начало действия") { PayEventText(instant: part.version.effective, zone: zone) }
+                    }
+                    if !PayCheckField.fields(part.version.rules).isEmpty {
+                        Button("Проверить данные версии", systemImage: "pencil") {
+                            modal = PayModal(screen, .factors(part))
+                        }
+                        .accessibilityIdentifier("pay.conflict.inputs")
+                    }
+                }
+                Text("Проверьте условия доплат. Чтобы изменить порядок совмещения, откройте исправление прошлых правил или измените будущую версию.")
+                    .font(Mono.detail)
+            }
+        }
+        .disabled(loading)
+    }
+
     private func onboarding(_ screen: PayScreen) -> some View {
         Section {
             if screen.page.window.calendar == nil {
@@ -241,12 +272,18 @@ struct PayScreen: Sendable {
     let page: PayPage
     let value: PayProjection?
     let options: [PayPeriodOption]?
+    let diagnosis: PayProjection?
 
     @concurrent static func prepare(_ page: PayPage) async throws -> PayScreen {
         let value: PayProjection? = page.window.bucket == nil ? nil : (try? page.projection())
+        let diagnosis: PayProjection?
+        if page.window.bucket != nil, value == nil || value?.forecastIssue != nil,
+           let check = try? page.projection(diagnoseOverlaps: true), !check.conflicts.isEmpty {
+            diagnosis = check
+        } else { diagnosis = nil }
         let options = try? page.window.postingOptions(book: page.book, locale: .current)
         try Task.checkCancellation()
-        return PayScreen(page: page, value: value, options: options)
+        return PayScreen(page: page, value: value, options: options, diagnosis: diagnosis)
     }
 }
 
@@ -322,7 +359,9 @@ private struct PayPresentation: View {
                 let previous = page.book.factors(for: bucket, version: component.version.id)?.value
                 let draft = PayFactorsDraft(component: component, stored: previous)
                 PayFactorsSheet(profile: profile.name, title: option.title, draft: draft) { input in
-                    try page.projection(adding: page.factors(input))
+                    let checked = try page.projection(adding: page.factors(input), diagnoseOverlaps: true)
+                    try checked.checkInputs(for: input.version)
+                    return checked
                 } save: { input in
                     do {
                         let event = try page.factors(input)

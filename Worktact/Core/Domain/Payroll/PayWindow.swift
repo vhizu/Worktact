@@ -153,14 +153,15 @@ struct PayPage: Sendable {
         }
     }
 
-    func projection(adding item: PayEvent? = nil) throws -> PayProjection {
+    func projection(adding item: PayEvent? = nil, diagnoseOverlaps: Bool = false) throws -> PayProjection {
         guard let bucket = window.bucket else { throw PayBook.Issue.unknownPeriod }
         var sample = book
         if let item {
             guard !profile.archived else { throw PayBook.Issue.wrongProfile }
             try sample.append(item)
         }
-        return try PayProjection(book: sample, bucket: bucket, source: work, asOf: now)
+        return try PayProjection(book: sample, bucket: bucket, source: work, asOf: now,
+                                 diagnoseOverlaps: diagnoseOverlaps)
     }
 
     func report() throws -> PayStatement {

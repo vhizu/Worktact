@@ -11,6 +11,7 @@ struct PayFactorsSheet: View {
     @State private var initial: PayFactorsDraft
     @State private var preview: Preview?
     @State private var error: LocalizedStringKey?
+    @State private var conflicts: [String] = []
     @State private var confirmed = false
     @State private var calculating = false
 
@@ -51,8 +52,14 @@ struct PayFactorsSheet: View {
                     .disabled(calculating || draft == initial)
                 if calculating { ProgressView() }
                 if let error { MonoWarning(error) }
+                ForEach(Array(conflicts.enumerated()), id: \.offset) { _, name in
+                    Text(verbatim: name).font(Mono.action)
+                }
                 if let preview {
                     let next = preview.result
+                    ForEach(Array(next.conflicts.enumerated()), id: \.offset) { _, conflict in
+                        PayOverlapNotice(conflict: conflict)
+                    }
                     PayAmountRow("Начислено до удержаний", next.actual.settlement.gross)
                     PayAmountRow("Ожидается на руки", next.actual.settlement.net)
                     PayAmountRow("Прогноз с учётом факта", next.combined?.settlement.gross)
@@ -63,6 +70,7 @@ struct PayFactorsSheet: View {
         .environment(\.timeZone, TimeZone(identifier: draft.version.zone) ?? .gmt)
         .onChange(of: draft) { _, _ in
             error = nil
+            conflicts = []
             preview = nil
             confirmed = false
         }
@@ -79,6 +87,7 @@ struct PayFactorsSheet: View {
         calculating = true
         preview = nil
         error = nil
+        conflicts = []
         confirmed = false
         Task {
             defer { calculating = false }
@@ -88,6 +97,11 @@ struct PayFactorsSheet: View {
                     return try Preview(values: values, result: evaluate(values))
                 }.value
                 if draft == current { preview = result }
+            } catch PayError.overlappingPremiums(let ids) {
+                if draft == current {
+                    self.error = "На одни часы претендуют несколько надбавок. Измените условия или порядок совмещения."
+                    conflicts = draft.version.labels.filter { ids.contains($0.component) }.map(\.text)
+                }
             } catch {
                 if draft == current { self.error = "Проверьте числа, доли и границы интервалов. Начисления не изменены." }
             }

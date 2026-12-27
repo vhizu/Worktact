@@ -377,6 +377,69 @@ struct PayCorrectionTests {
         }
     }
 
+    @Test func repairingAnOverlapPreservesPaymentsAndNeedsExplicitConsent() async throws {
+        var f = try CorrectionFixture()
+        let old = try f.rate("100", conflicting: true)
+        f.worked(22, 23)
+        let bucket = try #require(f.page().window.bucket)
+        try f.receipt(to: bucket)
+        let page = try f.page()
+        let strict = PayError.overlappingPremiums(old.rules.additions.map(\.id))
+        #expect(throws: strict) { try page.projection() }
+        let diagnosis = try page.projection(diagnoseOverlaps: true)
+        #expect(diagnosis.actual.settlement.gross == nil)
+        #expect(diagnosis.actual.milliseconds == 3_600_000)
+        #expect(diagnosis.conflicts.first?.labels == ["Rate", "Rate"])
+        #expect(throws: strict) { try diagnosis.checkInputs(for: old.id) }
+        var draft = try f.draft(old, "100")
+        draft.recipe.overlap = .stack
+        await #expect(throws: PayCorrectionIssue.invalidBefore) {
+            try await PayCorrectionReview.prepare(page: page, draft: draft, read: f.reader)
+        }
+        draft.reviewConflicts = true
+        let review = try await PayCorrectionReview.prepare(page: page, draft: draft, read: f.reader)
+        let firstDay = try #require(review.impacts.first)
+        #expect(review.hasConflicts)
+        #expect(firstDay.before.actual.gross == nil)
+        #expect(try firstDay.before.actual.paid == money("40"))
+        #expect(try firstDay.after.actual.gross == money("102"))
+        #expect(try firstDay.after.actual.balance == money("62"))
+        var consent = PayCorrectionConsent(reviewID: review.id)
+        consent.changeHistory = true
+        consent.previousAmounts = true
+        #expect(!consent.authorizes(review))
+        consent.unavailableTotals = true
+        let replacement = try await review.event(page: page, current: draft, consent: consent,
+                                                  recorded: f.now, read: f.reader)
+        try f.book.append(replacement)
+        #expect(try f.page().projection().actual.settlement.gross == money("102"))
+        #expect(try f.page().projection().actual.settlement.paid == money("40"))
+    }
+
+    @Test func repairToleratesOnlyTheExistingConflictAndRetainsKnownActuals() async throws {
+        var f = try CorrectionFixture()
+        f.now = at(21)
+        let old = try f.rate("100", conflicting: true)
+        f.facts.append(.init(id: UUID(), link: nil,
+                            stage: .active(start: at(20), expectedEnd: at(23), breaks: [])))
+        let page = try f.page()
+        let value = try page.projection(diagnoseOverlaps: true)
+        #expect(try value.actual.settlement.gross == money("100"))
+        #expect(value.conflicts.first?.forecast == true)
+        #expect(value.combined?.settlement.gross == nil)
+        var draft = try f.draft(old, "101")
+        draft.reviewConflicts = true
+        await #expect(throws: PayCorrectionIssue.invalidAfter) {
+            try await PayCorrectionReview.prepare(page: page, draft: draft, read: f.reader)
+        }
+        draft.recipe.overlap = .stack
+        let review = try await PayCorrectionReview.prepare(page: page, draft: draft, read: f.reader)
+        let item = try #require(review.impacts.first)
+        #expect(try item.before.actual.gross == money("100"))
+        #expect(item.before.forecast?.gross == nil)
+        #expect(try item.after.forecast?.gross == money("305"))
+    }
+
     @Test func calculationFailuresOnEitherSideBlockTheReview() async throws {
         for broken in [false, true] {
             var f = try CorrectionFixture()

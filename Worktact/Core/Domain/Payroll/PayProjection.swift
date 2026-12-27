@@ -110,11 +110,19 @@ struct PayWorkSource: Sendable {
 }
 
 struct PayProjection: Sendable {
+    struct Conflict: Equatable, Sendable {
+        let version: UUID
+        let premiums: [UUID]
+        let labels: [String]
+        let forecast: Bool
+    }
+
     struct Component: Sendable {
         let version: PayTimeline.Version
         let coverage: IntervalSet
         let paid: IntervalSet
         let estimate: PayEstimate
+        var conflict: Conflict?
     }
 
     struct Totals: Sendable {
@@ -148,9 +156,27 @@ struct PayProjection: Sendable {
     var forecastOverlap: Bool { forecastIssue == .clock(.overlappingInputs) }
     let remainingGross: PayMoney?
 
+    var conflicts: [Conflict] {
+        let actualConflicts = actual.components.compactMap(\.conflict)
+        let forecastConflicts = combined?.components.compactMap(\.conflict) ?? []
+        return actualConflicts + forecastConflicts.filter { next in
+            !actualConflicts.contains { $0.version == next.version && $0.premiums == next.premiums }
+        }
+    }
+
+    /// Rechecking an edited version must still allow independent repairs to
+    /// other versions. Unresolved sums in the preview are always unknown.
+    func checkInputs(for version: UUID) throws {
+        if let conflict = conflicts.first(where: { $0.version == version }) {
+            throw PayError.overlappingPremiums(conflict.premiums)
+        }
+        if case .calculation(let failure) = forecastIssue { throw failure }
+    }
+
     /// Forecast equals the combined period estimate less the earned estimate,
     /// including their original rounding. A fixed line cannot be earned twice.
-    init(book: PayBook, bucket: PayBucket, source: PayWorkSource, asOf now: Date) throws {
+    init(book: PayBook, bucket: PayBucket, source: PayWorkSource, asOf now: Date,
+         diagnoseOverlaps: Bool = false) throws {
         guard source.profile == book.profile else { throw PayBook.Issue.wrongProfile }
         try Task.checkCancellation()
         guard now.timeIntervalSinceReferenceDate.isFinite,
@@ -170,7 +196,7 @@ struct PayProjection: Sendable {
         let due = credit == .beginning ? period.range.start : period.range.end
         let active = source.availability.active(at: due, fromLeft: credit == .end)
         let context = Evaluation(book: book, bucket: bucket, period: period, credit: credit,
-                                 activeAtCredit: active, now: now)
+                                 activeAtCredit: active, now: now, diagnoseOverlaps: diagnoseOverlaps)
         actual = try context.calculate(paid: paid, forecast: false)
         if source.historyOnly {
             combined = nil
@@ -240,6 +266,7 @@ struct PayProjection: Sendable {
         let credit: PayCredit
         let activeAtCredit: Bool?
         let now: Date
+        let diagnoseOverlaps: Bool
 
         func calculate(paid: IntervalSet, forecast: Bool) throws -> Totals {
             let currency = bucket.currency
@@ -284,8 +311,20 @@ struct PayProjection: Sendable {
                 facts.creditFullPeriod = version.id == owner && (forecast || now >= due) ? activeAtCredit : false
                 let hasFuture = bounds.spans.contains { $0.end > now }
                 try inputs?.apply(to: &facts, forecast: forecast && hasFuture)
-                let estimate = try PayCalculator(snapshot: version).calculate(facts)
-                components.append(Component(version: version, coverage: bounds, paid: spans, estimate: estimate))
+                do {
+                    let estimate = try PayCalculator(snapshot: version).calculate(facts)
+                    components.append(Component(version: version, coverage: bounds, paid: spans, estimate: estimate))
+                } catch PayError.overlappingPremiums(let ids) where diagnoseOverlaps {
+                    // Keep the exact paid intervals and the posted payments.
+                    // Never guess an order or substitute a zero for unknown pay.
+                    let names = Dictionary(uniqueKeysWithValues: version.labels.map { ($0.component, $0.text) })
+                    let conflict = Conflict(version: version.id, premiums: ids,
+                                            labels: ids.compactMap { names[$0] }, forecast: forecast)
+                    let unknown = PayEstimate(appliedVersion: version, lines: [], base: nil,
+                                              gross: nil, deducted: nil, net: nil)
+                    components.append(Component(version: version, coverage: bounds, paid: spans,
+                                                estimate: unknown, conflict: conflict))
+                }
             }
             func sum(_ field: KeyPath<PayEstimate, PayMoney?>) throws -> PayMoney? {
                 // Before the first priced instant there is no earned base

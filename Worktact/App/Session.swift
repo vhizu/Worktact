@@ -179,6 +179,8 @@ final class Session {
             return nil
         } catch StoreFailure.tooLarge {
             return "Не хватает места в резервной копии. Изменения не сохранены."
+        } catch PayError.overlappingPremiums {
+            return "С начала проверки надбавки пересеклись. Изменения не сохранены. Обновите период и проверьте условия доплат."
         } catch StoreFailure.stale {
             return PayEntryCopy.conflict
         } catch {

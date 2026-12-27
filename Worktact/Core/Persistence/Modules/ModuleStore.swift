@@ -61,6 +61,18 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             // transaction rather than implicitly turning it into a correction.
             let now = workClock.now()
             guard event.recorded <= now else { throw StoreFailure.stale }
+            if inserted, case .factors(let inputs, let bucket, _) = event.entry {
+                // Time can cross a premium boundary without changing the
+                // database revision. Reprice inside the rollback boundary.
+                let period = try saved.period(for: bucket)
+                let reader = TrackingWriter(state: state, now: now, in: db)
+                let page = try reader.page(for: [profile.id], range: period.range)
+                var (source, _) = try page.earnings(profile: profile.id, coverage: period.coverage)
+                try source.applyAvailability(archived: false, gaps: state.archiveGaps?[profile.id] ?? [])
+                let checked = try PayProjection(book: saved, bucket: bucket, source: source,
+                                                asOf: now, diagnoseOverlaps: true)
+                try checked.checkInputs(for: inputs.version)
+            }
             if inserted, case .change(let change) = event.entry {
                 do { try prior.timeline.checkFutureRetirement(change, at: now) }
                 catch { throw StoreFailure.stale }

@@ -1,6 +1,159 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "С начала проверки надбавки пересеклись. Изменения не сохранены. Обновите период и проверьте условия доплат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С начала проверки надбавки пересеклись. Изменения не сохранены. Обновите период и проверьте условия доплат."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premiums started overlapping after your review. Changes were not saved. Refresh the period and check the premium conditions."
+          }
+        }
+      }
+    },
+    "В прежних правилах пересекались несовместимые надбавки. Неопределённые суммы оставлены без значения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В прежних правилах пересекались несовместимые надбавки. Неопределённые суммы оставлены без значения."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The previous rules had incompatible overlapping premiums. Unavailable amounts are left blank."
+          }
+        }
+      }
+    },
+    "Проверены периоды с конфликтом надбавок": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверены периоды с конфликтом надбавок"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I reviewed the periods with conflicting premiums"
+          }
+        }
+      }
+    },
+    "Надбавки пересекаются. Сумма за отработанное время не определена.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Надбавки пересекаются. Сумма за отработанное время не определена."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Premiums overlap. The amount earned so far is unknown."
+          }
+        }
+      }
+    },
+    "Разобрать конфликты прежних надбавок": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разобрать конфликты прежних надбавок"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review conflicts in previous premiums"
+          }
+        }
+      }
+    },
+    "Если сумма раньше не определялась из-за пересечения доплат, вы увидите названия надбавок и новый расчёт. Другие ошибки блокируют исправление.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если сумма раньше не определялась из-за пересечения доплат, вы увидите названия надбавок и новый расчёт. Другие ошибки блокируют исправление."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If overlapping premiums prevented a calculation, you will see their names and the new calculation. Other errors block the correction."
+          }
+        }
+      }
+    },
+    "Конфликт надбавок": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конфликт надбавок"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conflicting premiums"
+          }
+        }
+      }
+    },
+    "Проверить данные версии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить данные версии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review version inputs"
+          }
+        }
+      }
+    },
+    "Проверьте условия доплат. Чтобы изменить порядок совмещения, откройте исправление прошлых правил или измените будущую версию.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте условия доплат. Чтобы изменить порядок совмещения, откройте исправление прошлых правил или измените будущую версию."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the premium conditions. To change how they combine, open historical corrections or edit the future version."
+          }
+        }
+      }
+    },
     "Все смены": {
       "extractionState": "manual",
       "localizations": {

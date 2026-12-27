@@ -7,12 +7,14 @@ struct PayCorrectionReview: Sendable {
         let milliseconds: Int64
         let estimates: [PayEstimate]
         let uncovered: Bool
+        let conflicts: [PayProjection.Conflict]
 
         init(_ value: PayProjection, asOf date: Date) throws {
             guard value.forecastIssue == nil, let combined = value.combined else {
                 throw PayBook.Issue.invalidInputs
             }
             actual = value.actual.settlement
+            conflicts = value.conflicts
             forecast = value.period.range.end > date ? combined.settlement : nil
             milliseconds = value.actual.milliseconds
             estimates = value.actual.components.map(\.estimate)
@@ -27,7 +29,7 @@ struct PayCorrectionReview: Sendable {
             func mask(_ value: PaySettlement) -> [Bool] {
                 [value.gross != nil, value.net != nil, value.deductions != nil, value.balance != nil]
             }
-            return uncovered == other.uncovered && mask(actual) == mask(other.actual)
+            return conflicts == other.conflicts && uncovered == other.uncovered && mask(actual) == mask(other.actual)
                 && forecast.map(mask) == other.forecast.map(mask)
         }
 
@@ -69,6 +71,7 @@ struct PayCorrectionReview: Sendable {
     let hasAmounts: Bool
     let incomplete: Bool
     var ongoing: Bool { impacts.contains(where: \.ongoing) }
+    var hasConflicts: Bool { impacts.contains { !$0.before.conflicts.isEmpty } }
 
     private init(draft: PayCorrectionDraft, date: Date, replacement: PayTimeline.Version,
                  end: Date?, impacts: [Impact]) {
@@ -144,13 +147,18 @@ struct PayCorrectionReview: Sendable {
                     ?? PayBucket(id: UUID(), calendar: period.calendar, first: period.first, currency: currency)
                 func value(_ book: PayBook, failure: PayCorrectionIssue) throws -> Amounts {
                     do {
-                        let priced = try PayProjection(book: book, bucket: bucket, source: loaded.work, asOf: valuation)
+                        let priced = try PayProjection(book: book, bucket: bucket, source: loaded.work, asOf: valuation,
+                                                       diagnoseOverlaps: draft.target != nil && draft.reviewConflicts)
                         return try Amounts(priced, asOf: valuation)
                     } catch is CancellationError { throw CancellationError() }
                     catch { throw failure }
                 }
                 let before = try value(page.book, failure: .invalidBefore)
                 let proposed = try value(after, failure: .invalidAfter)
+                // A repair may leave a separate, unchanged conflict in another
+                // version. It must resolve the target and introduce no new one.
+                guard proposed.conflicts.allSatisfy({ before.conflicts.contains($0) && $0.version != version.id })
+                else { throw PayCorrectionIssue.invalidAfter }
                 guard before.actual.paid == proposed.actual.paid else { throw PayCorrectionIssue.stale }
                 let fields = draft.target.flatMap { page.book.factors(for: bucket, version: $0.id) }?.value.fields
                 let key = PayBook.Window(calendar: period.calendar, first: period.first, currency: code)
@@ -165,6 +173,11 @@ struct PayCorrectionReview: Sendable {
             }
         }
         try Task.checkCancellation()
+        if impacts.contains(where: { !$0.before.conflicts.isEmpty }) {
+            guard let target = draft.target,
+                  impacts.contains(where: { $0.before.conflicts.contains { $0.version == target.id } })
+            else { throw PayCorrectionIssue.invalidBefore }
+        }
         return Self(draft: draft, date: page.now, replacement: version, end: end, impacts: impacts)
     }
 

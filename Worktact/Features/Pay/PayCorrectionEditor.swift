@@ -22,7 +22,9 @@ struct PayCorrectionEditor: View {
         self.read = read
         self.commit = commit
         let page = screen.page
-        let current = screen.value?.actual.components.last(where: { $0.version.effective < page.now })?.version
+        let problem = screen.diagnosis?.conflicts.first?.version
+        let current = page.book.timeline.active.first(where: { $0.id == problem && $0.effective < page.now })
+            ?? screen.value?.actual.components.last(where: { $0.version.effective < page.now })?.version
             ?? page.book.timeline.active.last(where: { $0.effective < page.now })
         let value = PayCorrectionDraft(page: page, target: current)
         _page = State(initialValue: page)
@@ -132,6 +134,14 @@ struct PayCorrectionEditor: View {
 
     private var verification: some View {
         Section("Проверка последствий") {
+            if draft.target != nil {
+                Toggle("Разобрать конфликты прежних надбавок", isOn: $draft.reviewConflicts)
+                    .accessibilityIdentifier("pay.correction.diagnose")
+                if draft.reviewConflicts {
+                    Text("Если сумма раньше не определялась из-за пересечения доплат, вы увидите названия надбавок и новый расчёт. Другие ошибки блокируют исправление.")
+                        .font(Mono.detail)
+                }
+            }
             if request != nil {
                 ProgressView("Сверяем периоды и начисления")
                 Button("Остановить проверку") { invalidate() }
