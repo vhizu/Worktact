@@ -26,7 +26,12 @@ struct ArchivedRecord: View {
                     LabeledContent("Категория") { Text(verbatim: category.title) }
                 }
                 if let object = draft.object {
-                    LabeledContent("Объект") { Text(verbatim: object.title) }
+                    LabeledContent("Объект") { Text(verbatim: object.reference?.caption ?? object.title) }
+                    if let reference = object.reference {
+                        LabeledContent("Идентификатор") {
+                            Text(verbatim: reference.id.uuidString).font(Mono.detail).textSelection(.enabled)
+                        }
+                    }
                     if case .free = object { Text("Свободный ввод").font(Mono.detail).foregroundStyle(Mono.muted) }
                 }
             }
@@ -88,6 +93,7 @@ struct ArchivedCatalog: View {
     let showHistory: @MainActor (JournalItem) -> Void
 
     var body: some View {
+        let labels = JournalChoices(snapshot.catalog)
         NavigationStack {
             List {
                 if snapshot.catalog.isEmpty { Text("Справочник пуст.").foregroundStyle(Mono.muted) }
@@ -96,6 +102,12 @@ struct ArchivedCatalog: View {
                         List {
                             Section {
                                 Text(verbatim: item.detail.title).font(Mono.action)
+                                if let code = item.detail.assetCode {
+                                    LabeledContent("Инвентарный код") { Text(verbatim: code).textSelection(.enabled) }
+                                }
+                                LabeledContent("Идентификатор") {
+                                    Text(verbatim: item.id.uuidString).font(Mono.detail).textSelection(.enabled)
+                                }
                                 if item.archived { Label("В архиве", systemImage: "archivebox") }
                                 if let group = item.detail.group {
                                     LabeledContent("Группа объекта") { Text(verbatim: group) }
@@ -111,7 +123,7 @@ struct ArchivedCatalog: View {
                         .navigationTitle(item.kind == .object ? Text("Объект") : Text("Категория"))
                     } label: {
                         VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                            MonoRow(title: Text(verbatim: item.detail.title),
+                            MonoRow(title: Text(verbatim: labels.title(item.reference)),
                                     symbol: item.kind == .object ? "shippingbox" : "tag",
                                     detail: item.kind == .object ? Text("Объект") : Text("Категория"))
                             if item.archived {

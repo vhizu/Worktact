@@ -102,15 +102,16 @@ struct WorkspaceFilterSheet: View {
     }
 
     private func itemPicker(_ kind: JournalReference.Kind, selection: Binding<UUID?>, title: LocalizedStringKey) -> some View {
-        Picker(title, selection: selection) {
+        let labels = JournalChoices(snapshot.catalog)
+        return Picker(title, selection: selection) {
             if kind == .category { Text("Все категории").tag(nil as UUID?) }
             else { Text("Выберите объект").tag(nil as UUID?) }
             ForEach(snapshot.catalog.filter { $0.kind == kind }) { row in
                 if row.archived {
-                    Label { Text(verbatim: row.detail.title) } icon: { Image(systemName: "archivebox") }
+                    Label { Text(verbatim: labels.title(row.reference)) } icon: { Image(systemName: "archivebox") }
                         .tag(Optional(row.id))
                 } else {
-                    Text(verbatim: row.detail.title).tag(Optional(row.id))
+                    Text(verbatim: labels.title(row.reference)).tag(Optional(row.id))
                 }
             }
         }

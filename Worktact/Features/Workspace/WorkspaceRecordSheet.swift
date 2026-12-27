@@ -175,6 +175,7 @@ struct WorkspaceRecordSheet: View {
                 Text("Из справочника").tag(WorkspaceRecordDraft.ObjectMode.selected)
                 Text("Свободный ввод").tag(WorkspaceRecordDraft.ObjectMode.free)
             }
+            .accessibilityIdentifier("workspace.record.objectMode")
             if draft.objectMode == .selected {
                 WorkspaceReferencePicker(snapshot: snapshot, kind: .object,
                                          original: draft.original?.draft.object?.reference, selection: $draft.object)
@@ -296,9 +297,10 @@ private struct WorkspaceReferencePicker: View {
     let original: JournalReference?
     @Binding var selection: JournalReference?
 
-    private var title: LocalizedStringKey { kind == .category ? "Категория" : "Объект" }
+    private var title: LocalizedStringKey { kind == .category ? "Категория" : "Карточка объекта" }
 
     var body: some View {
+        let labels = JournalChoices(snapshot.catalog, original: original)
         Picker(title, selection: Binding(get: {
             guard let selection else { return Choice.none }
             return selection == original ? .original : .current(selection.id)
@@ -312,12 +314,12 @@ private struct WorkspaceReferencePicker: View {
         })) {
             Text("Не указано").tag(Choice.none)
             if let original {
-                Label { Text(verbatim: original.title) } icon: { Image(systemName: "clock.arrow.circlepath") }
-                    .tag(Choice.original)
+                Text("В записи · \(labels.title(original))").tag(Choice.original)
             }
             ForEach(snapshot.catalog.filter { $0.kind == kind && !$0.archived && $0.reference != original }) { item in
-                Text(verbatim: item.detail.title).tag(Choice.current(item.id))
+                Text(verbatim: labels.title(item.reference)).tag(Choice.current(item.id))
             }
         }
+        .accessibilityIdentifier(kind == .category ? "workspace.record.category" : "workspace.record.object")
     }
 }

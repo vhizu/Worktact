@@ -70,7 +70,8 @@ struct WorkspaceJournalSections: View {
     }
 
     private var catalog: some View {
-        DisclosureGroup("Объекты и категории") {
+        let labels = JournalChoices(model.snapshot.catalog)
+        return DisclosureGroup("Объекты и категории") {
             Button("Добавить объект", systemImage: "plus") { model.open(.item(.object, nil)) }
             Button("Добавить категорию", systemImage: "plus") { model.open(.item(.category, nil)) }
             Toggle("Показать архив", isOn: $showArchived)
@@ -79,7 +80,7 @@ struct WorkspaceJournalSections: View {
                     Button("Открыть карточку") { model.open(.item(item.kind, item)) }
                     Button("Связанные записи") { model.showHistory(item, locale: locale) }
                 } label: {
-                    MonoRow(title: Text(verbatim: item.detail.title),
+                    MonoRow(title: Text(verbatim: labels.title(item.reference)),
                             symbol: item.kind == .object ? "shippingbox" : "tag",
                             detail: item.kind == .object ? Text("Объект") : Text("Категория"))
                 }
@@ -180,7 +181,7 @@ private struct WorkspaceJournalRow: View {
             }
             if let category = draft.category { Text(verbatim: category.title).font(Mono.detail) }
             if let object = draft.object {
-                Label { Text(verbatim: object.title) } icon: { Image(systemName: "shippingbox") }
+                Label { Text(verbatim: object.reference?.caption ?? object.title) } icon: { Image(systemName: "shippingbox") }
                     .font(Mono.detail)
             }
             if !draft.text.isEmpty {

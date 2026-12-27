@@ -52,6 +52,14 @@ struct WorkspaceItemSheet: View {
                           issue: !changed || detail.title.isFormLabel ? nil : FormInputIssue.title.message)
                     .accessibilityIdentifier("workspace.item.title")
                 if kind == .object {
+                    MonoField("Инвентарный код", text: Binding(
+                        get: { detail.assetCode ?? "" }, set: { detail.assetCode = $0.isEmpty ? nil : $0 }
+                    ), issue: detail.assetCode?.isFormLabel == false ? FormInputIssue.title.message : nil,
+                       inputID: "workspace.item.code")
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    Text("Необязательно. Прежние записи сохранят код, который был указан при выборе объекта.")
+                        .font(Mono.detail).foregroundStyle(Mono.muted)
                     MonoField("Группа объекта", text: Binding(
                         get: { detail.group ?? "" }, set: { detail.group = $0.isEmpty ? nil : $0 }
                     ), issue: detail.group?.isFormLabel == false ? FormInputIssue.title.message : nil)
@@ -66,6 +74,9 @@ struct WorkspaceItemSheet: View {
             }
             if let previous {
                 Section {
+                    LabeledContent("Идентификатор") {
+                        Text(verbatim: previous.id.uuidString).font(Mono.detail).textSelection(.enabled)
+                    }
                     Toggle("В архиве", isOn: $archived)
                     if previous.archived {
                         MonoNotice(.info, "Сначала верните карточку из архива и сохраните её. Затем можно изменить данные.")

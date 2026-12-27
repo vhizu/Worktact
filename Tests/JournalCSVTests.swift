@@ -39,6 +39,20 @@ struct JournalCSVTests {
         .init(records: rows, next: nil)
     }
 
+    @Test func objectCodeIsSearchableAndQuotedAsUserText() async throws {
+        let detail = JournalItem.Detail(title: "Box", assetCode: "=X9,\"0\"")
+        let item = try JournalItem(id: UUID(), profile: owner, kind: .object, detail: detail)
+        let draft = JournalDraft(occurred: now, zone: "UTC", object: .selected(item.reference), title: "Test")
+        let record = try JournalRecord(id: UUID(), draft: draft, now: now,
+                                       in: JournalContext(profile: owner, catalog: [item.id: item]))
+        for term in ["x9", item.id.uuidString, String(item.id.uuidString.prefix(8)).lowercased()] {
+            let query = JournalQuery(profile: owner, text: term)
+            let csv = try await export(query, [end([record]), end([record])])
+            #expect(csv.contains("\"object_code\",\"object_kind\""))
+            #expect(csv.contains("\"'=X9,\"\"0\"\"\",\"selected\",\"\(item.id)\""))
+        }
+    }
+
     private func export(_ query: JournalQuery, _ pages: [JournalQuery.Page]) async throws -> String {
         let reader = JournalCSVSource(query, pages)
         let data = try await JournalCSV.export(query: query, generation: 7, gateway: reader)

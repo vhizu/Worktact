@@ -9,6 +9,46 @@ struct JournalTests {
         JournalDraft(occurred: now, zone: "UTC", text: text)
     }
 
+    @Test func codesAreOptionalAndBelongToObjectsOnly() throws {
+        let id = UUID()
+        let legacy = try JournalItem(id: id, profile: owner, kind: .object, detail: .init(title: "Rack"))
+        let data = try JSONEncoder().encode(legacy)
+        #expect(!String(decoding: data, as: UTF8.self).contains("assetCode"))
+        #expect(try ArchiveJSON.decode(JournalItem.self, from: data) == legacy)
+        for bad in ["", "  ", "\0", "A\nB", "\u{200B}"] {
+            #expect(throws: JournalIssue.invalid) {
+                try JournalItem(id: id, profile: owner, kind: .object, detail: .init(title: "Rack", assetCode: bad))
+            }
+        }
+        #expect(throws: JournalIssue.invalid) {
+            try JournalItem(id: id, profile: owner, kind: .category, detail: .init(title: "Rack", assetCode: "A"))
+        }
+        let changed = try legacy.updating(.init(title: "Rack", assetCode: "01"), archived: false, expected: 1)
+        #expect(changed.id == id && changed.revision == 2 && changed.reference.caption == "Rack · 01")
+        #expect(try ArchiveJSON.decode(JournalItem.self, from: JSONEncoder().encode(changed)) == changed)
+        let malformed = JournalReference(id: id, profile: owner, kind: .category, revision: 1,
+                                         title: "Rack", assetCode: "01")
+        #expect(throws: JournalIssue.invalid) { try malformed.validate(.category, owner: owner) }
+    }
+
+    @Test func sameLabelsAndSameShortIDsStillGiveDifferentChoices() throws {
+        let a = try #require(UUID(uuidString: "CCCCCCCC-0000-4000-8000-000000000001"))
+        let b = try #require(UUID(uuidString: "CCCCCCCC-0000-4000-8000-000000000002"))
+        let first = try JournalItem(id: a, profile: owner, kind: .object, detail: .init(title: "Box", assetCode: "X"))
+        let second = try JournalItem(id: b, profile: owner, kind: .object, detail: .init(title: "Box", assetCode: "X"))
+        let other = try JournalItem(id: UUID(), profile: owner, kind: .object, detail: .init(title: "Box", assetCode: "Y"))
+        let choices = JournalChoices([first, second, other])
+        #expect(choices.title(first.reference) == "#\(a) · Box · X")
+        #expect(choices.title(second.reference) == "#\(b) · Box · X")
+        #expect(choices.title(other.reference) == "Box · Y")
+        let saved = JournalChoices([second, other], original: first.reference)
+        #expect(saved.title(second.reference) != saved.title(first.reference))
+        let lookalike = try JournalItem(id: UUID(), profile: owner, kind: .object,
+                                       detail: .init(title: choices.title(first.reference)))
+        let nested = JournalChoices([first, second, lookalike])
+        #expect(nested.title(first.reference) != nested.title(lookalike.reference))
+    }
+
     @Test func noteOutsideShiftBecomesLinkedOnlyOnConfirmedEdit() throws {
         let shift = UUID()
         var context = JournalContext(profile: owner)

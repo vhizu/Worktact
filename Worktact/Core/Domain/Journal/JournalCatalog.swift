@@ -12,10 +12,16 @@ struct JournalReference: Equatable, Codable, Sendable {
     let kind: Kind
     let revision: Int
     let title: String
+    let assetCode: String?
+
+    var caption: String {
+        assetCode.map { title + " · " + $0 } ?? title
+    }
 
     func validate(_ expected: Kind, owner: UUID) throws {
         guard profile == owner else { throw JournalIssue.wrongProfile }
-        guard kind == expected, title.isFormLabel, revision > 0 else { throw JournalIssue.invalid }
+        guard kind == expected, title.isFormLabel, revision > 0, assetCode?.isFormLabel != false,
+              kind == .object || assetCode == nil else { throw JournalIssue.invalid }
     }
 }
 
@@ -25,6 +31,8 @@ struct JournalItem: Identifiable, Equatable, Codable, Sendable {
         var group: String?
         var notes = ""
         var files = [UUID]()
+        // A user-entered code can be changed or reused. Only the UUID links records.
+        var assetCode: String?
     }
 
     let id: UUID
@@ -35,14 +43,16 @@ struct JournalItem: Identifiable, Equatable, Codable, Sendable {
     let archived: Bool
 
     var reference: JournalReference {
-        JournalReference(id: id, profile: profile, kind: kind, revision: revision, title: detail.title)
+        JournalReference(id: id, profile: profile, kind: kind, revision: revision, title: detail.title,
+                         assetCode: detail.assetCode)
     }
 
     init(id: UUID, profile: UUID, kind: JournalReference.Kind, detail: Detail,
          revision: Int = 1, archived: Bool = false) throws {
         guard revision > 0, detail.title.isFormLabel, detail.group?.isFormLabel != false,
               !detail.notes.utf8.contains(0), Set(detail.files).count == detail.files.count,
-              kind == .object || (detail.files.isEmpty && detail.group == nil)
+              detail.assetCode?.isFormLabel != false,
+              kind == .object || (detail.files.isEmpty && detail.group == nil && detail.assetCode == nil)
         else { throw JournalIssue.invalid }
         self.id = id
         self.profile = profile
@@ -66,6 +76,44 @@ struct JournalItem: Identifiable, Equatable, Codable, Sendable {
                       kind: data.decode(JournalReference.Kind.self, forKey: .kind),
                       detail: data.decode(Detail.self, forKey: .detail),
                       revision: data.decode(Int.self, forKey: .revision), archived: data.decode(Bool.self, forKey: .archived))
+    }
+}
+
+/// Match duplicate labels across the entire profile, including the archive.
+/// Include an old selection if it differs from the latest catalog revision.
+struct JournalChoices: Sendable {
+    private let repeated: Set<String>
+    private let collisions: Set<String>
+    private let reservePrefix: Bool
+
+    init(_ catalog: [JournalItem], original: JournalReference? = nil) {
+        var ids = [String: Set<UUID>]()
+        var prefixes = [String: UUID]()
+        var collisions = Set<String>()
+        func include(_ item: JournalReference) {
+            ids[Self.key(item), default: []].insert(item.id)
+            let short = String(item.id.uuidString.prefix(8))
+            if let previous = prefixes.updateValue(item.id, forKey: short), previous != item.id {
+                collisions.insert(short)
+            }
+        }
+        catalog.forEach { include($0.reference) }
+        if let original { include(original) }
+        repeated = Set(ids.compactMap { $0.value.count > 1 ? $0.key : nil })
+        reservePrefix = ids.keys.contains { $0.hasPrefix("#") }
+        self.collisions = collisions
+    }
+
+    func title(_ reference: JournalReference) -> String {
+        guard reservePrefix || repeated.contains(Self.key(reference)) else { return reference.caption }
+        let short = String(reference.id.uuidString.prefix(8))
+        let code = collisions.contains(short) ? reference.id.uuidString : short
+        return "#" + code + " · " + reference.caption
+    }
+
+    private static func key(_ item: JournalReference) -> String {
+        item.caption.trimmingCharacters(in: .whitespacesAndNewlines)
+            .folding(options: [.caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 }
 

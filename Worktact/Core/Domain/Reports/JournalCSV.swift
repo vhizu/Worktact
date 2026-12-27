@@ -6,7 +6,7 @@ struct JournalCSV {
     private static let columns = [
         "record_id", "profile_id", "record_revision", "occurred_utc", "zone", "created_utc", "modified_utc",
         "shift_id", "category_id", "category_revision", "category_title",
-        "object_kind", "object_id", "object_revision", "object_title", "title", "text",
+        "object_code", "object_kind", "object_id", "object_revision", "object_title", "title", "text",
         "downtime_seconds", "downtime_start_utc", "downtime_end_exclusive_utc", "downtime_ms", "attachment_ids",
         "entry_id", "template_id", "template_title", "version_id", "version_number"
     ]
@@ -90,6 +90,7 @@ struct JournalCSV {
                 minimumBytes += 2 * 36 + 3 * 24 + draft.title.utf8.count + draft.text.utf8.count
                 minimumBytes += (draft.category?.title.utf8.count ?? 0) + (draft.object?.title.utf8.count ?? 0)
                 minimumBytes += 36 * draft.files.count
+                minimumBytes += draft.object?.reference?.assetCode?.utf8.count ?? 0
                 if let form = draft.form {
                     minimumBytes += form.version.schema.title.utf8.count
                     for answer in form.answers {
@@ -176,6 +177,7 @@ struct JournalCSV {
             .text(try CSVRows.timestamp(draft.occurred)), .text(draft.zone),
             .text(try CSVRows.timestamp(record.created)), .text(try CSVRows.timestamp(record.modified)),
             id(draft.shift), id(category?.id), revision(category?.revision), category.map { .text($0.title) } ?? .empty,
+            object?.assetCode.map(Field.text) ?? .empty,
             kind, id(object?.id), revision(object?.revision), draft.object.map { .text($0.title) } ?? .empty,
             .text(draft.title), .text(draft.text)
         ]

@@ -23,6 +23,45 @@ struct ModuleStoreTests {
         return (source, try #require(ready.current), ready)
     }
 
+    @Test func reusedCodesStayOnTheSelectedObjectRevisionThroughRestore() async throws {
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: other)
+        }
+        let (db, owner, _) = try await store()
+        let original = try JournalItem(id: UUID(), profile: owner.id, kind: .object,
+                                       detail: .init(title: "Bin", assetCode: "Q-12"))
+        let renamed = try original.updating(.init(title: "Bin", assetCode: "Q-13"), archived: false, expected: 1)
+        let reused = try JournalItem(id: UUID(), profile: owner.id, kind: .object, detail: original.detail)
+        let linked = UUID()
+        let note = JournalDraft(occurred: Fixed(hour: 0).now(), zone: "UTC", object: .selected(original.reference),
+                                text: "Value")
+        var generation = try await db.workspace(owner.id).generation
+        let changes: [WorkspaceChange] = [.catalog(previous: nil, value: original),
+                                           .record(id: linked, previous: nil, draft: note),
+                                           .catalog(previous: original, value: renamed),
+                                           .catalog(previous: nil, value: reused)]
+        for change in changes {
+            generation = try await db.saveWorkspace(change, owner: owner.id, generation: generation,
+                                                    staged: [:]).snapshot.generation
+        }
+        let archive = try await db.export()
+        let imported = LocalRepository(root: other, clock: Fixed(hour: 1))
+        let initial = try await imported.open()
+        _ = try await imported.restore(archive, revision: initial.revision)
+        let restarted = LocalRepository(root: other, clock: Fixed(hour: 2))
+        _ = try await restarted.open()
+        let view = try await restarted.workspace(owner.id)
+        #expect(view.catalog.contains(renamed) && view.catalog.contains(reused))
+        for (id, term, matches) in [(original.id, "q-12", true), (original.id, "Q-13", false),
+                                    (reused.id, "q-12", false)] {
+            let query = JournalQuery(profile: owner.id, object: .linked(id), text: term)
+            let page = try await restarted.journal(query, after: nil, generation: view.generation)
+            #expect(page.records.map(\.id) == (matches ? [linked] : []))
+            if matches { #expect(page.records.first?.draft.object?.reference == original.reference) }
+        }
+    }
+
     private func price(_ source: LocalRepository, _ owner: WorkProfile) async throws -> FoundationState {
         let page = try await source.payPage(owner.id, request: PayRequest())
         let calendar = try PayPeriodCalendar(id: UUID(), zone: owner.zone, scheme: .monthly(startDay: 1), payments: [])
