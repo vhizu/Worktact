@@ -72,6 +72,23 @@ struct FormTable: Equatable, Sendable {
         return result
     }
 
+    /// Search user-facing answers. Photo handles and the IDs retained by
+    /// CSV to disambiguate choices are not human-entered content.
+    static func searchValues(for entry: FormEntry, locale: Locale) throws -> [String] {
+        let fields = Dictionary(uniqueKeysWithValues: entry.version.schema.fields.map { ($0.id, $0) })
+        return try entry.answers.compactMap { answer in
+            guard let field = fields[answer.fieldID] else { throw FormProblem.unknownField(answer.fieldID) }
+            switch answer.value {
+            case .photo: return nil
+            case .choice(let id):
+                guard case .choice(let choices) = field.kind, let option = choices.first(where: { $0.id == id })
+                else { throw FormProblem.invalidAnswer(field.id) }
+                return option.label
+            default: return try render(answer.value, field: field, locale: locale)
+            }
+        }
+    }
+
     private static func render(_ value: FormValue, field: FormField, locale: Locale) throws -> String {
         switch value {
         case .text(let string): return string

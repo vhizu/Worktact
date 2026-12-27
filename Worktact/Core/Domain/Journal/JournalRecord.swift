@@ -39,6 +39,7 @@ struct JournalDraft: Codable, Equatable, Sendable {
 
     mutating func setDowntime(start: Date, seconds: TimeInterval) throws {
         guard seconds.isFinite, let span = WorkInterval(start: start, end: start.addingTimeInterval(seconds)),
+              TimeZone.supportsWorkIdentifier(zone),
               let tz = TimeZone(identifier: zone) else { throw JournalIssue.invalid }
         try Self.check(span, in: WorkCalendar(timeZone: tz))
         downtime = span

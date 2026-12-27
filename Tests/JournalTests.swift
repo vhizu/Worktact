@@ -105,6 +105,41 @@ struct JournalTests {
         }
     }
 
+    @Test func invalidZoneCannotMutateAnExistingDowntime() throws {
+        var draft = note("A")
+        try draft.setDowntime(start: now, seconds: 42)
+        for zone in ["GMT+00:99", "UTC\u{0}BAD"] {
+            draft.zone = zone
+            let prior = draft
+            #expect(throws: JournalIssue.invalid) { try draft.setDowntime(start: now, seconds: 90) }
+            #expect(draft == prior)
+        }
+    }
+
+    @Test func searchMatchesTheUserChoiceButNeverTechnicalHandles() throws {
+        let key = try #require(UUID(uuidString: "AAA0A019-0000-4000-8000-000000001111"))
+        let photo = FormField(label: "Photo", kind: .photo)
+        let option = FormChoice(id: key, label: "Вариант")
+        let field = FormField(label: "Choice", kind: .choice([option]))
+        let template = try FormTemplate(profileID: owner, schema: .init(title: "Form", fields: [photo, field]))
+        let context = JournalContext(profile: owner, files: [key], templates: [template.id: template])
+        for answer in [FormAnswer(fieldID: photo.id, value: .photo(key)),
+                       FormAnswer(fieldID: field.id, value: .choice(key))] {
+            var draft = note("")
+            let form = try template.makeEntry([answer], basedOn: template.current.id)
+            draft.form = form
+            let record = try JournalRecord(id: UUID(), draft: draft, now: now, in: context)
+            for term in ["A01", "1111", "ВАРИАНТ"] {
+                let query = JournalQuery(profile: owner, text: term)
+                let page = try query.page(from: [record], generation: 1, limit: 1, scanLimit: 1)
+                #expect(page.records.isEmpty == (term != "ВАРИАНТ" || answer.fieldID == photo.id))
+            }
+            let table = try FormTable(versions: [form.version])
+            let cells = try table.cells(for: form, locale: .current)
+            #expect(cells.compactMap { $0 }.contains(where: { $0.contains(key.uuidString) }))
+        }
+    }
+
     @Test func cursorIsStableAcrossEqualStampsAndBoundToQueryAndGeneration() throws {
         let ctx = JournalContext(profile: owner)
         var records = try (0..<125).map { _ in

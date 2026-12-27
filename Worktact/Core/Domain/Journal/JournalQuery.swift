@@ -65,9 +65,8 @@ struct JournalQuery: Equatable, Sendable {
         let names = [value.title, value.text, value.category?.title, value.object?.title, value.form?.version.schema.title]
         if names.compactMap({ $0 }).contains(where: { folded($0).contains(needle) }) { return true }
         if let entry = value.form {
-            let table = try FormTable(versions: [entry.version])
-            let cells = try table.cells(for: entry, locale: locale)
-            for cell in cells.compactMap({ $0 }) where folded(cell).contains(needle) { return true }
+            let values = try FormTable.searchValues(for: entry, locale: locale)
+            for value in values where folded(value).contains(needle) { return true }
         }
         return false
     }
