@@ -21,6 +21,8 @@ struct PayStatistics: View {
         let days: [Group<LocalDay>]
         let types: [Group<String>]
         let periodAmount: PayMoney?
+        let factTimes: [UUID: String]
+        let versions: [UUID: PayTimeline.Version]
 
         @concurrent static func build(_ page: PayPage) async throws -> Analysis {
             let distribution = try PayAttribution(page: page)
@@ -41,8 +43,24 @@ struct PayStatistics: View {
                     return Group(id: key, entries: entries, ticks: ticks, amount: sum)
                 }
             }
+            guard let calendar = page.window.calendar else { throw PayBook.Issue.unknownPeriod }
+            let included = Set(distribution.rows.map(\.shift))
+            var times = [UUID: String]()
+            for fact in page.work.facts where included.contains(fact.id) {
+                try Task.checkCancellation()
+                let span: WorkInterval?
+                switch fact.stage {
+                case .cancelled: span = nil
+                case .closed(let work): span = work.interval
+                case .active(let start, _, _): span = WorkInterval(start: start, end: page.now)
+                }
+                if let span {
+                    times[fact.id] = ShiftDisplay.interval(span, zone: calendar.zone, exact: true, fractions: true)
+                }
+            }
+            let versions = Dictionary(uniqueKeysWithValues: value.actual.components.map { ($0.version.id, $0.version) })
             return try Analysis(value: value, days: groups(\.day), types: groups(\.name),
-                                periodAmount: distribution.nonTimedGross)
+                                periodAmount: distribution.nonTimedGross, factTimes: times, versions: versions)
         }
     }
 
@@ -81,11 +99,11 @@ struct PayStatistics: View {
                         switch grouping {
                         case .calendar:
                             ForEach(stats.days) { group in
-                                row(group, stats.value) { PayDateText(day: group.id) }
+                                row(group, stats) { PayDateText(day: group.id) }
                             }
                         case .type:
                             ForEach(stats.types) { group in
-                                row(group, stats.value) { shiftType(group.id) }
+                                row(group, stats) { shiftType(group.id) }
                             }
                         }
                     } header: {
@@ -115,27 +133,35 @@ struct PayStatistics: View {
         else { Text(verbatim: name) }
     }
 
-    private func row<Key, Title: View>(_ group: Group<Key>, _ value: PayProjection,
+    private func row<Key, Title: View>(_ group: Group<Key>, _ analysis: Analysis,
                                        @ViewBuilder title: () -> Title) -> some View {
         DisclosureGroup {
-            ForEach(Array(group.entries.enumerated()), id: \.offset) { _, entry in
-                VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                    if grouping == .calendar { shiftType(entry.name) }
-                    else { PayDateText(day: entry.day) }
-                    if let part = value.actual.components.first(where: { $0.version.id == entry.version }),
-                       let zone = TimeZone(identifier: part.version.zone) {
-                        PayReviewLine("Начало действия") {
-                            PayEventText(instant: part.version.effective, zone: zone)
+            ForEach(group.entries.indices, id: \.self) { index in
+                let entry = group.entries[index]
+                NavigationLink {
+                    PayShiftSourceScreen(page: page, projection: analysis.value, selection: .statistic(entry))
+                        .id(page.readID)
+                } label: {
+                    VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                        if grouping == .calendar { shiftType(entry.name) }
+                        else { PayDateText(day: entry.day) }
+                        if let time = analysis.factTimes[entry.shift] {
+                            PayReviewLine("Фактическое время смены") { Text(verbatim: time) }
                         }
-                    }
-                    amounts(entry.milliseconds, entry.timedGross)
-                }.font(Mono.detail)
+                        if let version = analysis.versions[entry.version], let zone = TimeZone(identifier: version.zone) {
+                            PayReviewLine("Начало действия") { PayEventText(instant: version.effective, zone: zone) }
+                        }
+                        amounts(entry.milliseconds, entry.timedGross)
+                    }.font(Mono.detail)
+                }
+                .accessibilityHint(Text("Открыть смену и расчёт"))
+                .accessibilityIdentifier("pay.statistics.source")
             }
         } label: {
             VStack(alignment: .leading, spacing: Mono.Space.small) {
                 title().font(Mono.action)
                 amounts(group.ticks, group.amount)
-                ProgressView(value: Double(group.ticks), total: Double(max(1, value.actual.milliseconds)))
+                ProgressView(value: Double(group.ticks), total: Double(max(1, analysis.value.actual.milliseconds)))
                     .accessibilityLabel("Доля оплачиваемого времени")
             }.padding(.vertical, Mono.Space.tight)
         }

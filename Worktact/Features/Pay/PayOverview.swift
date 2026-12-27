@@ -104,10 +104,10 @@ struct PayComponents: View {
                     }.font(Mono.detail)
                     Text(verbatim: component.version.zone).font(Mono.detail).foregroundStyle(Mono.muted)
                     if let actual {
-                        lines(actual, title: "Фактические начисления")
+                        lines(actual, title: "Фактические начисления", projection: value, scope: .actual)
                     }
                     if value.combined != nil && screen.page.now < value.period.range.end {
-                        lines(component, title: "Прогноз с учётом факта")
+                        lines(component, title: "Прогноз с учётом факта", projection: value, scope: .combined)
                     }
                     if !screen.page.profile.archived && !PayCheckField.fields(component.version.rules).isEmpty {
                         Button("Данные для расчёта", systemImage: "pencil") { edit(component) }
@@ -118,7 +118,8 @@ struct PayComponents: View {
         }
     }
 
-    private func lines(_ component: PayProjection.Component, title: LocalizedStringKey) -> some View {
+    private func lines(_ component: PayProjection.Component, title: LocalizedStringKey,
+                       projection: PayProjection, scope: PayShiftSources.Scope) -> some View {
         DisclosureGroup(title) {
             ForEach(component.estimate.lines, id: \.id) { line in
                 PayLineDetail(version: component.version, line: line)
@@ -127,8 +128,17 @@ struct PayComponents: View {
             if !component.paid.spans.isEmpty {
                 DisclosureGroup("Оплачиваемые интервалы") {
                     ForEach(component.paid.spans, id: \.self) { span in
-                        Text(verbatim: ShiftDisplay.interval(span, zone: component.version.zone, exact: true))
-                            .font(Mono.detail)
+                        NavigationLink {
+                            PayShiftSourceScreen(page: screen.page, projection: projection,
+                                selection: .interval(version: component.version.id, scope: scope, paid: span))
+                                .id(screen.page.readID)
+                        } label: {
+                            Text(verbatim: ShiftDisplay.interval(span, zone: component.version.zone,
+                                                                exact: true, fractions: true))
+                                .font(Mono.detail)
+                        }
+                        .accessibilityHint(Text("Открыть связанные смены"))
+                        .accessibilityIdentifier(scope == .actual ? "pay.sources.actual" : "pay.sources.combined")
                     }
                 }
             }

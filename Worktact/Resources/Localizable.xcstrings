@@ -1,6 +1,346 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Открыть связанные смены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть связанные смены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open linked shifts"
+          }
+        }
+      }
+    },
+    "Оплачиваемый интервал": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оплачиваемый интервал"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid interval"
+          }
+        }
+      }
+    },
+    "Связанные смены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связанные смены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linked shifts"
+          }
+        }
+      }
+    },
+    "Источник расчёта": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Источник расчёта"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculation source"
+          }
+        }
+      }
+    },
+    "Не удалось сверить время смены с расчётом. Обновите данные заработка.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сверить время смены с расчётом. Обновите данные заработка."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shift time could not be matched to the calculation. Refresh Earnings."
+          }
+        }
+      }
+    },
+    "Сверяем время смен": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сверяем время смен"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking shift times"
+          }
+        }
+      }
+    },
+    "Завершённая смена": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершённая смена"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed shift"
+          }
+        }
+      }
+    },
+    "Текущая смена, отработано": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текущая смена, отработано"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current shift, time worked"
+          }
+        }
+      }
+    },
+    "Прогноз по текущей смене": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прогноз по текущей смене"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current shift forecast"
+          }
+        }
+      }
+    },
+    "Плановая смена": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Плановая смена"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled shift"
+          }
+        }
+      }
+    },
+    "Идентификатор источника": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Идентификатор источника"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source ID"
+          }
+        }
+      }
+    },
+    "Учтено в выбранной строке": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учтено в выбранной строке"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Included in the selected row"
+          }
+        }
+      }
+    },
+    "В границах периода и версии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В границах периода и версии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Within this period and rate version"
+          }
+        }
+      }
+    },
+    "Оплачиваемые перерывы входят в расчёт времени. Неоплачиваемые уже исключены.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оплачиваемые перерывы входят в расчёт времени. Неоплачиваемые уже исключены."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paid breaks count toward paid time. Unpaid breaks have already been excluded."
+          }
+        }
+      }
+    },
+    "Начислено за время смены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начислено за время смены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time-based shift earnings"
+          }
+        }
+      }
+    },
+    "Суммы за все оплачиваемые интервалы этой смены по выбранной версии, по дням расчётного периода.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Суммы за все оплачиваемые интервалы этой смены по выбранной версии, по дням расчётного периода."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These daily amounts include all paid intervals of this shift under the selected version within the pay period."
+          }
+        }
+      }
+    },
+    "Расчёт версии за период": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расчёт версии за период"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Period totals for this rate version"
+          }
+        }
+      }
+    },
+    "Здесь показаны суммы по всем сменам этой версии за период. Оклад и другие суммы за период не распределяются по сменам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь показаны суммы по всем сменам этой версии за период. Оклад и другие суммы за период не распределяются по сменам."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These amounts cover all shifts under this version in the pay period. Salary and other period amounts remain at the period level."
+          }
+        }
+      }
+    },
+    "Фактическое время смены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фактическое время смены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actual shift times"
+          }
+        }
+      }
+    },
+    "Открыть смену и расчёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть смену и расчёт"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open shift and calculation"
+          }
+        }
+      }
+    },
     "С начала проверки надбавки пересеклись. Изменения не сохранены. Обновите период и проверьте условия доплат.": {
       "extractionState": "manual",
       "localizations": {
