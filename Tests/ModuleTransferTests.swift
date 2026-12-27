@@ -116,5 +116,25 @@ struct ModuleTransferTests {
         #expect(csv.contains("A v1 · X") && csv.contains("A v2 · Y"))
         #expect(csv.contains("\"1,20\"") && csv.contains("\"0\""))
         #expect(csv.contains(previous.id.uuidString) && csv.contains(target.current.id.uuidString))
+
+        // The profile can be archived after the transfer was committed.
+        let frozen = try await restart.commit(.archive(owner.id, true), revision: opened.revision)
+        let frozenBackup = try await restart.export()
+        let restored = try await store.restore(frozenBackup, revision: moved.state.revision)
+        #expect(restored.profiles.first?.archived == true && frozen.profiles.first?.archived == true)
+        let reopened = LocalRepository(root: root, clock: Fixed())
+        let frozenState = try await reopened.open()
+        #expect(frozenState.profiles.first?.archived == true)
+        let replayed = try await reopened.transferHistory(owner.id)
+        #expect(replayed == events)
+        var next = try WorkspaceFormTransfer(previous: untouched, target: target)
+        next.confirm(true)
+        let remaining = try next.change()
+        await #expect(throws: TrackingIssue.inactiveProfile) {
+            try await reopened.saveWorkspace(remaining, owner: owner.id, generation: frozenState.revision, staged: [:])
+        }
+        let reactivated = try await reopened.commit(.archive(owner.id, false), revision: frozenState.revision)
+        let finalPage = try await reopened.journal(query, after: nil, generation: reactivated.revision)
+        #expect(finalPage.records == after.records)
     }
 }

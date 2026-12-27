@@ -79,7 +79,13 @@ struct WorkspaceWriter {
 
     func replay(_ event: WorkspaceEvent, shift: (UUID) throws -> WorkspaceShift?) throws {
         guard event.profile == profile.id else { throw JournalIssue.wrongProfile }
-        let tx = try transaction(Links(event.value), staged: [], shift: shift)
+        // The restored profile describes the end of the archive. Its later
+        // deactivation must not invalidate an earlier transfer. Only the
+        // ephemeral validator sees this copy, never the store or a live save.
+        var historical = profile
+        historical.archived = false
+        let replay = WorkspaceWriter(ledger: ledger, profile: historical, now: now)
+        let tx = try replay.transaction(Links(event.value), staged: [], shift: shift)
         try ledger.insert(event, checkedBy: tx)
     }
 
