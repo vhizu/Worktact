@@ -207,6 +207,7 @@ struct ModuleStoreTests {
         let page = try await source.journal(query, after: nil, generation: saved.snapshot.generation)
         #expect(page.records.map(\.id) == [commandID])
         var options = saved.state.preferences
+        options.hideTodayEarnings = true
         options.modules = []
         let off = try await source.commit(.configure(options), revision: saved.state.revision)
         await #expect(throws: TrackingIssue.disabled) { try await source.workspace(owner.id) }
@@ -221,9 +222,15 @@ struct ModuleStoreTests {
         let restored = try await target.restore(data, revision: 0)
         let again = try await target.restore(data, revision: restored.revision)
         #expect(again == restored)
-        let enabled = try await target.commit(.configure(saved.state.preferences), revision: again.revision)
+        #expect(again.preferences.hideTodayEarnings)
+        var returning = again.preferences
+        returning.modules = saved.state.preferences.modules
+        returning.resetCardOrder()
+        let enabled = try await target.commit(.configure(returning), revision: again.revision)
         let restart = LocalRepository(root: other, clock: now)
-        _ = try await restart.open()
+        let reopened = try await restart.open()
+        #expect(reopened.preferences.hideTodayEarnings)
+        #expect(!reopened.preferences.availableCards.contains { $0.id == .income && $0.visible })
         let earnings = try await restart.payPage(owner.id, request: PayRequest())
         #expect(earnings.book.history.count == 2)
         #expect(try earnings.projection().actual.settlement.gross?.amount.decimal == 4760)

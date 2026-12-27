@@ -43,6 +43,14 @@ struct SettingsView: View {
                 }
             }
             Section("Данные и безопасность") {
+                if session.state.preferences.modules.contains(.earnings) {
+                    Toggle(isOn: session.binding(\.hideTodayEarnings)) {
+                        Label("Скрыть заработок на экране «Сегодня»", systemImage: "eye.slash")
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityIdentifier("privacy.today.income")
+                    .tint(session.state.preferences.accent.switchTint)
+                }
                 NavigationLink("Резервные копии") { BackupView() }
                 NavigationLink("Диагностика") { DiagnosticsView() }
             }
@@ -140,7 +148,7 @@ struct CardSettings: View {
             } footer: {
                 Text("Карточки появляются, когда для них есть данные. Скрытие не выключает модуль.")
             }
-            Button("Сбросить расположение") { session.configure { $0.cards = CardPlacement.initial } }
+            Button("Сбросить расположение") { session.configure { $0.resetCardOrder() } }
         }
         .navigationTitle("Карточки сегодня")
         .toolbar { EditButton() }

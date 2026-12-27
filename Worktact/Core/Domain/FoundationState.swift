@@ -70,6 +70,19 @@ struct Preferences: Codable, Equatable, Sendable {
     var availableCards: [CardPlacement] {
         cards.filter { item in item.id.module.map(modules.contains) ?? true }
     }
+
+    // The privacy control and the card editor share one persisted choice.
+    var hideTodayEarnings: Bool {
+        get { !cards.contains { $0.id == .income && $0.visible } }
+        set {
+            guard let index = cards.firstIndex(where: { $0.id == .income }) else { return }
+            cards[index].visible = !newValue
+        }
+    }
+
+    mutating func resetCardOrder() {
+        cards = TodayCard.allCases.compactMap { id in cards.first { $0.id == id } }
+    }
 }
 
 struct FoundationState: Codable, Equatable, Sendable {

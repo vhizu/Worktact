@@ -3,6 +3,27 @@ import Testing
 @testable import Worktact
 
 struct ProfileTests {
+    @Test func resettingCardOrderNeverRevealsPrivateEarningsOrChangesOtherVisibility() throws {
+        var settings = Preferences()
+        settings.modules = Set(Module.allCases)
+        settings.cards.reverse()
+        settings.hideTodayEarnings = true
+        let index = try #require(settings.cards.firstIndex(where: { $0.id == .entries }))
+        settings.cards[index].visible = false
+        let hidden = Set(settings.cards.filter { !$0.visible }.map(\.id))
+        #expect(hidden == [.income, .entries, .mascot])
+        settings.modules.remove(.earnings)
+        settings.resetCardOrder()
+        settings.modules.insert(.earnings)
+        #expect(settings.cards.map(\.id) == TodayCard.allCases)
+        #expect(Set(settings.cards.filter { !$0.visible }.map(\.id)) == hidden)
+        #expect(settings.hideTodayEarnings)
+        settings.hideTodayEarnings = false
+        #expect(settings.availableCards.contains { $0.id == .income && $0.visible })
+        #expect(!settings.hideTodayEarnings)
+        #expect(Set(settings.cards.filter { !$0.visible }.map(\.id)) == [.entries, .mascot])
+    }
+
     @Test func diagnosticsNeverEchoUntrustedStrings() {
         let report = Diagnostics(version: "Example Work", build: "A/B", backupIssue: true)
         #expect(report.report == "Worktact\nversion=unknown\nbuild=unknown\nschema=6\nbackupWarning=true")

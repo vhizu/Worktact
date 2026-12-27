@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Скрыть заработок на экране «Сегодня»": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть заработок на экране «Сегодня»"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide earnings on Today"
+          }
+        }
+      }
+    },
     "Загрузка фотографии": {
       "extractionState": "manual",
       "localizations": {
