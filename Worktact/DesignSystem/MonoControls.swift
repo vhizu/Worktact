@@ -84,6 +84,7 @@ struct MonoEditorSheet<Content: View>: View {
     private let hasChanges: Bool
     private let isValid: Bool
     private let previewOnly: Bool
+    private let keyboardDone: (() -> Void)?
     private let save: @MainActor () async -> LocalizedStringKey?
     private let content: Content
 
@@ -92,6 +93,7 @@ struct MonoEditorSheet<Content: View>: View {
         hasChanges: Bool,
         isValid: Bool,
         previewOnly: Bool = false,
+        keyboardDone: (() -> Void)? = nil,
         save: @escaping @MainActor () async -> LocalizedStringKey?,
         @ViewBuilder content: () -> Content
     ) {
@@ -99,6 +101,7 @@ struct MonoEditorSheet<Content: View>: View {
         self.hasChanges = hasChanges
         self.isValid = isValid
         self.previewOnly = previewOnly
+        self.keyboardDone = keyboardDone
         self.save = save
         self.content = content()
     }
@@ -124,6 +127,13 @@ struct MonoEditorSheet<Content: View>: View {
             .navigationTitle(typeSize.isAccessibilitySize ? Text(verbatim: "") : Text(title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let keyboardDone {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button("Готово", action: keyboardDone)
+                            .accessibilityIdentifier("editor.keyboard.done")
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .cancel) {
                         if hasChanges {

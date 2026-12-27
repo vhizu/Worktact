@@ -15,6 +15,7 @@ private struct ScheduleSheet: Identifiable {
 
 struct ScheduleHome: View {
     @Environment(Session.self) private var session
+    @Environment(\.dynamicTypeSize) private var typeSize
     let profile: WorkProfile
     @State private var date = Date.now
     @State private var all = false
@@ -46,10 +47,11 @@ struct ScheduleHome: View {
             Section {
                 ProfileMenu()
                 Toggle("Все работы", isOn: $all).tint(session.state.preferences.accent.switchTint)
-                Picker("Представление", selection: $list) {
-                    Text("Месяц").tag(false)
-                    Text("Список").tag(true)
-                }.pickerStyle(.segmented)
+                if typeSize.isAccessibilitySize {
+                    viewSelector.pickerStyle(.inline)
+                } else {
+                    viewSelector.pickerStyle(.segmented)
+                }
                 if list {
                     Toggle("Только предстоящие смены", isOn: $upcomingOnly)
                         .tint(session.state.preferences.accent.switchTint)
@@ -86,6 +88,7 @@ struct ScheduleHome: View {
                 summaries(slice)
             } else { ProgressView() }
         }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .navigationTitle("График")
         .environment(\.timeZone, zone)
         .toolbar {
@@ -113,6 +116,13 @@ struct ScheduleHome: View {
         .task(id: request) { await load(request) }
         .onChange(of: list && upcomingOnly) { _, show in
             if show, let range = request.range, range.end <= .now { date = nearest?.span.start ?? .now }
+        }
+    }
+
+    private var viewSelector: some View {
+        Picker("Представление", selection: $list) {
+            Text("Месяц").tag(false)
+            Text("Список").tag(true)
         }
     }
 

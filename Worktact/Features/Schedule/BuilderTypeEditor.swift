@@ -44,12 +44,15 @@ struct BuilderTypeEditor: View {
     }
 
     var body: some View {
-        MonoEditorSheet(title, hasChanges: draft != original, isValid: draft.valid, save: accept) {
+        MonoEditorSheet(title, hasChanges: draft != original, isValid: draft.valid,
+                        keyboardDone: { keyboard = nil }, save: accept) {
             Section {
                 MonoRow(title: Text(verbatim: profile), symbol: "briefcase", detail: Text(verbatim: zone))
                 let blank = draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 MonoField("Название", text: $draft.name, issue: blank && draft != original ? "Введите название" : nil)
                     .focused($keyboard, equals: .name)
+                    .submitLabel(.done)
+                    .onSubmit { keyboard = nil }
                     .accessibilityIdentifier("builder.type.name")
                 ColorPicker("Цвет", selection: color, supportsOpacity: false)
                     .frame(minHeight: Mono.minimumTarget)
@@ -139,14 +142,6 @@ struct BuilderTypeEditor: View {
                     .labelsHidden()
                     .frame(minHeight: Mono.minimumTarget)
                     .accessibilityIdentifier("builder.type.step.\(index)")
-            }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                if index == 0 {
-                    Spacer()
-                    Button("Готово") { keyboard = nil }
-                }
             }
         }
     }

@@ -15,7 +15,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'active', 'break', 'finish', 'completed', 'summary', 'builder', 'review', 'calendar',
            'multiple', 'targetA', 'restTarget', 'selected', 'history', 'correction',
            'custom', 'split', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
-           'payRules', 'payInput', 'template', 'field')
+           'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail')
 exported = set()
 for test in json.loads((base / 'manifest.json').read_text()):
     for item in test['attachments']:

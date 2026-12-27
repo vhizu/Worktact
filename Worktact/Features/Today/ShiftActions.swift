@@ -113,7 +113,7 @@ final class ShiftActions {
         let open = shift.rest.sessions.contains { $0.end == nil }
         request(.edit(ShiftTarget(shift), .endAt(end)), policy: policy, in: session,
                 prompt: open ? .finishWithOpenRest : .finish,
-                context: ShiftDisplay.interval(span, zone: shift.zone, exact: true) + "\n" + shift.zone,
+                context: ShiftDisplay.interval(span, zone: shift.zone, exact: true, fractions: true) + "\n" + shift.zone,
                 onSuccess: onSuccess)
     }
 }

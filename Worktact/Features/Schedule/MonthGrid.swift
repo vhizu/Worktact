@@ -3,6 +3,7 @@ import SwiftUI
 struct MonthGrid: View {
     let slice: CalendarSlice
     @Binding var date: Date
+    @State private var daysVisible = false
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var systemCalendar
@@ -36,8 +37,25 @@ struct MonthGrid: View {
     private var dayPicker: some View {
         VStack(spacing: Mono.Space.small) {
             DatePicker("Выбранная дата", selection: $date, displayedComponents: [.date])
-            DisclosureGroup("Месяц по дням") {
-                ForEach(slice.days) { day in dateRow(day) }
+            Button {
+                daysVisible.toggle()
+            } label: {
+                HStack {
+                    Text("Месяц по дням").multilineTextAlignment(.leading)
+                    Spacer()
+                    Image(systemName: daysVisible ? "chevron.up" : "chevron.down")
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            .accessibilityValue(daysVisible ? Text("Развёрнуто") : Text("Свёрнуто"))
+            .accessibilityIdentifier("calendar.days")
+            if daysVisible {
+                ForEach(slice.days) { day in
+                    Divider()
+                    dateRow(day)
+                }
             }
         }
     }
@@ -86,17 +104,29 @@ struct MonthGrid: View {
         if let bounds = day.bounds {
             Button {
                 date = bounds.start
+                daysVisible = false
             } label: {
                 VStack(alignment: .leading) {
-                    Text(bounds.start, format: .dateTime.weekday(.wide).day().month(.wide)).bold()
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(bounds.start, format: .dateTime.weekday(.wide).day().month(.wide)).bold()
+                        if day.id == selected {
+                            Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
+                        }
+                    }
                     if day.periods.isEmpty { Text(verbatim: status(day)) }
                     ForEach(day.periods) { row in Text(verbatim: row.title) }
                     if !slice.facts(on: day).isEmpty { Text("Есть факт") }
                     if slice.hasConflict(on: day) { MonoWarning("Пересечение") }
-                }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }.multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }.buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("calendar.day.\(day.id.day)")
                 .accessibilityAddTraits(day.id == selected ? .isSelected : [])
+        } else {
+            LabeledContent("Дата пропущена в этом часовом поясе", value: String(day.id.day))
         }
     }
 

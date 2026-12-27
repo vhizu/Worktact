@@ -30,7 +30,8 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
-    private func reveal(_ element: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, check: String = "check-reveal",
+                        file: StaticString = #filePath, line: UInt = #line) {
         // A full-speed swipe can skip a whole section on SE, especially
         // when the next row is taller than the visible area of the form.
         let bounds = app.frame
@@ -45,7 +46,7 @@ final class FoundationUITests: XCTestCase {
             from.press(forDuration: 0.05, thenDragTo: above ? bottom : top,
                        withVelocity: .slow, thenHoldForDuration: 0.15)
         }
-        XCTAssertTrue(element.isHittable, "check-reveal", file: file, line: line)
+        XCTAssertTrue(element.isHittable, check, file: file, line: line)
     }
 
     @MainActor
@@ -193,10 +194,10 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
-    private func tapAction(_ name: String, in app: XCUIApplication) {
+    private func tapAction(_ name: String, in app: XCUIApplication, check: String = "check-reveal") {
         let button = app.buttons[name].firstMatch
-        reveal(button, in: app)
-        XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        reveal(button, in: app, check: check)
+        XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 10), check)
         button.tap()
     }
 
@@ -299,17 +300,29 @@ final class FoundationUITests: XCTestCase {
         reveal(day, in: app)
         XCTAssertTrue(day.wait(for: \.isSelected, toEqual: true, timeout: 8), "check-selected-day")
         capture(app, "custom")
-        tapAction("builder.newType", in: app)
+        tapAction("builder.newType", in: app, check: "check-type-create")
         let save = app.buttons["editor.save"]
         XCTAssertTrue(save.waitForExistence(timeout: 8))
         XCTAssertFalse(save.isEnabled)
-        openNameField(in: app).typeText("Split")
+        let field = openNameField(in: app, scrollToField: true)
+        field.typeText("Split")
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 10))
-        let done = app.toolbars.buttons["Готово"].firstMatch
-        if done.exists, done.isHittable { done.tap() }
-        tapAction("builder.type.addPeriod", in: app)
+        capture(app, "typeInput")
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            let done = app.buttons["editor.keyboard.done"].firstMatch
+            XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-type-done")
+            done.tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8), "check-type-keyboard")
+        }
+        XCTAssertEqual(field.value as? String, "Split")
+        let addPeriod = app.buttons["builder.type.addPeriod"].firstMatch
+        reveal(addPeriod, in: app, check: "check-type-add")
+        XCTAssertTrue(addPeriod.isEnabled)
+        capture(app, "typeBase")
+        addPeriod.tap()
         let offset = app.textFields["builder.type.offset.1"].firstMatch
-        reveal(offset, in: app)
+        reveal(offset, in: app, check: "check-type-offset")
         XCTAssertEqual(offset.value as? String, "0")
         capture(app, "split")
         save.tap()
@@ -383,6 +396,22 @@ final class FoundationUITests: XCTestCase {
         app.tabBars.buttons["График"].tap()
         XCTAssertTrue(app.buttons["calendar.builder"].wait(for: \.isEnabled, toEqual: true, timeout: 12))
         capture(app, "calendar")
+        let days = app.buttons["calendar.days"].firstMatch
+        let compact = app.frame.width <= 375
+        if compact {
+            reveal(days, in: app, check: "check-month-picker")
+            days.tap()
+            let secondDay = app.buttons["calendar.day.2"].firstMatch
+            reveal(secondDay, in: app, check: "check-month-day")
+            checkTarget(secondDay)
+        } else {
+            reveal(app.buttons["calendar.extra"], in: app)
+        }
+        capture(app, "monthDetail")
+        if compact {
+            reveal(days, in: app, check: "check-month-picker")
+            days.tap()
+        }
         reveal(app.buttons["calendar.extra"], in: app)
     }
 

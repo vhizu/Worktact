@@ -237,6 +237,7 @@ struct BuilderPattern: View {
             case .manual: BuilderDateLabel(day: model.manualDay)
             }
         }
+        .multilineTextAlignment(.leading)
     }
 
     private func assignment(_ slot: DaySlot) -> some View {
