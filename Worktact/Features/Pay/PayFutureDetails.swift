@@ -138,6 +138,12 @@ struct PayFuturePeriod: View {
             .accessibilityIdentifier("pay.future.before")
         PayAmountRow("Прогноз на руки после изменения", impact.after?.net)
             .accessibilityIdentifier("pay.future.after")
+        ForEach(Array(impact.unresolved.enumerated()), id: \.offset) { _, issue in
+            PayOverlapNotice(conflict: issue.conflict)
+            PayReviewLine("Начало действия") {
+                PayEventText(instant: issue.effective, zone: TimeZone(identifier: issue.zone) ?? .gmt)
+            }
+        }
     }
 
     @ViewBuilder private func amounts(_ title: LocalizedStringKey, _ forecast: PaySettlement?,

@@ -7,6 +7,12 @@ struct PayFutureReview: Sendable {
         let issues: [PayProjection.Conflict]
     }
 
+    struct Unresolved: Equatable, Sendable {
+        let conflict: PayProjection.Conflict
+        let effective: Date
+        let zone: String
+    }
+
     struct Impact: Identifiable, Equatable, Sendable {
         let id: PayBook.Window
         let calendarNumber: Int
@@ -20,6 +26,8 @@ struct PayFutureReview: Sendable {
         let retiredInputs: [PayInputs.Input]
         let predecessorInputs: [PayInputs.Input]
         let ongoing: Bool
+        let priorConflicts: [PayProjection.Conflict]
+        let unresolved: [Unresolved]
 
         var incomplete: Bool { before?.net == nil || after?.net == nil }
 
@@ -36,6 +44,7 @@ struct PayFutureReview: Sendable {
                 return first == second
             }
             return ongoing && other.ongoing && id == other.id
+                && priorConflicts == other.priorConflicts && unresolved == other.unresolved
                 && sameEffect(\.gross) && sameEffect(\.deductions) && sameEffect(\.net)
                 && adjustments == other.adjustments && retiredInputs == other.retiredInputs
                 && predecessorInputs == other.predecessorInputs
@@ -140,7 +149,8 @@ struct PayFutureReview: Sendable {
                                 previous: PayTimeline.Version?, after: PayBook, bucket: PayBucket,
                                 adjustments: Int) throws -> Impact {
         func project(_ book: PayBook) throws -> PayProjection {
-            try PayProjection(book: book, bucket: bucket, source: page.work, asOf: page.now)
+            try PayProjection(book: book, bucket: bucket, source: page.work, asOf: page.now,
+                              diagnoseOverlaps: true)
         }
         let old = try project(page.book)
         let new = try project(after)
@@ -148,22 +158,17 @@ struct PayFutureReview: Sendable {
         // Before the first applicable version, empty actuals can switch
         // between "not priced" and zero. Never allow a priced fact to change.
         guard a.components.map(\.estimate) == b.components.map(\.estimate),
+              a.components.map(\.conflict) == b.components.map(\.conflict),
+              a.components.map(\.paid) == b.components.map(\.paid),
               a.milliseconds == b.milliseconds, a.uncovered == b.uncovered,
               a.settlement.paid == b.settlement.paid,
               a.components.isEmpty || a.settlement == b.settlement else { throw PayFutureIssue.actualChanged }
-        if case .calculation(.overlappingPremiums) = new.forecastIssue {
+        let proposed = new.combined?.components.filter { $0.conflict != nil } ?? []
+        if !proposed.isEmpty {
             // Component IDs survive copying a rule into a new version. The
             // first strict error can also hide a second, unrelated overlap.
             // Exempt only an unchanged conflict on a subset of the same hours.
-            func diagnose(_ book: PayBook) throws -> [PayProjection.Component] {
-                let view = try PayProjection(book: book, bucket: bucket, source: page.work, asOf: page.now,
-                                             diagnoseOverlaps: true)
-                guard let combined = view.combined else { throw PayCorrectionIssue.invalidAfter }
-                return combined.components.filter { $0.conflict != nil }
-            }
-            let prior = try diagnose(page.book)
-            let proposed = try diagnose(after)
-            guard !proposed.isEmpty else { throw PayCorrectionIssue.invalidAfter }
+            let prior = old.combined?.components.filter { $0.conflict != nil } ?? []
             let introduced = proposed.filter { part in
                 !prior.contains { earlier in
                     earlier.version == part.version && earlier.conflict == part.conflict
@@ -191,11 +196,17 @@ struct PayFutureReview: Sendable {
             if case .active = fact.stage { return true }
             return false
         }
+        let unresolved = try new.conflicts.map { conflict in
+            guard let rate = after.timeline.active.first(where: { $0.id == conflict.version })
+            else { throw PayCorrectionIssue.invalidAfter }
+            return Unresolved(conflict: conflict, effective: rate.effective, zone: rate.zone)
+        }
         return Impact(id: PayBook.Window(calendar: bucket.calendar, first: bucket.first, currency: bucket.currency.code),
                       calendarNumber: item.number, zone: item.zone, last: item.period.last,
                       before: old.combined?.settlement, after: new.combined?.settlement,
                       earnedBefore: a.settlement, earnedAfter: b.settlement, adjustments: adjustments,
-                      retiredInputs: retired, predecessorInputs: inherited, ongoing: running)
+                      retiredInputs: retired, predecessorInputs: inherited, ongoing: running,
+                      priorConflicts: old.conflicts, unresolved: unresolved)
     }
 
     @concurrent func event(page: PayPage, current: PayFutureChange, consent: PayFutureConsent,

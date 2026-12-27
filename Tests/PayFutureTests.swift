@@ -154,6 +154,33 @@ struct PayFutureTests {
         }
         draft.overlap = .stack
         let corrected = try draft.version(forSaveAt: f.now)
+        // A separate branch includes a conflict that already happened.
+        // Neither future rules nor an unpriced total may erase the receipt.
+        var earned = f
+        earned.facts.append(.init(id: UUID(), link: nil, stage: .closed(.init(interval: span(2, 3), breaks: []))))
+        try earned.postings()
+        let recorded = try earned.page()
+        let original = earned.book
+        let safe = try await PayFutureReview.adding(corrected, to: recorded, read: earned.reader)
+        let impact = try #require(safe.impacts.first)
+        #expect(impact.incomplete && impact.before?.net == nil && impact.after?.net == nil)
+        let unresolved = try #require(impact.unresolved.first)
+        #expect(unresolved.conflict.version == first.id && unresolved.effective == first.effective)
+        #expect(!unresolved.conflict.forecast && unresolved.conflict.labels == ["Night", "Special"])
+        #expect(impact.earnedBefore == impact.earnedAfter && impact.earnedAfter.gross == nil)
+        #expect(try impact.earnedAfter.paid == cash("50"))
+        #expect(earned.book == original)
+        do {
+            _ = try await PayFutureReview.adding(proposed, to: recorded, read: earned.reader)
+            Issue.record("Actual conflict masked a new forecast conflict")
+        } catch let failure as PayFutureReview.PremiumConflict {
+            #expect(failure.issues.map(\.version) == [proposed.id])
+        }
+        let safeChange = try await safe.checkedEvent(page: recorded, current: corrected, read: earned.reader)
+        try earned.book.append(safeChange)
+        #expect(earned.book.receipts == original.receipts && earned.book.adjustments == original.adjustments)
+        let still = try earned.page().projection(diagnoseOverlaps: true)
+        #expect(still.actual.settlement == impact.earnedBefore && still.conflicts.map(\.version) == [first.id])
         let preview = try await PayFutureReview.adding(corrected, to: page, read: f.reader)
         let event = try await preview.checkedEvent(page: page, current: corrected, read: f.reader)
         try f.book.append(event)
