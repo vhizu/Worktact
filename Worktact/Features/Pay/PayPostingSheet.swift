@@ -264,7 +264,7 @@ private struct PayTargetPicker: View {
     }
 }
 
-private extension PaySettlement.Adjustment.Direction {
+extension PaySettlement.Adjustment.Direction {
     static var options: [Self] { [.increaseGross, .reduceGross, .increaseDeduction, .refundDeduction] }
 
     var caption: LocalizedStringKey {

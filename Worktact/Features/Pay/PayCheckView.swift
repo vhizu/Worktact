@@ -130,6 +130,27 @@ private struct PayCheckSummary: View {
     }
 
     private func detail(_ line: PayLine) -> some View {
+        PayLineDetail(version: version, line: line)
+    }
+
+    private func duration(_ ms: Int64) -> some View {
+        Text(Duration.milliseconds(ms), format: .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+    }
+}
+
+struct PayLineDetail: View {
+    let version: PayTimeline.Version
+    let line: PayLine
+
+    private func label(_ id: UUID) -> String {
+        version.labels.first(where: { $0.component == id })?.text ?? ""
+    }
+
+    private func money(_ value: PayMoney) -> String {
+        PayEditorCopy.money(value, scale: version.rules.rounding.scale)
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
             switch line.group {
             case .base: Text("Основная оплата")

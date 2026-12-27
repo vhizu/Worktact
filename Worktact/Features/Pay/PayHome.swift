@@ -1,0 +1,284 @@
+import SwiftUI
+
+struct PayHome: View {
+    let profile: WorkProfile
+    let generation: Int64
+    let read: @Sendable (UUID, PayRequest) async throws -> PayPage
+    let commit: @MainActor (PayEvent, PayRevision) async -> LocalizedStringKey?
+    @State private var request = PayRequest()
+    @State private var screen: PayScreen?
+    @State private var loading = false
+    @State private var failed = false
+    @State private var modal: PayModal?
+    @State private var retry = UUID()
+
+    private struct Query: Equatable {
+        let profile: WorkProfile
+        let generation: Int64
+        let request: PayRequest
+        let retry: UUID
+    }
+
+    var body: some View {
+        let query = Query(profile: profile, generation: generation, request: request, retry: retry)
+        List {
+            ProfileMenu()
+            if let screen, screen.page.profile == profile {
+                let page = screen.page
+                if page.window.calendar != nil { controls(page) }
+                if let value = screen.value {
+                    PayOverview(value: value, asOf: page.now)
+                    PayComponents(screen: screen) { modal = PayModal(screen, .factors($0)) }
+                        .disabled(loading)
+                } else if page.window.bucket != nil {
+                    Section {
+                        MonoWarning("Расчёт недоступен. Проверьте часы, пересечения доплат и точность сумм.")
+                    }
+                } else {
+                    onboarding(screen)
+                }
+                actions(screen)
+                PayHistory(page: page)
+            } else if failed {
+                Section {
+                    MonoWarning("Не удалось открыть период. Выберите актуальные условия и повторите попытку.")
+                    Button("Вернуться к текущему периоду") { request = PayRequest(); retry = UUID() }
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .navigationTitle("Заработок")
+        .overlay(alignment: .top) {
+            if loading && screen != nil { ProgressView().padding().background(.regularMaterial, in: Capsule()) }
+        }
+        .task(id: query) { await load(query) }
+        .refreshable { retry = UUID() }
+        .sheet(item: $modal) { item in
+            PayPresentation(item: item) { event in
+                let page = item.screen.page
+                guard page.profile == profile else { return PayEntryCopy.conflict }
+                if let reason = await commit(event, page.revision) { return reason }
+                switch event.entry {
+                case .calendar(let calendar, _):
+                    request = PayRequest(calendar: calendar.id, currency: request.currency)
+                case .change(let change):
+                    request.currency = change.replacement?.rules.currency.code
+                default: break
+                }
+                retry = UUID()
+                return nil
+            }
+        }
+        .onChange(of: profile.id) {
+            request = PayRequest()
+            screen = nil
+        }
+    }
+
+    private func load(_ query: Query) async {
+        failed = false
+        loading = true
+        defer { if !Task.isCancelled { loading = false } }
+        do {
+            let page = try await read(query.profile.id, query.request)
+            let next = try await PayScreen.prepare(page)
+            guard !Task.isCancelled else { return }
+            guard page.profile == query.profile else { throw PayBook.Issue.stale }
+            screen = next
+        } catch {
+            guard !Task.isCancelled else { return }
+            screen = nil
+            failed = true
+        }
+    }
+
+    @ViewBuilder private func controls(_ page: PayPage) -> some View {
+        let window = page.window
+        if let period = window.period, let calendar = window.calendar {
+            Section {
+                VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            PayDateText(day: period.first)
+                            Text(verbatim: "–")
+                            PayDateText(day: period.last)
+                        }.fixedSize()
+                        VStack(alignment: .leading) {
+                            PayDateText(day: period.first)
+                            PayDateText(day: period.last)
+                        }
+                    }.font(Mono.action)
+                    Text(verbatim: calendar.zone).font(Mono.detail).foregroundStyle(Mono.muted)
+                }.accessibilityElement(children: .combine)
+                if window.earlier != nil || window.later != nil {
+                    HStack {
+                        step(window.earlier, symbol: "chevron.left", title: "Предыдущий период")
+                        Spacer()
+                        Button("Сегодня") { request.day = nil }.frame(minHeight: Mono.minimumTarget)
+                        Spacer()
+                        step(window.later, symbol: "chevron.right", title: "Следующий период")
+                    }.buttonStyle(.borderless)
+                    PayDayField(title: "Период на дату", day: Binding(
+                        get: { request.day ?? period.first }, set: { request.day = $0 }
+                    ), zone: calendar.zone)
+                }
+                if page.book.calendars.count > 1 {
+                    Picker("Версия периода", selection: Binding(get: { calendar.id }, set: {
+                        request.calendar = $0
+                        request.day = nil
+                    })) {
+                        ForEach(Array(page.book.calendars.enumerated()), id: \.element.id) { index, value in
+                            Text(verbatim: "№ \(index + 1) · " + value.zone).tag(value.id)
+                        }
+                    }.pickerStyle(.navigationLink)
+                }
+                if let currency = window.currency, window.currencies.count > 1 {
+                    Picker("Валюта", selection: Binding(get: { currency.code }, set: { request.currency = $0 })) {
+                        ForEach(window.currencies, id: \.self) { code in Text(verbatim: code).tag(code) }
+                    }
+                }
+                if let due = window.due {
+                    ForEach(due, id: \.rule) { payment in
+                        if let rule = calendar.payments.first(where: { $0.id == payment.rule }) {
+                            PayReviewLine(verbatim: rule.label) { PayDateText(day: payment.due) }
+                        }
+                    }
+                } else {
+                    MonoWarning("Проверьте даты выплат и время напоминаний в этом периоде.")
+                }
+            }.disabled(loading)
+        }
+    }
+
+    private func step(_ day: LocalDay?, symbol: String, title: LocalizedStringKey) -> some View {
+        Button { request.day = day } label: {
+            Image(systemName: symbol).frame(minWidth: Mono.minimumTarget, minHeight: Mono.minimumTarget)
+                .contentShape(Rectangle())
+        }.disabled(day == nil).accessibilityLabel(Text(title))
+    }
+
+    private func onboarding(_ screen: PayScreen) -> some View {
+        Section {
+            if screen.page.window.calendar == nil {
+                MonoRow(title: Text("Выберите расчётный период"), symbol: "calendar",
+                        detail: Text("Укажите границы периода и даты выплат."))
+            } else {
+                MonoRow(title: Text("Настройте оплату"), symbol: "function",
+                        detail: Text("Выберите валюту и способ расчёта."))
+            }
+        }
+    }
+
+    @ViewBuilder private func actions(_ screen: PayScreen) -> some View {
+        let page = screen.page
+        Section {
+            if page.window.bucket != nil {
+                action("Записать выплату", "checkmark.circle", "pay.receipt", screen, .receipt)
+                action("Внести корректировку", "plusminus", "pay.adjustment", screen, .adjustment)
+            }
+            action("Правила оплаты", "slider.horizontal.3", "pay.rules", screen, .rules)
+            action("Расчётный период", "calendar", "pay.period", screen, .period)
+            if screen.value != nil { PayExport(page: page) }
+        }.disabled(loading)
+        Section {
+            action("Проверить расчёт", "function", "preview.earnings", screen, .trial)
+        } footer: {
+            Text("Пробный режим. Данные не сохраняются.")
+        }
+    }
+
+    private func action(_ title: LocalizedStringKey, _ symbol: String, _ identifier: String,
+                        _ screen: PayScreen, _ route: PayModal.Route) -> some View {
+        Button { modal = PayModal(screen, route) } label: {
+            Label(title, systemImage: symbol).frame(minHeight: Mono.minimumTarget)
+        }.accessibilityIdentifier(identifier)
+    }
+}
+
+struct PayScreen: Sendable {
+    let page: PayPage
+    let value: PayProjection?
+    let options: [PayPeriodOption]?
+
+    @concurrent static func prepare(_ page: PayPage) async throws -> PayScreen {
+        let value: PayProjection? = page.window.bucket == nil ? nil : (try? page.projection())
+        let options = try? page.window.postingOptions(book: page.book, locale: .current)
+        try Task.checkCancellation()
+        return PayScreen(page: page, value: value, options: options)
+    }
+}
+
+private struct PayModal: Identifiable {
+    enum Route {
+        case trial, rules, period, receipt, adjustment
+        case factors(PayProjection.Component)
+    }
+    let id = UUID()
+    let screen: PayScreen
+    let route: Route
+
+    init(_ screen: PayScreen, _ route: Route) {
+        self.screen = screen
+        self.route = route
+    }
+}
+
+private struct PayPresentation: View {
+    let item: PayModal
+    let save: @MainActor (PayEvent) async -> LocalizedStringKey?
+
+    var body: some View {
+        let page = item.screen.page
+        let profile = page.profile
+        let window = page.window
+        switch item.route {
+        case .trial:
+            PayRulesEditor(profileName: profile.name, zone: profile.zone, currencyCode: profile.currency, source: nil)
+        case .rules:
+            PayRulesEditor(profileName: profile.name, zone: profile.zone, currencyCode: profile.currency,
+                           source: page.book.timeline.active.last) { version in
+                let now = Date()
+                guard version.effective > now else { return PayDraftIssue.effective.message }
+                let change = PayTimeline.Change(id: UUID(), recorded: now, retiring: nil,
+                                                replacement: version, historicalReason: nil)
+                return await save(PayEvent(id: change.id, profile: profile.id, recorded: now, entry: .change(change)))
+            }
+        case .period:
+            PayPeriodSheet(profileName: profile.name, zone: profile.zone, source: window.calendar,
+                           credit: window.calendar.flatMap { page.book.credits[$0.id] }) { calendar, credit in
+                await save(PayEvent(id: calendar.id, profile: profile.id, recorded: .now,
+                                    entry: .calendar(calendar, credit: credit)))
+            }
+        case .receipt:
+            if let currency = window.currency, let periods = item.screen.options {
+                PayReceiptSheet(profileName: profile.name, zone: profile.zone, currency: currency, periods: periods) {
+                    payment, date, purpose in
+                    do { return try await save(page.receipt(payment, received: date, purpose: purpose, recorded: .now)) }
+                    catch { return PayEntryCopy.conflict }
+                }
+            } else { MonoWarning(PayEntryCopy.conflict) }
+        case .adjustment:
+            if let currency = window.currency, let periods = item.screen.options {
+                PayAdjustmentSheet(profileName: profile.name, zone: profile.zone, currency: currency, periods: periods) {
+                    delta, date in
+                    do { return try await save(page.adjustment(delta, date: date, recorded: .now)) }
+                    catch { return PayEntryCopy.conflict }
+                }
+            } else { MonoWarning(PayEntryCopy.conflict) }
+        case .factors(let component):
+            if let bucket = window.bucket, let option = item.screen.options?.first(where: { $0.id == bucket.id }) {
+                let previous = page.book.factors(for: bucket, version: component.version.id)?.value
+                let draft = PayFactorsDraft(component: component, stored: previous)
+                PayFactorsSheet(profile: profile.name, title: option.title, draft: draft) { input in
+                    try page.projection(adding: page.factors(input))
+                } save: { input in
+                    do {
+                        let event = try page.factors(input)
+                        return await save(PayEvent(id: event.id, profile: event.profile, recorded: .now, entry: event.entry))
+                    } catch { return PayEntryCopy.conflict }
+                }
+            } else { MonoWarning(PayEntryCopy.conflict) }
+        }
+    }
+}

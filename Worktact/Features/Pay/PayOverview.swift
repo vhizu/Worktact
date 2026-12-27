@@ -1,0 +1,198 @@
+import SwiftUI
+
+struct PayOverview: View {
+    let value: PayProjection
+    let asOf: Date
+
+    var body: some View {
+        let actual = value.actual.settlement
+        Section {
+            MonoCard(inverted: true) {
+                Text("Начислено до удержаний").font(Mono.action)
+                if let gross = actual.gross {
+                    PayOperationAmount(money: gross).font(Mono.display)
+                        .accessibilityIdentifier("pay.total.gross")
+                } else {
+                    Text("Недостаточно данных").font(Mono.heading)
+                }
+                Divider()
+                duration("Оплачиваемое время", value.actual.milliseconds)
+                if let rate = value.actual.hourlyAverage {
+                    LabeledContent("В среднем за час") {
+                        Text(rate, format: .currency(code: value.bucket.currency.code).precision(.fractionLength(2...8)))
+                    }.font(Mono.detail)
+                } else { LabeledContent("В среднем за час", value: "—") }
+            }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+        } footer: {
+            VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                Text("Это оценка по вашим правилам. Фактическая выплата может отличаться.")
+                Text(asOf, format: .dateTime.day().month().year().hour().minute().second().timeZone())
+            }
+        }
+        if !value.actual.uncovered.spans.isEmpty {
+            MonoWarning("Для части отработанного времени нет правил оплаты.")
+        }
+        if !value.actual.missingEligibility.isEmpty {
+            MonoWarning("Укажите, когда применяются доплаты. Основная оплата показана в деталях.")
+        }
+        Section("Расчёты с работодателем") {
+            PayAmountRow("Удержано", actual.deductions)
+            PayAmountRow("Ожидается на руки", actual.net)
+            PayAmountRow("Выплачено за период", actual.paid)
+            if let balance = actual.balance, balance.amount.decimal < 0 {
+                PayReviewLine("Переплата") {
+                    Text(-balance.amount.decimal, format: .currency(code: balance.currency.code).precision(.fractionLength(0...8)))
+                        .monospacedDigit()
+                }
+            } else {
+                PayAmountRow("Остаток к выплате", actual.balance)
+            }
+            Text("Остаток равен сумме после удержаний за вычетом выплат, отнесённых к этому периоду.")
+                .font(Mono.detail).foregroundStyle(Mono.muted)
+        }
+        Section("Прогноз") {
+            if let estimate = value.combined {
+                duration("Осталось по плану", estimate.milliseconds - value.actual.milliseconds)
+                PayAmountRow("Ещё до удержаний", value.remainingGross)
+                PayAmountRow("Прогноз с учётом факта", estimate.settlement.gross)
+                PayAmountRow("Прогноз на руки", estimate.settlement.net)
+                if estimate.settlement.gross == nil {
+                    MonoWarning("Проверьте тарифы, условия доплат и ожидаемую выработку.")
+                }
+            } else if value.forecastOverlap {
+                MonoWarning("Плановые интервалы пересекаются. Проверьте расписание.")
+            } else if case .calculation(.overlappingPremiums) = value.forecastIssue {
+                MonoWarning("В прогнозе пересекаются несовместимые доплаты.")
+            } else if case .calendar = value.forecastIssue {
+                MonoWarning("В будущем интервале есть недоступное местное время. Проверьте ночные часы.")
+            } else {
+                MonoWarning("Прогноз недоступен. Проверьте правила и границы интервалов.")
+            }
+        }
+    }
+
+    private func duration(_ title: LocalizedStringKey, _ ticks: Int64) -> some View {
+        LabeledContent(title) {
+            Text(Duration.milliseconds(ticks), format: .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+                .monospacedDigit()
+        }.font(Mono.detail)
+    }
+}
+
+struct PayComponents: View {
+    let screen: PayScreen
+    let edit: (PayProjection.Component) -> Void
+
+    var body: some View {
+        if let value = screen.value {
+            let components = value.combined?.components ?? value.actual.components
+            ForEach(components, id: \.version.id) { component in
+                let actual = value.actual.components.first { $0.version.id == component.version.id }
+                Section {
+                    ForEach(component.coverage.spans, id: \.self) { span in
+                        Text(verbatim: ShiftDisplay.interval(span, zone: component.version.zone, exact: true))
+                    }.font(Mono.detail)
+                    Text(verbatim: component.version.zone).font(Mono.detail).foregroundStyle(Mono.muted)
+                    if let actual {
+                        lines(actual, title: "Фактические начисления")
+                    }
+                    if value.combined != nil && screen.page.now < value.period.range.end {
+                        lines(component, title: "Прогноз с учётом факта")
+                    }
+                    if !PayCheckField.fields(component.version.rules).isEmpty {
+                        Button("Данные для расчёта", systemImage: "pencil") { edit(component) }
+                            .accessibilityIdentifier("pay.inputs")
+                    }
+                } header: { Text("Версия правил") }
+            }
+        }
+    }
+
+    private func lines(_ component: PayProjection.Component, title: LocalizedStringKey) -> some View {
+        DisclosureGroup(title) {
+            ForEach(component.estimate.lines, id: \.id) { line in
+                PayLineDetail(version: component.version, line: line)
+            }
+            PayAmountRow("Начислено до удержаний", component.estimate.gross)
+            if !component.paid.spans.isEmpty {
+                DisclosureGroup("Оплачиваемые интервалы") {
+                    ForEach(component.paid.spans, id: \.self) { span in
+                        Text(verbatim: ShiftDisplay.interval(span, zone: component.version.zone, exact: true))
+                            .font(Mono.detail)
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct PayHistory: View {
+    let page: PayPage
+
+    var body: some View {
+        let operations = page.book.history.reversed().filter { event in
+            switch event.entry {
+            case .receipt(let value): return value.payment.amount.currency == page.window.currency
+            case .adjustment(_, _, let destination): return destination == page.window.bucket
+            default: return false
+            }
+        }
+        if !operations.isEmpty {
+            Section {
+                DisclosureGroup("История операций") {
+                    ForEach(operations) { item in
+                        VStack(alignment: .leading, spacing: Mono.Space.small) {
+                            switch item.entry {
+                            case .receipt(let receipt):
+                                Text("Выплата по профилю").font(Mono.action)
+                                PayOperationAmount(money: receipt.payment.amount)
+                                event(receipt.received, receipt.purpose)
+                                if let bucket = page.window.bucket, let part = receipt.payment.allocations[bucket.id] {
+                                    PayAmountRow("Зачтено в этом периоде", PayMoney(amount: part, currency: bucket.currency))
+                                } else {
+                                    Text("Не относится к выбранному периоду")
+                                }
+                                if let rest = try? receipt.payment.unallocated(), rest.decimal > 0 {
+                                    PayAmountRow("Не распределено", PayMoney(amount: rest, currency: receipt.payment.amount.currency))
+                                }
+                            case .adjustment(let delta, let date, _):
+                                Text(delta.direction.caption).font(Mono.action)
+                                PayOperationAmount(money: delta.amount)
+                                event(date, delta.reason)
+                            default: EmptyView()
+                            }
+                        }.font(Mono.detail)
+                    }
+                }
+            }
+        }
+        if !page.book.timeline.history.isEmpty {
+            Section {
+                DisclosureGroup("История правил") {
+                    ForEach(page.book.timeline.history.reversed()) { change in
+                        VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                            if let version = change.replacement {
+                                Text(verbatim: version.rules.currency.code + " · " + version.zone).font(Mono.action)
+                                if let zone = TimeZone(identifier: version.zone) {
+                                    PayEventText(instant: version.effective, zone: zone)
+                                }
+                                ForEach(version.labels, id: \.component) { label in Text(verbatim: label.text) }
+                            } else { Text("Отзыв версии") }
+                            if let reason = change.historicalReason { Text(verbatim: reason) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func event(_ date: Date, _ note: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(verbatim: note)
+            if let zone = TimeZone(identifier: page.profile.zone) { PayEventText(instant: date, zone: zone) }
+        }
+    }
+}
