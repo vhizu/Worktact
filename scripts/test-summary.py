@@ -11,6 +11,7 @@ from pathlib import Path
 known = set()
 locations = {}
 ui_methods = []
+unit_methods = []
 for root in ('Tests', 'UITests'):
     for file in Path(root).rglob('*.swift'):
         body = file.read_text(encoding='utf-8')
@@ -18,6 +19,9 @@ for root in ('Tests', 'UITests'):
         known.update(re.findall(r'\b(?:struct|class|func)\s+([A-Za-z_][A-Za-z0-9_]*)\b', body))
         if root == 'UITests':
             ui_methods.extend(re.findall(r'^\s*func (test\w+)\s*\(', body, re.M))
+        else:
+            unit_methods.extend(re.findall(r'^\s*@Test\b(?:(?!@Test\b).)*?\bfunc\s+(\w+)\s*\(',
+                                           body, re.M | re.S))
 
 def identifier(value):
     # XCTest and Swift Testing both put any argument list after the method.
@@ -40,23 +44,24 @@ def count(folder, pattern):
     return sum(len(re.findall(pattern, file.read_text(encoding='utf-8'), re.M))
                for file in Path(folder).rglob('*.swift'))
 
-def passed_ui(nodes):
+def passed_methods(nodes, expected_names):
     for node in nodes:
+        if node.get('result') in ('Failed', 'Skipped', 'Expected Failure'):
+            sys.exit('Contradictory test result')
         if node.get('nodeType') == 'Test Case':
-            # Only the unique, non-parameterized UI methods in this checkout.
-            # Do not print names or paths supplied by xcresult.
+            # Swift Testing parameter combinations are children of a test.
+            # Match the source declaration without printing argument values.
             methods = set()
             for key in ('name', 'nodeIdentifier'):
                 value = node.get(key)
                 if isinstance(value, str):
-                    method = value.rsplit('/', 1)[-1].rsplit('.', 1)[-1].removesuffix('()')
-                    if method in ui_methods:
+                    method = value.split('(', 1)[0].rsplit('/', 1)[-1].rsplit('.', 1)[-1]
+                    if method in expected_names:
                         methods.add(method)
-            if methods:
-                if len(methods) != 1 or node.get('result') != 'Passed':
-                    sys.exit('Contradictory UI test result')
-                yield next(iter(methods))
-        yield from passed_ui(node.get('children', []))
+            if len(methods) != 1 or node.get('result') != 'Passed':
+                sys.exit('Unexpected test case')
+            yield next(iter(methods))
+        yield from passed_methods(node.get('children', []), expected_names)
 
 units = count('Tests', r'^\s*@Test\b')
 interface = count('UITests', r'^\s*func test\w+\s*\(')
@@ -118,6 +123,10 @@ expected = interface if bundle == 'Compact.xcresult' else interface + units
 print('Expected test count:', expected)
 if not units or not interface or result.get('result') != 'Passed' or result.get('passedTests') != expected:
     sys.exit('Test discovery or completion mismatch')
-if len(set(ui_methods)) != interface or Counter(passed_ui(report('tests').get('testNodes', []))) != Counter(ui_methods):
-    sys.exit('UI method discovery or completion mismatch')
+methods = ui_methods if bundle == 'Compact.xcresult' else ui_methods + unit_methods
+if len(methods) != expected or len(set(methods)) != expected:
+    sys.exit('Ambiguous test declarations')
+if Counter(passed_methods(report('tests').get('testNodes', []), set(methods))) != Counter(methods):
+    sys.exit('Method discovery or completion mismatch')
+print('Verified unique test methods:', expected)
 print('Verified unique UI methods:', interface)

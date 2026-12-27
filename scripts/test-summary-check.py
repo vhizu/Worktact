@@ -44,16 +44,30 @@ assert len(set(names)) == ui and ui > 1
 leaves = [dict(nodeType="Test Case", nodeIdentifier="Suite/" + name + "()", result="Passed")
           for name in names]
 leaves[0] = dict(nodeType="Test Case", name=names[0], result="Passed")
-valid = [dict(nodeType="Test Suite", children=list(reversed(leaves)))]
+ordinary = sorted(name for f in Path("Tests").rglob("*.swift")
+                  for name in re.findall(r"^\s*@Test\b.*?\bfunc\s+(\w+)\s*\(",
+                                         f.read_text(encoding="utf-8"), re.M | re.S))
+assert len(set(ordinary)) == units
+unit_nodes = [dict(nodeType="Test Case", name=name + "()", nodeIdentifier="Suite/" + name + "()", result="Passed")
+              for name in ordinary]
+unit_nodes[0]["name"] = ordinary[0] + "(_:)"
+unit_nodes[0]["children"] = [dict(nodeType="Test Case Run", result="Passed", name="untrusted-line")]
 ax = dict(testName="WorktactUITests-Runner (555) encountered an error",
           failureText="untrusted-line Timed out waiting for AX loaded notification")
 for bundle, before in [("Compact", 0), ("Tests", units)]:
     expected = before + ui
     ok = dict(result="Passed", passedTests=expected, failedTests=0, skippedTests=0)
+    cases = (unit_nodes if before else []) + leaves
+    valid = [dict(nodeType="Test Suite", children=list(reversed(cases)))]
     assert exercise(bundle, ok, valid) == 0
-    for invalid in [[], leaves[1:], leaves[1:] + [leaves[1]], leaves * 2,
-                    [dict(leaves[0], result="Failed")] + leaves[1:],
-                    [dict(leaves[0], nodeIdentifier=names[1])] + leaves[1:]]:
+    if before:
+        for invalid in [leaves, [unit_nodes[0]] * units + leaves, cases[1:] + [cases[1]],
+                        [dict(cases[0], children=[dict(nodeType="Test Case Run", result="Failed")])] + cases[1:]]:
+            assert exercise(bundle, ok, invalid) == 1
+    for invalid in [[], cases[:-1], cases[:-1] + [cases[-2]], cases * 2,
+                    cases + [dict(nodeType="Test Case", name="untrusted-line", result="Failed")],
+                    cases[:-1] + [dict(cases[-1], result="Failed")],
+                    cases[:-1] + [dict(cases[-1], name=names[0])]]:
         assert exercise(bundle, ok, invalid) == 1
     assert exercise(bundle, {**ok, "testFailures": [ax]}, valid) == 1
     for key in ok:
