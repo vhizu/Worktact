@@ -13260,6 +13260,23 @@
           }
         }
       }
+    },
+    "Время окончания зафиксировано при нажатии кнопки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время окончания зафиксировано при нажатии кнопки."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The end time was captured when you tapped the button."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -5,6 +5,7 @@ struct PayComponentList: View {
     let group: PayLine.Group
     let currency: String
     let hours: [PayComponentDraft]
+    let scroll: ScrollViewProxy
     @State private var expanded: UUID?
     @State private var adding = false
 
@@ -34,7 +35,7 @@ struct PayComponentList: View {
                     else if expanded == id { expanded = nil }
                 }
             )) {
-                PayComponentFields(row: $row, group: group, currency: currency, hours: hours)
+                PayComponentFields(row: $row, group: group, currency: currency, hours: hours, scroll: scroll)
                 HStack {
                     PayMoveButtons(first: rows.first?.id == id, last: rows.last?.id == id) { step in
                         if let index = rows.firstIndex(where: { $0.id == id }), rows.indices.contains(index + step) {

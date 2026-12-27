@@ -189,6 +189,7 @@ struct ModuleSetup: View {
                         .accessibilityIdentifier("preview." + module.rawValue)
                     } footer: {
                         Text("Пробный режим. Данные не сохраняются.")
+                            .font(.footnote).foregroundStyle(Mono.ink)
                     }
                 }
                 Section {

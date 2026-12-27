@@ -1,10 +1,36 @@
 import SwiftUI
 
+private struct PayFocus: ViewModifier {
+    let scroll: ScrollViewProxy
+    let anchor: String
+    @FocusState private var focused: Bool
+
+    init(scroll: ScrollViewProxy, anchor: String) {
+        self.scroll = scroll
+        self.anchor = anchor
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .id(anchor)
+            .task(id: focused) { @MainActor in
+                guard focused else { return }
+                // Wait for keyboard layout once per focus change. Validation
+                // and subsequent keystrokes should leave the scroll alone.
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                guard focused, !Task.isCancelled else { return }
+                scroll.scrollTo(anchor, anchor: .center)
+            }
+    }
+}
+
 struct PayComponentFields: View {
     @Binding var row: PayComponentDraft
     let group: PayLine.Group
     let currency: String
     let hours: [PayComponentDraft]
+    let scroll: ScrollViewProxy
 
     private var choices: [PayDraftBasis] {
         switch row.kind {
@@ -19,6 +45,7 @@ struct PayComponentFields: View {
         if group != .base { Toggle("Применять правило", isOn: $row.enabled) }
         if row.enabled {
             MonoField("Название", text: $row.name, issue: row.name.hasPayLabel ? nil : PayDraftIssue.label.message)
+                .modifier(PayFocus(scroll: scroll, anchor: "name." + row.id.uuidString))
             HStack(alignment: .firstTextBaseline) {
                 MonoField(row.kind.valueTitle, text: $row.amount,
                           issue: (try? PayComponentDraft.number(row.amount)) == nil ? PayDraftIssue.number.message : nil)
@@ -27,6 +54,7 @@ struct PayComponentFields: View {
                     .font(Mono.detail)
                     .foregroundStyle(Mono.muted)
             }
+            .modifier(PayFocus(scroll: scroll, anchor: "amount." + row.id.uuidString))
             if !choices.isEmpty {
                 Picker("База расчёта", selection: $row.basis) {
                     Text("Выберите").tag(PayDraftBasis?.none)
@@ -40,6 +68,7 @@ struct PayComponentFields: View {
                 MonoField(row.kind == .piece ? "Единица выработки" : "Название единицы", text: $row.unit,
                           issue: PayComponentDraft.validCode(row.unit) ? nil : PayDraftIssue.unit.message)
                     .autocorrectionDisabled()
+                    .modifier(PayFocus(scroll: scroll, anchor: "unit." + row.id.uuidString))
             }
             if row.kind == .premiumPercent {
                 Picker("Часовая ставка", selection: $row.source) {

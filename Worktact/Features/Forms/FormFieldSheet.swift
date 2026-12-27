@@ -44,7 +44,7 @@ struct FormFieldSheet: View {
                     .accessibilityIdentifier("forms.field.name")
                 Picker("Тип поля", selection: $draft.control) {
                     ForEach(FormControlKind.allCases, id: \.self) { type in
-                        Label(type.title, systemImage: type.symbol).tag(type)
+                        Text(type.title).tag(type)
                     }
                 }
                 .pickerStyle(.menu)

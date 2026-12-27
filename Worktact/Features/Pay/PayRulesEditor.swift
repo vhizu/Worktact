@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct PayRulesEditor: View {
     let profileName: String
@@ -51,6 +52,10 @@ struct PayRulesEditor: View {
     }
 
     var body: some View {
+        ScrollViewReader { scroll in editor(scroll) }
+    }
+
+    private func editor(_ scroll: ScrollViewProxy) -> some View {
         let version = try? draft.version()
         let request = version.map { PayCheckRequest(version: $0, sample: sample) }
         let valid = !changedExternally && request != nil && outcome?.request == request && outcome?.blocksSave == false
@@ -58,7 +63,8 @@ struct PayRulesEditor: View {
             && (!draft.currencyChanged || draft.currencyConfirmed)
             && (!draft.zoneChanged || draft.zoneConfirmed)
         let edited = draft != initial || sample != PayCheckSample(start: initial.effective)
-        MonoEditorSheet("Правила оплаты", hasChanges: edited, isValid: valid, previewOnly: save == nil, save: commit) {
+        return MonoEditorSheet("Правила оплаты", hasChanges: edited, isValid: valid, previewOnly: save == nil,
+                               keyboardDone: dismissKeyboard, save: commit) {
             Section {
                 if save == nil {
                     MonoNotice(.info, "Пробный расчёт не меняет начисления. Правила и пример исчезнут при закрытии.")
@@ -71,18 +77,18 @@ struct PayRulesEditor: View {
                     Toggle("Подтверждаю часовой пояс", isOn: $draft.zoneConfirmed)
                 }
             }
-            mainPay
+            mainPay(scroll)
             if draft.combined || !draft.bases.isEmpty {
                 rounding
                 Section("Надбавки") {
                     PayComponentList(rows: $draft.additions, group: .addition,
-                                     currency: draft.currency, hours: draft.hours)
+                                     currency: draft.currency, hours: draft.hours, scroll: scroll)
                 }
                 if draft.premiums.count > 1 { PayOverlapFields(draft: $draft) }
                 conditions
                 Section("Удержания") {
                     PayComponentList(rows: $draft.deductions, group: .deduction,
-                                     currency: draft.currency, hours: draft.hours)
+                                     currency: draft.currency, hours: draft.hours, scroll: scroll)
                 }
                 Section {
                     Text("Сначала складываются основные суммы, затем надбавки сверху вниз. После них применяются удержания в указанном порядке.")
@@ -129,7 +135,11 @@ struct PayRulesEditor: View {
         return draft.bases.first?.kind.editorTitle ?? "Выберите"
     }
 
-    private var mainPay: some View {
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    private func mainPay(_ scroll: ScrollViewProxy) -> some View {
         Section("Основная оплата") {
             Menu {
                 ForEach(PayDraftKind.bases, id: \.self) { kind in
@@ -170,11 +180,11 @@ struct PayRulesEditor: View {
                 Toggle("Подтверждаю суммы в новой валюте", isOn: $draft.currencyConfirmed)
             }
             if draft.combined {
-                PayComponentList(rows: $draft.bases, group: .base, currency: draft.currency, hours: draft.hours)
+                PayComponentList(rows: $draft.bases, group: .base, currency: draft.currency, hours: draft.hours, scroll: scroll)
                 if draft.bases.count < 2 { MonoWarning(PayDraftIssue.combined.message) }
             } else {
                 ForEach($draft.bases) { $row in
-                    PayComponentFields(row: $row, group: .base, currency: draft.currency, hours: draft.hours)
+                    PayComponentFields(row: $row, group: .base, currency: draft.currency, hours: draft.hours, scroll: scroll)
                 }
             }
         }

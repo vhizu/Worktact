@@ -439,6 +439,15 @@ final class FoundationUITests: XCTestCase {
         option.tap()
         let rate = openNameField(in: app, scrollToField: true)
         rate.typeText("Rate")
+        let inputKeyboard = app.keyboards.firstMatch
+        if inputKeyboard.exists {
+            let edge = inputKeyboard.frame.minY - 8
+            let deadline = Date.now.addingTimeInterval(6)
+            while rate.frame.maxY > edge && Date.now < deadline {
+                RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
+            }
+            XCTAssertTrue(rate.isHittable && rate.frame.maxY <= edge, "check-pay-keyboard")
+        }
         capture(app, "payInput")
         XCTAssertFalse(save.exists)
         close.tap()
