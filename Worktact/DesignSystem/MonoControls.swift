@@ -79,7 +79,7 @@ struct MonoField: View {
 
 /// Reserve a full row above the keyboard. A floating accessory can cover
 /// the next text field even when the first responder itself is visible.
-private struct EditorKeyboardBar: ViewModifier {
+struct EditorKeyboardBar: ViewModifier {
     let done: (() -> Void)?
     @State private var visible = false
 

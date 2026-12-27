@@ -35,7 +35,8 @@ struct FormEntrySheet: View {
             ScrollViewReader { reader in
                 MonoEditorSheet(
                     title, hasChanges: creating || input.wrappedValue.modified,
-                    isValid: input.wrappedValue.issues.isEmpty && picking == nil, save: commit
+                    isValid: input.wrappedValue.issues.isEmpty && picking == nil,
+                    keyboardDone: { workspaceDismissKeyboard() }, save: commit
                 ) {
                     FormResponseRows(
                         profileName: profileName, zone: zone, version: source.version.number,
@@ -88,6 +89,7 @@ struct FormPreviewSheet: View {
                     )
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .modifier(EditorKeyboardBar(done: { workspaceDismissKeyboard() }))
             }
             .navigationTitle("Предпросмотр")
             .navigationBarTitleDisplayMode(.inline)
@@ -140,7 +142,6 @@ private struct FormResponseRows: View {
             if !draft.schema.notes.isEmpty { Text(verbatim: draft.schema.notes).font(Mono.detail) }
             reviewButton
         }
-        .modifier(FormKeyboardActions())
         ForEach(draft.schema.fields) { field in
             Section {
                 VStack(alignment: .leading, spacing: Mono.Space.small) {

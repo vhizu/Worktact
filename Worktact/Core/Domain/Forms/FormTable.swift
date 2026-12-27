@@ -80,6 +80,10 @@ struct FormTable: Equatable, Sendable {
             guard let field = fields[answer.fieldID] else { throw FormProblem.unknownField(answer.fieldID) }
             switch answer.value {
             case .photo: return nil
+            case .flag(let value):
+                // Keep machine-readable booleans in CSV only.
+                if locale.language.languageCode?.identifier == "en" { return value ? "Yes" : "No" }
+                return value ? "Да" : "Нет"
             case .choice(let id):
                 guard case .choice(let choices) = field.kind, let option = choices.first(where: { $0.id == id })
                 else { throw FormProblem.invalidAnswer(field.id) }

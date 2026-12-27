@@ -1,18 +1,4 @@
 import SwiftUI
-import UIKit
-
-struct FormKeyboardActions: ViewModifier {
-    func body(content: Content) -> some View {
-        content.toolbar {
-            ToolbarItem(placement: .keyboard) {
-                Button("Скрыть клавиатуру") {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
-                                                    to: nil, from: nil, for: nil)
-                }
-            }
-        }
-    }
-}
 
 struct FormReorderButton: View {
     @Binding var mode: EditMode
@@ -100,19 +86,19 @@ struct FormTemplateSheet: View {
 
     var body: some View {
         let valid = (try? draft.validate()) != nil && nextVersion != nil
-        MonoEditorSheet("Редактор шаблона", hasChanges: changed, isValid: valid, previewOnly: save == nil, save: commit) {
+        MonoEditorSheet("Редактор шаблона", hasChanges: changed, isValid: valid, previewOnly: save == nil,
+                        keyboardDone: { workspaceDismissKeyboard() }, save: commit) {
             Section {
                 if save == nil {
                     MonoNotice(.info, "Пробный шаблон и введённые значения исчезнут при закрытии редактора.")
                 }
                 LabeledContent("Профиль") { Text(verbatim: profileName) }
                 MonoField("Название шаблона", text: $draft.title,
-                          issue: !changed || draft.title.isFormLabel ? nil : FormInputIssue.title.message)
-                    .accessibilityIdentifier("forms.template.title")
+                          issue: !changed || draft.title.isFormLabel ? nil : FormInputIssue.title.message,
+                          inputID: "forms.template.title")
                 MonoField("Описание", text: $draft.notes)
                 if draft.notes.utf8.contains(0) { MonoWarning("Проверьте текст описания.") }
             }
-            .modifier(FormKeyboardActions())
             Section {
                 Button {
                     ordering = .inactive

@@ -33,15 +33,16 @@ struct FormFieldSheet: View {
 
     var body: some View {
         let issue = draft.issue
-        MonoEditorSheet(title, hasChanges: original != draft, isValid: issue == nil && choosingPhoto == nil) {
+        MonoEditorSheet(title, hasChanges: original != draft, isValid: issue == nil && choosingPhoto == nil,
+                        keyboardDone: { workspaceDismissKeyboard() }) {
             guard let proposed = try? draft.checkedField() else {
                 return draft.issue?.message ?? FormInputIssue.mismatch.message
             }
             return apply(proposed)
         } content: {
             Section {
-                MonoField("Название поля", text: $draft.label, issue: draft != original && issue == .title ? issue?.message : nil)
-                    .accessibilityIdentifier("forms.field.name")
+                MonoField("Название поля", text: $draft.label, issue: draft != original && issue == .title ? issue?.message : nil,
+                          inputID: "forms.field.name")
                 Picker("Тип поля", selection: $draft.control) {
                     ForEach(FormControlKind.allCases, id: \.self) { type in
                         Text(type.title).tag(type)
@@ -55,7 +56,6 @@ struct FormFieldSheet: View {
                     MonoWarning("Тип изменится в новой версии. Прежние записи сохранят исходный тип.")
                 }
             }
-            .modifier(FormKeyboardActions())
             if draft.control == .number { numericOptions(issue) }
             if draft.control == .choice { choiceOptions(issue) }
             Section {

@@ -89,6 +89,29 @@ struct JournalCSVTests {
         #expect(csv.hasSuffix("\"1969-12-31T23:59:59.750Z\",\"1970-01-01T00:01:00.250Z\",60500,\"\(a);\(b)\",,,,,\r\n"))
     }
 
+    @Test func flagAnswersUseJournalLanguageAndKeepPortableCSV() async throws {
+        let field = FormField(label: "A", kind: .flag)
+        let template = try FormTemplate(profileID: owner, schema: .init(title: "B", fields: [field]))
+        let context = JournalContext(profile: owner, templates: [template.id: template])
+        for value in [false, true] {
+            let entry = try template.makeEntry([.init(fieldID: field.id, value: .flag(value))], basedOn: template.current.id)
+            let draft = JournalDraft(occurred: now, zone: "UTC", form: entry)
+            let record = try JournalRecord(id: UUID(), draft: draft, now: now, in: context)
+            for (language, yes, no) in [("ru_RU", "Да", "Нет"), ("en_US", "Yes", "No")] {
+                let locale = Locale(identifier: language)
+                let label = value ? yes : no
+                #expect(try FormTable.searchValues(for: entry, locale: locale) == [label])
+                var query = JournalQuery(profile: owner, text: label.lowercased(), locale: locale)
+                let matches = try query.page(from: [record], generation: 1, limit: 1, scanLimit: 1)
+                #expect(matches.records == [record])
+                let csv = try await export(query, [matches, matches])
+                #expect(csv.hasSuffix("\"\(value)\"\r\n"))
+                query.text = value ? no : yes
+                #expect(try query.page(from: [record], generation: 1, limit: 1, scanLimit: 1).records.isEmpty)
+            }
+        }
+    }
+
     @Test func sameLabelsRenamesAndBlankAnswersStayInSeparateHistoricalColumns() async throws {
         let number = FormField(label: "X", kind: .number(.init(precision: 2, signed: true, unit: "m")))
         let flag = FormField(label: "X", kind: .flag)
