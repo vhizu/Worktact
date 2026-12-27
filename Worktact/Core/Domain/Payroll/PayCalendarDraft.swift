@@ -63,9 +63,10 @@ struct PayDueDraft: Identifiable, Equatable, Sendable {
 struct PayCalendarDraft: Equatable, Sendable {
     enum Kind: String, Sendable { case monthly, repeatingDays, custom }
 
-    /// A changed calendar is a new version, with its own period identities.
+    /// This is the new decision ID. A schedule-only edit keeps the existing
+    /// calendar ID when the page turns this preview into a ledger event.
     let id = UUID()
-    let zone: String
+    var zone: String
     var credit: PayCredit?
     var kind: Kind?
     var startDay: Int?
@@ -124,8 +125,8 @@ struct PayCalendarSample: Equatable, Sendable {
 
     func hasSameTerms(as source: PayPeriodCalendar?, credit original: PayCredit?) -> Bool {
         guard let source else { return false }
-        return calendar.zone == source.zone && calendar.scheme == source.scheme &&
-            calendar.payments == source.payments && credit == original
+        return calendar.sharesPeriod(with: source, credit: credit, original: original)
+            && calendar.payments == source.payments
     }
 
     struct Preview: Equatable, Sendable {
@@ -160,5 +161,34 @@ struct PayCalendarSample: Equatable, Sendable {
         let dates = try calendar.dueDates(for: period)
         try Task.checkCancellation()
         return Preview(sample: self, period: period, dates: dates)
+    }
+}
+
+extension PayPeriodCalendar {
+    func sharesPeriod(with source: Self, credit: PayCredit, original: PayCredit?) -> Bool {
+        zone == source.zone && scheme == source.scheme && credit == original
+    }
+}
+
+extension PayPage {
+    /// Use the selected version, never a search by dates. Two calendars can
+    /// legitimately share boundaries but own different posted amounts.
+    func calendarEvent(_ preview: PayPeriodCalendar, credit: PayCredit, recorded: Date) throws -> PayEvent {
+        guard !profile.archived, profile.id == book.profile else { throw PayBook.Issue.wrongProfile }
+        guard recorded >= now else { throw PayBook.Issue.invalidTime }
+        let calendar: PayPeriodCalendar
+        if let source = window.calendar,
+           preview.sharesPeriod(with: source, credit: credit, original: book.credits[source.id]) {
+            guard source.payments != preview.payments else { throw PayBook.Issue.invalidInputs }
+            calendar = try PayPeriodCalendar(id: source.id, zone: source.zone, scheme: source.scheme,
+                                             payments: preview.payments)
+        } else {
+            calendar = preview
+        }
+        let event = PayEvent(id: preview.id, profile: profile.id, recorded: recorded,
+                             entry: .calendar(calendar, credit: credit))
+        var checked = book
+        guard try checked.append(event) else { throw PayBook.Issue.stale }
+        return event
     }
 }

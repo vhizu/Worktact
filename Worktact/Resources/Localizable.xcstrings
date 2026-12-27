@@ -1,6 +1,142 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Часовой пояс профиля": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часовой пояс профиля"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile time zone"
+          }
+        }
+      }
+    },
+    "Создать новую версию в часовом поясе профиля": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать новую версию в часовом поясе профиля"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create a new version in the profile time zone"
+          }
+        }
+      }
+    },
+    "Изменится только расписание выплат. Начисления, выплаты, корректировки и введённые данные останутся в тех же периодах.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменится только расписание выплат. Начисления, выплаты, корректировки и введённые данные останутся в тех же периодах."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the payment schedule will change. Earnings, payments, adjustments and other inputs will stay in their original periods."
+          }
+        }
+      }
+    },
+    "Расписание напоминаний обновится после сохранения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расписание напоминаний обновится после сохранения."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The reminder schedule will update when you save."
+          }
+        }
+      }
+    },
+    "Выбрана предыдущая версия периода. Её расписание изменится без изменения текущих напоминаний.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрана предыдущая версия периода. Её расписание изменится без изменения текущих напоминаний."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You selected an earlier pay period version. Updating its schedule will leave current reminders unchanged."
+          }
+        }
+      }
+    },
+    "История расписания выплат": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "История расписания выплат"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment schedule history"
+          }
+        }
+      }
+    },
+    "Даты выплат не заданы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Даты выплат не заданы."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No payment dates are set."
+          }
+        }
+      }
+    },
+    "Без напоминания": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без напоминания"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reminder"
+          }
+        }
+      }
+    },
     "Дата архивирования неизвестна. В этом периоде план и начисления за полный период могут быть неполными. Проверьте записи и выплаты.": {
       "extractionState": "manual",
       "localizations": {

@@ -9,9 +9,11 @@ struct PayPeriodSheet: View {
     let zone: String
     let source: PayPeriodCalendar?
     let credit: PayCredit?
+    let isCurrent: Bool
     let save: @MainActor (PayPeriodCalendar, PayCredit) async -> LocalizedStringKey?
 
     @State private var initialName: String
+    @State private var initialProfileZone: String
     @State private var initialSource: PayPeriodCalendar?
     @State private var initial: PayCalendarDraft
     @State private var draft: PayCalendarDraft
@@ -22,23 +24,25 @@ struct PayPeriodSheet: View {
     @State private var removing: UUID?
     @FocusState private var focus: PayPeriodFocus?
 
-    init(profileName: String, zone: String, source: PayPeriodCalendar?, credit: PayCredit?,
+    init(profileName: String, zone: String, source: PayPeriodCalendar?, credit: PayCredit?, isCurrent: Bool = true,
          save: @escaping @MainActor (PayPeriodCalendar, PayCredit) async -> LocalizedStringKey?) {
         self.profileName = profileName
         self.zone = zone
         self.source = source
         self.credit = credit
+        self.isCurrent = isCurrent
         self.save = save
         _initialName = State(initialValue: profileName)
+        _initialProfileZone = State(initialValue: zone)
         _initialSource = State(initialValue: source)
-        let value = PayCalendarDraft(zone: zone, source: source, credit: credit)
+        let value = PayCalendarDraft(zone: source?.zone ?? zone, source: source, credit: credit)
         _initial = State(initialValue: value)
         _draft = State(initialValue: value)
-        _sampleDay = State(initialValue: try? PayPostingTime.clock(zone).localDay(containing: .now))
+        _sampleDay = State(initialValue: try? PayPostingTime.clock(value.zone).localDay(containing: .now))
     }
 
     private var conflict: Bool {
-        profileName != initialName || zone != initial.zone || source != initialSource || credit != initial.credit
+        profileName != initialName || zone != initialProfileZone || source != initialSource || credit != initial.credit
     }
 
     var body: some View {
@@ -58,23 +62,28 @@ struct PayPeriodSheet: View {
         let sample = try? request.get()
         let valid = !conflict && sample != nil && preview?.sample == sample && approved == sample
             && sample?.hasSameTerms(as: initialSource, credit: initial.credit) == false
-        let changed = draft != initial || initialSource.map { $0.zone != initial.zone } == true
+        let changed = draft != initial
         return MonoEditorSheet("Расчётный период", hasChanges: changed, isValid: valid,
                                keyboardDone: { focus = nil }, save: commit) {
             Section {
-                MonoRow(title: Text(verbatim: initialName), symbol: "briefcase", detail: Text(verbatim: initial.zone))
+                MonoRow(title: Text(verbatim: initialName), symbol: "briefcase", detail: Text(verbatim: draft.zone))
                 if conflict { MonoWarning(PayEntryCopy.conflict) }
-                if !TimeZone.supportsWorkIdentifier(initial.zone) { MonoWarning(PayPostingIssue.zone.message) }
-                if let old = initialSource, old.zone != initial.zone {
+                if !TimeZone.supportsWorkIdentifier(draft.zone) { MonoWarning(PayPostingIssue.zone.message) }
+                if let old = initialSource, old.zone != initialProfileZone {
                     MonoWarning("Часовой пояс работы изменился. Проверьте новые даты и время напоминаний.")
                     LabeledContent("Предыдущий часовой пояс", value: old.zone)
+                    LabeledContent("Часовой пояс профиля", value: initialProfileZone)
+                    Toggle("Создать новую версию в часовом поясе профиля", isOn: Binding(
+                        get: { draft.zone == initialProfileZone },
+                        set: { draft.zone = $0 ? initialProfileZone : old.zone }
+                    )).accessibilityIdentifier("pay.period.useProfileZone")
                 }
             }
             period
             fullPeriodCredit
             ForEach($draft.payments) { $row in
                 let id = row.id
-                PayDueFields(row: $row, zone: initial.zone, focus: $focus, remove: { removing = id })
+                PayDueFields(row: $row, zone: draft.zone, focus: $focus, remove: { removing = id })
             }
             Section {
                 Button("Добавить дату выплаты", systemImage: "plus") {
@@ -87,7 +96,7 @@ struct PayPeriodSheet: View {
             }
             Section("Предпросмотр периода") {
                 if draft.kind != nil && draft.kind != .custom {
-                    PayDayField(title: "Период на дату", day: $sampleDay, zone: initial.zone)
+                    PayDayField(title: "Период на дату", day: $sampleDay, zone: draft.zone)
                     Text("Смена этой даты влияет только на предпросмотр.").font(Mono.detail)
                 }
                 switch request {
@@ -99,9 +108,7 @@ struct PayPeriodSheet: View {
                         if sample.hasSameTerms(as: initialSource, credit: initial.credit) {
                             Text("Условия периода не изменились.")
                         } else {
-                            if initialSource != nil {
-                                Text("Будет сохранена новая версия периода. Ранее записанные выплаты сохранят свои связи.")
-                            }
+                            if let initialSource { impact(sample, source: initialSource) }
                             Toggle("Подтверждаю условия периода", isOn: Binding(
                                 get: { approved == sample }, set: { approved = $0 ? sample : nil }
                             )).accessibilityIdentifier("pay.period.confirm")
@@ -135,6 +142,20 @@ struct PayPeriodSheet: View {
         }
     }
 
+    @ViewBuilder private func impact(_ sample: PayCalendarSample, source: PayPeriodCalendar) -> some View {
+        if sample.calendar.sharesPeriod(with: source, credit: sample.credit, original: initial.credit) {
+            Text("Изменится только расписание выплат. Начисления, выплаты, корректировки и введённые данные останутся в тех же периодах.")
+                .accessibilityIdentifier("pay.period.scheduleOnly")
+            if isCurrent {
+                Text("Расписание напоминаний обновится после сохранения.")
+            } else {
+                MonoWarning("Выбрана предыдущая версия периода. Её расписание изменится без изменения текущих напоминаний.")
+            }
+        } else {
+            Text("Будет сохранена новая версия периода. Ранее записанные выплаты сохранят свои связи.")
+        }
+    }
+
     private var period: some View {
         Section("Границы периода") {
             Picker("Повторение", selection: $draft.kind) {
@@ -149,7 +170,7 @@ struct PayPeriodSheet: View {
             case .monthly:
                 PayMonthDayPicker(title: "День начала", value: $draft.startDay)
             case .repeatingDays:
-                PayDayField(title: "Первый день периода", day: $draft.anchor, zone: initial.zone)
+                PayDayField(title: "Первый день периода", day: $draft.anchor, zone: draft.zone)
                     .accessibilityIdentifier("pay.period.anchor")
                 MonoField("Длительность в днях", text: $draft.length)
                     .keyboardType(.numberPad)
@@ -157,8 +178,8 @@ struct PayPeriodSheet: View {
                     .id(PayPeriodFocus.length)
                 Text("Периоды повторяются в обе стороны от этой даты.").font(Mono.detail)
             case .custom:
-                PayDayField(title: "Первый день периода", day: $draft.first, zone: initial.zone)
-                PayDayField(title: "Последний день периода", day: $draft.last, zone: initial.zone)
+                PayDayField(title: "Первый день периода", day: $draft.first, zone: draft.zone)
+                PayDayField(title: "Последний день периода", day: $draft.last, zone: draft.zone)
                 Text("Включены обе даты.").font(Mono.detail)
             case nil: EmptyView()
             }
@@ -204,6 +225,56 @@ struct PayPeriodSheet: View {
             else { return "Проверьте даты и подтвердите условия периода." }
             return await save(sample.calendar, sample.credit)
         } catch { return PayEntryCopy.message(error) }
+    }
+}
+
+/// Each entry is a full snapshot, including labels and local reminder times.
+/// Show the rule itself even if an occurrence falls into a clock gap.
+struct PayScheduleHistory: View {
+    let page: PayPage
+
+    var body: some View {
+        if let selected = page.window.calendar, let zone = TimeZone(identifier: selected.zone) {
+            let decisions = page.book.history.reversed().filter { event in
+                if case .calendar(let value, _) = event.entry { return value.id == selected.id }
+                return false
+            }
+            if decisions.count > 1 {
+                Section {
+                    DisclosureGroup("История расписания выплат") {
+                        ForEach(decisions) { event in
+                            if case .calendar(let value, _) = event.entry {
+                                VStack(alignment: .leading, spacing: Mono.Space.small) {
+                                    PayReviewLine("Дата решения") { PayEventText(instant: event.recorded, zone: zone) }
+                                    Text(verbatim: value.zone).foregroundStyle(Mono.muted)
+                                    if value.payments.isEmpty { Text("Даты выплат не заданы.") }
+                                    ForEach(value.payments) { rule in
+                                        Text(verbatim: rule.label).font(Mono.action)
+                                        switch rule.date {
+                                        case let .relative(edge, days):
+                                            anchor(edge)
+                                            LabeledContent("Смещение в днях", value: String(days))
+                                        case let .month(edge, offset, day):
+                                            anchor(edge)
+                                            LabeledContent("Смещение в месяцах", value: String(offset))
+                                            LabeledContent("Число месяца", value: String(day))
+                                        }
+                                        if let time = rule.reminder {
+                                            LabeledContent("Время напоминания", value: PayVersionDraft.text(time))
+                                        } else { Text("Без напоминания") }
+                                    }
+                                }.font(Mono.detail)
+                            }
+                        }
+                    }.accessibilityIdentifier("pay.period.history")
+                }
+            }
+        }
+    }
+
+    private func anchor(_ edge: PayDueRule.Edge) -> some View {
+        let title: LocalizedStringKey = edge == .first ? "От начала периода" : "От последнего дня периода"
+        return Text(title)
     }
 }
 

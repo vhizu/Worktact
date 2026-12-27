@@ -18,6 +18,41 @@ struct ModuleLedgerTests {
         return queue
     }
 
+    @Test func scheduleRevisionKeepsOneWindowTwoPostingsAndCompleteAudit() throws {
+        let queue = try database()
+        let f = try PayScheduleFixture(owner: profile)
+        let revision = try f.edit(f.page(f.book))
+        let saved = try queue.write { db in
+            let ledger = PayLedger(db: db)
+            var book = PayBook(profile: f.profile.id)
+            for event in f.book.history { book = try ledger.insert(event, after: book) }
+            let updated = try ledger.insert(revision, after: book)
+            #expect(try ledger.insert(revision, after: updated) == updated)
+            return updated
+        }
+        try queue.read { db in
+            let ledger = PayLedger(db: db)
+            let replay = try ledger.read(profile: f.profile.id)
+            #expect(replay == saved && replay.history == f.book.history + [revision])
+            #expect(try ledger.read(profile: f.profile.id, from: f.book) == replay)
+            #expect(try f.csv(replay) == f.csv(f.book))
+            let updated = try f.page(replay)
+            #expect(updated.window.bucket == f.bucket && updated.window.calendar?.id == f.calendar.id)
+            let settlement = try updated.projection().actual.settlement
+            #expect(settlement.gross?.amount.decimal == 720 && settlement.paid.amount.decimal == 350)
+            #expect(settlement.balance?.amount.decimal == 370)
+            #expect(try updated.report().rows.filter { $0.kind == .receipt }.count == 1)
+            #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM payWindow") == 1)
+            #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM payPosting") == 2)
+            #expect(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM payDecision WHERE kind='calendar'") == 2)
+            var audit = ModuleAudit(db: db)
+            var inspected = [PayEvent]()
+            try audit.pay(profile: f.profile.id) { if case .pay(let event) = $0 { inspected.append(event) } }
+            try audit.verifyCounts()
+            #expect(inspected == replay.history)
+        }
+    }
+
     @Test func scopedPaymentHistorySurvivesReplayAndRejectsAnOldPreview() throws {
         let queue = try database()
         let empty = PayBook(profile: profile)

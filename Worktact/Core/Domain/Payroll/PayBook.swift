@@ -4,8 +4,8 @@ enum PayCredit: String, Sendable, Equatable, Codable {
     case beginning, end
 }
 
-/// A period reference belongs to one profile's book, one immutable calendar
-/// and one currency. Two receipts covering the same period share this ID.
+/// A period reference belongs to one profile, one set of pay period boundaries
+/// and credit terms, and one currency. Its payment schedule can be revised.
 struct PayBucket: Identifiable, Equatable, Sendable, Codable {
     let id: UUID
     let calendar: UUID
@@ -34,6 +34,8 @@ struct PayEvent: Identifiable, Equatable, Sendable, Codable {
 
     enum Entry: Equatable, Sendable, Codable {
         case change(PayTimeline.Change)
+        /// Matching event and calendar IDs establish a new period definition.
+        /// A distinct event ID revises only the named calendar's payment schedule.
         case calendar(PayPeriodCalendar, credit: PayCredit)
         case receipt(Receipt)
         case adjustment(PaySettlement.Adjustment, date: Date, destination: PayBucket)
@@ -177,10 +179,21 @@ struct PayBook: Sendable, Equatable {
         else { throw Issue.invalidTime }
         switch event.entry {
         case let .calendar(value, credit):
-            guard value.id == event.id else { throw Issue.duplicate }
-            credits[value.id] = credit
-            calendarIndex[value.id] = calendars.count
-            calendars.append(value)
+            if value.id == event.id {
+                // Keep every original definition distinct, including legacy
+                // calendars that happen to have identical boundaries.
+                credits[value.id] = credit
+                calendarIndex[value.id] = calendars.count
+                calendars.append(value)
+            } else {
+                guard let index = calendarIndex[value.id] else { throw Issue.unknownPeriod }
+                let source = calendars[index]
+                guard value.sharesPeriod(with: source, credit: credit, original: credits[value.id]),
+                      value.payments != source.payments else { throw Issue.invalidInputs }
+                // Rebuild the latest schedule in place. The original event and
+                // every revision remain in history. Never reorder calendars.
+                calendars[index] = value
+            }
         case .change(let change):
             guard change.id == event.id, change.recorded == event.recorded else { throw Issue.invalidInputs }
             if let id = change.replacement?.id, reserved.contains(id) { throw Issue.duplicate }

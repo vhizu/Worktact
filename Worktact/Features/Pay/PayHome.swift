@@ -70,6 +70,7 @@ struct PayHome: View {
                     Section { PayExport(page: page) }
                 }
                 PayHistory(page: page)
+                PayScheduleHistory(page: page)
             } else if failed {
                 Section {
                     MonoWarning("Не удалось открыть период. Выберите актуальные условия и повторите попытку.")
@@ -92,7 +93,9 @@ struct PayHome: View {
                 if let reason = await commit(event, page.revision) { return reason }
                 switch event.entry {
                 case .calendar(let calendar, _):
-                    request = PayRequest(calendar: calendar.id, currency: request.currency)
+                    // A schedule revision keeps the period the user was viewing.
+                    request = PayRequest(calendar: calendar.id, day: event.id == calendar.id ? nil : request.day,
+                                         currency: request.currency)
                 case .change(let change):
                     request.currency = change.replacement?.rules.currency.code
                 default: break
@@ -293,9 +296,10 @@ private struct PayPresentation: View {
             }
         case .period:
             PayPeriodSheet(profileName: profile.name, zone: profile.zone, source: window.calendar,
-                           credit: window.calendar.flatMap { page.book.credits[$0.id] }) { calendar, credit in
-                await save(PayEvent(id: calendar.id, profile: profile.id, recorded: .now,
-                                    entry: .calendar(calendar, credit: credit)))
+                           credit: window.calendar.flatMap { page.book.credits[$0.id] },
+                           isCurrent: window.calendar?.id == page.book.calendars.last?.id) { calendar, credit in
+                do { return try await save(page.calendarEvent(calendar, credit: credit, recorded: .now)) }
+                catch { return PayEntryCopy.conflict }
             }
         case .receipt:
             if let currency = window.currency, let periods = item.screen.options {

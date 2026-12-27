@@ -314,6 +314,49 @@ struct ModuleReminderTests {
         #expect(keys.count == 2)
     }
 
+    @Test func paymentScheduleEditsReplaceMoveAndRemoveOnlyTheAffectedAlert() throws {
+        let f = try PayScheduleFixture(owner: owner)
+        var book = f.book
+        func requests() throws -> [ModuleReminderRequest] {
+            try ModuleReminders.project(state: state([.earnings]), tracking: tracking(f.now, []),
+                workspaces: [:], books: [owner: book], options: [owner: all], until: clock(48 * 3600)).requests
+        }
+        func route(_ request: ModuleReminderRequest) throws -> ModuleReminderRoute? {
+            try ModuleReminders.resolve(request.tap, state: state([.earnings]), tracking: tracking(request.fire, []),
+                                        workspaces: [:], books: [owner: book], options: [owner: all])
+        }
+        func delta(from old: ModuleReminderRequest) throws -> ModuleReminderDelta {
+            let pending = ModuleReminderDelta.Pending(id: old.id, fire: old.fire, sound: old.sound)
+            return try ModuleReminderDelta(tracking: [], modules: requests(), pending: [pending], allowed: true, now: f.now)
+        }
+        let original = try #require(requests().first)
+        #expect(original.fire == clock(8 * 3600))
+        let revision = try f.edit(f.page(book))
+        try book.append(revision)
+        let updated = try #require(requests().first)
+        #expect(try requests().count == 1)
+        #expect(updated.id == original.id && updated.fire == clock(9 * 3600))
+        #expect(try route(original) == nil)
+        #expect(try route(updated) == .payment(profile: owner))
+        let changed = try delta(from: original)
+        #expect(changed.remove.isEmpty && changed.replace.map(\.fire) == [updated.fire])
+        let page = try f.page(book)
+        var draft = PayCalendarDraft(zone: "UTC", source: page.window.calendar, credit: .end)
+        draft.payments[0].dayOffset = "1"
+        try book.append(page.calendarEvent(draft.calendar(), credit: .end, recorded: f.now))
+        let moved = try #require(requests().first)
+        let relocated = try delta(from: updated)
+        #expect(moved.id != updated.id && moved.fire == clock(33 * 3600))
+        #expect(relocated.remove == [updated.id] && relocated.replace.map(\.id) == [moved.id])
+        let current = try f.page(book)
+        var empty = PayCalendarDraft(zone: "UTC", source: current.window.calendar, credit: .end)
+        empty.payments = []
+        try book.append(current.calendarEvent(empty.calendar(), credit: .end, recorded: f.now))
+        let removed = try delta(from: moved)
+        #expect(removed.remove == [moved.id] && removed.replace.isEmpty)
+        #expect(try route(moved) == nil)
+    }
+
     @Test func latestPayCalendarHasItsOwnZoneAndNeverExposesAmountsOrLabels() throws {
         var book = PayBook(profile: owner)
         let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
