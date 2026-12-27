@@ -26,6 +26,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsRevision', 'wsDone', 'wsOld',
            'wsFilter', 'wsExport', 'wsRepeat', 'wsArchive', 'wsArchivedEntry', 'wsIncompatible',
            'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred',
+           'wsItemCode', 'wsItemOptions', 'wsItemResult',
            'wsFieldText', 'wsFieldPhoto', 'wsFieldDate', 'wsFieldTime', 'wsFieldInstant', 'wsFieldChoice', 'wsFieldDrag')
 exported = set()
 if len(set(screens)) != len(screens):

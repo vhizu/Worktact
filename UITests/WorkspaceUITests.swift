@@ -20,6 +20,19 @@ final class TodayTransferUITests: XCTestCase {
     }
 }
 
+final class WorkspaceInventoryUITests: XCTestCase {
+    @MainActor
+    func testInventorySelectsTheSecondMatchingTitleAndSearchesItsCodeAfterRestart() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        try openWorkspace(app, restarting: false)
+        let flow = WorkspaceJourney(app: app, test: self)
+        flow.registerEquipment()
+        try openWorkspace(app, restarting: true)
+        flow.searchEquipment()
+    }
+}
+
 final class WorkspaceArchiveUITests: XCTestCase {
     @MainActor
     func testWorkspaceArchiveKeepsItsOwnerAcrossRestartAndCannotEdit() throws {
@@ -78,6 +91,44 @@ private final class WorkspaceJourney {
     init(app: XCUIApplication, test: XCTestCase) {
         self.app = app
         self.test = test
+    }
+
+    func registerEquipment() {
+        tap(button("Объекты и категории"))
+        for code in ["Q10", "Q20"] {
+            tap(button("Добавить объект"))
+            enter(input("workspace.item.title", label: "Название"), "Bench")
+            let inventory = input("workspace.item.code", label: "Инвентарный код")
+            enter(inventory, code)
+            XCTAssertTrue(save.isEnabled)
+            if code == "Q20" { capture("wsItemCode") }
+            commitOuter()
+        }
+        tap(button("workspace.new"), towardTop: true)
+        enter(input("workspace.record.title", label: "Заголовок"), "Inspection")
+        tap(button("workspace.record.objectMode"))
+        let mode = button("Из справочника")
+        visible(mode)
+        mode.tap()
+        tap(button("workspace.record.object"))
+        let selected = button("Bench · Q20")
+        visible(selected)
+        XCTAssertTrue(button("Bench · Q10").exists)
+        capture("wsItemOptions")
+        selected.tap()
+        commitOuter()
+    }
+
+    func searchEquipment() {
+        tap(button("workspace.filters"))
+        enter(input("workspace.filter.text", label: "Поиск по журналу"), "q20")
+        commitOuter()
+        let linked = row("Inspection")
+        reveal(linked)
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertTrue(linked.label.contains("Bench · Q20"))
+        XCTAssertFalse(linked.label.contains("Q10"))
+        capture("wsItemResult")
     }
 
     func openArchive() {
