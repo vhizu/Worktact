@@ -35,7 +35,7 @@ const suites = [
   'PeriodReportTests', 'PayCalculatorTests', 'PayMoneyTests', 'PaySettlementTests', 'CSVRowsTests',
   'PayTimelineTests', 'PayPeriodCalendarTests', 'FormHistoryTests', 'FormNumberTests', 'FormSchemaTests',
   'FormClockInputTests', 'FormFieldDraftTests', 'FormInputDraftTests',
-  'PayEditorTests', 'PayProjectionTests', 'PayCalendarDraftTests', 'PayPostingDraftTests',
+  'PayEditorTests', 'PayProjectionTests', 'PayCalendarDraftTests', 'PayPostingDraftTests', 'PayAttributionTests',
   'ReportTests', 'ChecklistTests', 'WorkspaceReminderTests', 'JournalTests',
   'WorkspaceChecklistStateTests', 'WorkspaceJournalStateTests', 'WorkspaceModelTests', 'WorkspaceEventTests'
 ]

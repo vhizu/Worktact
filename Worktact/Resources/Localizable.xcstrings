@@ -1,6 +1,210 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Статистика заработка": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статистика заработка"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earnings statistics"
+          }
+        }
+      }
+    },
+    "Группировка": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группировка"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group by"
+          }
+        }
+      }
+    },
+    "По дням": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По дням"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By day"
+          }
+        }
+      }
+    },
+    "По типам смен": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По типам смен"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By shift type"
+          }
+        }
+      }
+    },
+    "Вне почасового расчёта": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вне почасового расчёта"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other period pay"
+          }
+        }
+      }
+    },
+    "По сменам распределены только почасовая оплата и доплаты за время. Оклад, выработка, прочие суммы и корректировки остаются за период.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По сменам распределены только почасовая оплата и доплаты за время. Оклад, выработка, прочие суммы и корректировки остаются за период."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only hourly pay and time premiums are attributed to shifts. Salary, piecework, other amounts and adjustments remain at period level."
+          }
+        }
+      }
+    },
+    "Нет оплачиваемых интервалов с действующей ставкой.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет оплачиваемых интервалов с действующей ставкой."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No paid time ranges with an applicable rate."
+          }
+        }
+      }
+    },
+    "Начислено за время": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начислено за время"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time-based pay"
+          }
+        }
+      }
+    },
+    "Полоса показывает долю оплачиваемого времени. Суммы округляются по правилам версии с переносом разницы на следующую часть смены.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полоса показывает долю оплачиваемого времени. Суммы округляются по правилам версии с переносом разницы на следующую часть смены."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bar shows the share of paid time. Each rate version rounds cumulative amounts and carries the difference to the next portion."
+          }
+        }
+      }
+    },
+    "Не удалось сверить разбивку с итогом периода.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сверить разбивку с итогом периода."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The breakdown could not be reconciled with the period total."
+          }
+        }
+      }
+    },
+    "Без типа смены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без типа смены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No shift type"
+          }
+        }
+      }
+    },
+    "Доля оплачиваемого времени": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доля оплачиваемого времени"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share of paid time"
+          }
+        }
+      }
+    },
     "Активных шаблонов нет. Можно сохранить обычную запись.": {
       "extractionState": "manual",
       "localizations": {

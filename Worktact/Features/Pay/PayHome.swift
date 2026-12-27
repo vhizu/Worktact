@@ -28,6 +28,11 @@ struct PayHome: View {
                 if page.window.calendar != nil { controls(page) }
                 if let value = screen.value {
                     PayOverview(value: value, asOf: page.now)
+                    NavigationLink {
+                        PayStatistics(page: page, value: value)
+                    } label: {
+                        Label("Статистика заработка", systemImage: "chart.bar")
+                    }.disabled(loading)
                     PayComponents(screen: screen) { modal = PayModal(screen, .factors($0)) }
                         .disabled(loading)
                 } else if page.window.bucket != nil {
