@@ -235,7 +235,8 @@ struct PayProjectionTests {
         let unknown = try report(book, period, now: 12, facts: work)
         #expect(unknown.actual.estimate.gross == nil && unknown.actual.missingEligibility.contains(.overtime))
         #expect(unknown.actual.estimate.base?.amount.decimal == 360)
-        let input = PayInputs(version: version, fields: [.afterPaidMilliseconds(4 * 3_600_000)])
+        let fourPaidHours: Int64 = 14_400_000
+        let input = PayInputs(version: version, fields: [.afterPaidMilliseconds(fourPaidHours)])
         try book.append(.init(id: UUID(), profile: profile, recorded: at(7),
                               entry: .factors(input, destination: period, replacing: nil)))
         let current = try report(book, period, now: 12, facts: work)
