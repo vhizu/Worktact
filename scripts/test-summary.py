@@ -17,6 +17,13 @@ def walk(node):
     for child in node.get('children', []):
         walk(child)
 
+def count(folder, pattern):
+    return sum(len(re.findall(pattern, file.read_text(encoding='utf-8'), re.M))
+               for file in Path(folder).rglob('*.swift'))
+
+units = count('Tests', r'^\s*@Test\b')
+interface = count('UITests', r'^\s*func test\w+\s*\(')
+bundle = Path(sys.argv[1]).name
 result = report('summary')
 for key in ['result', 'passedTests', 'failedTests', 'skippedTests']:
     print(key, result.get(key))
@@ -45,23 +52,19 @@ if result.get('failedTests'):
     for tree in report('tests').get('testNodes', []):
         walk(tree)
     failures = result.get('testFailures') or []
-    if (Path(sys.argv[1]).name == 'Compact.xcresult' and result.get('passedTests') == 0
+    before_ui = ((bundle == 'Compact.xcresult' and result.get('passedTests') == 0)
+                 or (bundle == 'Tests.xcresult' and units > 0 and result.get('passedTests') == units))
+    if (before_ui and result.get('result') == 'Failed' and interface > 0
             and result.get('skippedTests') == 0 and result['failedTests'] == 1 and len(failures) == 1
             and (failures[0].get('testName') or '').startswith('WorktactUITests-Runner (')
             and 'Timed out waiting for AX loaded notification' in (failures[0].get('failureText') or '')):
         print('Simulator accessibility initialization failed before any UI scenario')
         sys.exit(75)
     sys.exit('One or more tests failed')
-if not result.get('passedTests') or result.get('skippedTests'):
+if not result.get('passedTests') or result.get('skippedTests') != 0 or result.get('failedTests') != 0:
     sys.exit('Missing tests or skipped scenarios')
 
-def count(folder, pattern):
-    return sum(len(re.findall(pattern, file.read_text(encoding='utf-8'), re.M))
-               for file in Path(folder).rglob('*.swift'))
-
-units = count('Tests', r'^\s*@Test\b')
-interface = count('UITests', r'^\s*func test\w+\s*\(')
-expected = interface if Path(sys.argv[1]).name == 'Compact.xcresult' else interface + units
+expected = interface if bundle == 'Compact.xcresult' else interface + units
 print('Expected test count:', expected)
 if not units or not interface or result.get('result') != 'Passed' or result.get('passedTests') != expected:
     sys.exit('Test discovery or completion mismatch')

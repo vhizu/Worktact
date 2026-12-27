@@ -16,6 +16,7 @@ generate)
   xcodebuild "${common[@]}" -resolvePackageDependencies
   ;;
 test)
+  python3 -I -B scripts/test-summary-check.py
   architecture=$(uname -m)
   runtime=$(xcrun simctl list runtimes available -j | python3 -c '
 import sys, json
@@ -35,11 +36,25 @@ print(max(choices))')
   xcrun simctl bootstatus "$simulator" >/dev/null
   outcome=0
   if [ "$suite" != Compact ]; then
-    xcrun simctl ui "$simulator" appearance light
-    xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
-      -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet test-without-building || outcome=$?
-    python3 scripts/test-summary.py out/Tests.xcresult || outcome=$?
-    xcrun simctl shutdown "$simulator"
+    for attempt in 1 2; do
+      xcrun simctl ui "$simulator" appearance light
+      buildStatus=0
+      reportStatus=0
+      xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
+        -parallel-testing-enabled NO -resultBundlePath out/Tests.xcresult -quiet test-without-building || buildStatus=$?
+      python3 scripts/test-summary.py out/Tests.xcresult || reportStatus=$?
+      xcrun simctl shutdown "$simulator"
+      if [ "$attempt" = 1 ] && [ "$reportStatus" = 75 ] && [ "$buildStatus" != 0 ]; then
+        echo "Fresh Pro simulator after accessibility startup failure, rerunning every unit and UI test"
+        mv out/Tests.xcresult out/ProInitializationFailure.xcresult
+        simulator=$(xcrun simctl create Worktact-Pro-Retry "$device" "$runtime")
+        xcrun simctl bootstatus "$simulator" -b >/dev/null
+        continue
+      fi
+      if [ "$buildStatus" != 0 ]; then outcome=$buildStatus; fi
+      if [ "$reportStatus" != 0 ]; then outcome=$reportStatus; fi
+      break
+    done
     if [ "$suite" = Tests ]; then exit "$outcome"; fi
     compact=$(xcrun simctl create Worktact-Compact "$compactDevice" "$runtime")
     xcrun simctl bootstatus "$compact" -b >/dev/null

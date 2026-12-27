@@ -1,0 +1,54 @@
+"""Check the failure classifier without invoking Xcode or reading a real result bundle."""
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+import re
+import runpy
+import sys
+from unittest.mock import patch
+
+
+def exercise(bundle, result):
+    def reply(argv):
+        return json.dumps(result if argv[4] == "summary" else {"testNodes": []}).encode()
+
+    output = StringIO()
+    arguments = ["scripts/test-summary.py", "out/" + bundle + ".xcresult"]
+    with patch.object(sys, "argv", arguments), patch("subprocess.check_output", side_effect=reply), redirect_stdout(output):
+        try:
+            runpy.run_path(arguments[0])
+        except SystemExit as failure:
+            status = failure.code if isinstance(failure.code, int) else 1
+        else:
+            status = 0
+    assert "untrusted-line" not in output.getvalue()
+    return status
+
+
+def count(folder, pattern):
+    return sum(len(re.findall(pattern, f.read_text(encoding="utf-8"), re.M)) for f in Path(folder).rglob("*.swift"))
+
+
+units = count("Tests", r"^\s*@Test\b")
+ui = count("UITests", r"^\s*func test\w+\s*\(")
+assert units > 0 and ui > 0
+ax = dict(testName="WorktactUITests-Runner (555) encountered an error",
+          failureText="untrusted-line Timed out waiting for AX loaded notification")
+for bundle, before in [("Compact", 0), ("Tests", units)]:
+    expected = before + ui
+    ok = dict(result="Passed", passedTests=expected, failedTests=0, skippedTests=0)
+    assert exercise(bundle, ok) == 0
+    for key in ok:
+        assert exercise(bundle, {k: v for k, v in ok.items() if k != key}) == 1
+    for diff in [dict(passedTests=expected-1), dict(skippedTests=1), dict(result="Failed"),
+                 dict(passedTests=0), dict(failedTests=1)]:
+        assert exercise(bundle, {**ok, **diff}) == 1
+    init = dict(result="Failed", passedTests=before, failedTests=1, skippedTests=0, testFailures=[ax])
+    assert exercise(bundle, init) == 75
+    for diff in [dict(passedTests=before-1), dict(passedTests=before+1), dict(skippedTests=1),
+                 dict(failedTests=2), dict(result="Passed"), dict(testFailures=[ax, ax]),
+                 dict(testFailures=[{**ax, "testName": "testCases"}]),
+                 dict(testFailures=[{**ax, "failureText": "Timed out"}])]:
+        assert exercise(bundle, {**init, **diff}) == 1
+print("Synthetic test count, redaction and runner retry checks passed")
