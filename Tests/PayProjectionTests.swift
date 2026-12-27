@@ -378,6 +378,37 @@ struct PayProjectionTests {
         #expect(!incomplete.rows.contains { $0.kind == .shift && $0.customUnit })
     }
 
+    @Test func browsingDoesNotRegisterPeriodsAndCommittedPaymentsKeepIdentity() throws {
+        var user = WorkProfile(id: profile, name: "A", zone: "UTC")
+        user.revision = 1
+        var (book, _) = try start()
+        try add("350", to: &book, premium: .night)
+        let entries = [closed(20, 32)]
+        let read: (PayPeriodCalendar.Period) throws -> (PayWorkSource, [PayWorkSource.Origin: String]) = { _ in
+            (PayWorkSource(profile: profile, plans: [], facts: entries), [:])
+        }
+        let page = try PayPage(profile: user, book: book, workRevision: 1, request: .init(), now: at(33), read: read)
+        let key = try #require(page.window.bucket)
+        #expect(page.window.choices.count == 3 && book.buckets.isEmpty)
+        #expect(try page.window.postingOptions(book: book, locale: Locale(identifier: "ru_RU")).count == 3)
+        #expect(try page.projection().actual.settlement.net?.amount.decimal == 4760)
+        let paid = try PayNumber("5000")
+        let receipt = PaySettlement.Payment(id: UUID(), amount: PayMoney(amount: paid, currency: currency),
+                                            allocations: [key.id: paid])
+        try book.append(page.receipt(receipt, received: at(34), purpose: "A", recorded: at(34)))
+        let next = try PayPage(profile: user, book: book, workRevision: 1, request: .init(), now: at(35), read: read)
+        #expect(next.window.bucket == key && next.revision != page.revision)
+        #expect(try next.projection().actual.settlement.balance?.amount.decimal == -240)
+        #expect(try next.report().rows.contains { $0.kind == .receipt && $0.amount == paid })
+        #expect(throws: PayBook.Issue.wrongCurrency) {
+            try PayWindow(profile: user, book: book, request: .init(currency: "EUR"), now: at(36))
+        }
+        let other = PayWorkSource(profile: UUID(), plans: [], facts: [])
+        #expect(throws: PayBook.Issue.wrongProfile) {
+            try PayPage(profile: user, book: book, workRevision: 1, request: .init(), now: at(35)) { _ in (other, [:]) }
+        }
+    }
+
     @Test func factorDraftRetainsIDsAndUntouchedSubsecondThreshold() throws {
         var (book, period) = try start()
         let id = try add("10", to: &book, premium: .overtime, piece: true)

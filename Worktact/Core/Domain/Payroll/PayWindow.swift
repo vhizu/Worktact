@@ -1,0 +1,179 @@
+import Foundation
+
+struct PayRequest: Equatable, Sendable {
+    var calendar: UUID?
+    var day: LocalDay?
+    var currency: String?
+}
+
+/// Resolve the period before fetching work. Nothing in this selection creates
+/// a period in the ledger. A successful posting is what binds a bucket ID.
+struct PayWindow: Sendable {
+    let calendar: PayPeriodCalendar?
+    let period: PayPeriodCalendar.Period?
+    let currencies: [String]
+    let currency: PayCurrency?
+    let bucket: PayBucket?
+    let earlier: LocalDay?
+    let later: LocalDay?
+    let choices: [PayBucket]
+    let due: [PayDueRule.Occurrence]?
+
+    init(profile: WorkProfile, book: PayBook, request: PayRequest, now: Date) throws {
+        guard profile.id == book.profile, !profile.archived else { throw PayBook.Issue.wrongProfile }
+        let preferred = book.timeline.active.last { $0.effective <= now }?.rules.currency.code
+            ?? book.timeline.active.first?.rules.currency.code ?? profile.currency
+        var codes = Set(book.timeline.active.map { $0.rules.currency.code })
+        for bucket in book.buckets.values { codes.insert(bucket.currency.code) }
+        for item in book.receipts { codes.insert(item.payment.amount.currency.code) }
+        if let currency = profile.currency { codes.insert(currency) }
+        currencies = codes.sorted()
+        let selected = request.currency ?? preferred ?? codes.sorted().first
+        if let selected, !codes.contains(selected) { throw PayBook.Issue.wrongCurrency }
+        let money = try selected.map(PayCurrency.init)
+        currency = money
+        let selectedCalendar: PayPeriodCalendar?
+        if let key = request.calendar {
+            guard let value = book.calendars.first(where: { $0.id == key }) else { throw PayBook.Issue.unknownPeriod }
+            selectedCalendar = value
+        } else {
+            selectedCalendar = book.calendars.last
+        }
+        calendar = selectedCalendar
+        guard let calendar = selectedCalendar else {
+            period = nil
+            bucket = nil
+            earlier = nil
+            later = nil
+            due = nil
+            choices = []
+            return
+        }
+        let clock = try PayPostingTime.clock(calendar.zone)
+        func find(_ day: LocalDay) throws -> PayPeriodCalendar.Period? {
+            try calendar.period(containing: clock.dayInterval(on: day).start)
+        }
+        let resolved: PayPeriodCalendar.Period?
+        if case let .custom(first, _) = calendar.scheme {
+            resolved = try find(first)
+        } else if let day = request.day {
+            resolved = try find(day)
+        } else {
+            resolved = try calendar.period(containing: now)
+        }
+        guard let selectedPeriod = resolved else { throw PayBook.Issue.unknownPeriod }
+        period = selectedPeriod
+        // A reminder can fall in a clock gap. Keep the statement accessible
+        // and have the UI show a specific warning instead of hiding the gap.
+        due = try? calendar.dueDates(for: selectedPeriod)
+        func neighbour(_ day: LocalDay, _ direction: Int) -> PayPeriodCalendar.Period? {
+            guard let adjacent = day.adding(days: direction) else { return nil }
+            do { return try find(adjacent) }
+            catch WorkCalendar.ResolutionError.nonexistentDay {
+                guard let other = adjacent.adding(days: direction) else { return nil }
+                return try? find(other)
+            } catch { return nil }
+        }
+        let previous = neighbour(selectedPeriod.first, -1)
+        let next = neighbour(selectedPeriod.last, 1)
+        earlier = previous?.first
+        later = next?.first
+        guard let money else {
+            bucket = nil
+            choices = []
+            return
+        }
+        func reference(_ period: PayPeriodCalendar.Period) -> PayBucket {
+            book.registered(period, currency: money) ??
+                PayBucket(id: UUID(), calendar: period.calendar, first: period.first, currency: money)
+        }
+        let current = reference(selectedPeriod)
+        bucket = current
+        var all = [current] + [previous, next].compactMap { $0.map(reference) }
+        let seen = Set(all.map(\.id))
+        all += book.buckets.values.filter {
+            $0.calendar == calendar.id && $0.currency == money && !seen.contains($0.id)
+        }.sorted { $0.first > $1.first }
+        choices = all
+    }
+
+    func postingOptions(book: PayBook, locale: Locale) throws -> [PayPeriodOption] {
+        try choices.map { value in
+            let period = try book.period(for: value)
+            let start = try PayEntryDisplay.day(period.first, locale: locale)
+            let end = try PayEntryDisplay.day(period.last, locale: locale)
+            return PayPeriodOption(id: value.id, title: start + " – " + end)
+        }
+    }
+}
+
+/// A save is tied to the same owner and read generation as its preview.
+struct PayRevision: Equatable, Sendable {
+    let profile: UUID
+    let profileRevision: Int
+    let lastEvent: UUID?
+    let workRevision: Int64
+}
+
+struct PayPage: Sendable {
+    let profile: WorkProfile
+    let revision: PayRevision
+    let book: PayBook
+    let window: PayWindow
+    let now: Date
+    let work: PayWorkSource
+    let labels: [PayWorkSource.Origin: String]
+
+    init(profile: WorkProfile, book: PayBook, workRevision: Int64, request: PayRequest, now: Date,
+         read: (PayPeriodCalendar.Period) throws -> (PayWorkSource, [PayWorkSource.Origin: String])) throws {
+        let window = try PayWindow(profile: profile, book: book, request: request, now: now)
+        self.window = window
+        self.profile = profile
+        self.book = book
+        self.now = now
+        revision = PayRevision(profile: profile.id, profileRevision: profile.revision,
+                               lastEvent: book.history.last?.id, workRevision: workRevision)
+        if let period = window.period, window.currency != nil {
+            (work, labels) = try read(period)
+            guard work.profile == profile.id else { throw PayBook.Issue.wrongProfile }
+        } else {
+            work = PayWorkSource(profile: profile.id, plans: [], facts: [])
+            labels = [:]
+        }
+    }
+
+    func projection(adding item: PayEvent? = nil) throws -> PayProjection {
+        guard let bucket = window.bucket else { throw PayBook.Issue.unknownPeriod }
+        var sample = book
+        if let item { try sample.append(item) }
+        return try PayProjection(book: sample, bucket: bucket, source: work, asOf: now)
+    }
+
+    func report() throws -> PayStatement {
+        guard let bucket = window.bucket else { throw PayBook.Issue.unknownPeriod }
+        return try PayStatement(book: book, bucket: bucket, name: profile.name, source: work, labels: labels, asOf: now)
+    }
+
+    func factors(_ input: PayInputs) throws -> PayEvent {
+        guard let bucket = window.bucket else { throw PayBook.Issue.unknownPeriod }
+        let prior = book.factors(for: bucket, version: input.version)?.id
+        return PayEvent(id: UUID(), profile: profile.id, recorded: now,
+                        entry: .factors(input, destination: bucket, replacing: prior))
+    }
+
+    func receipt(_ payment: PaySettlement.Payment, received: Date, purpose: String, recorded: Date) throws -> PayEvent {
+        let selected = window.choices.filter { payment.allocations.keys.contains($0.id) }
+        guard payment.amount.currency == window.currency, selected.count == payment.allocations.count
+        else { throw PayBook.Issue.invalidReceipt }
+        let value = PayEvent.Receipt(payment: payment, received: received, purpose: purpose, destinations: selected)
+        return PayEvent(id: payment.id, profile: profile.id, recorded: recorded, entry: .receipt(value))
+    }
+
+    func adjustment(_ delta: PaySettlement.Adjustment, date: Date, recorded: Date) throws -> PayEvent {
+        guard let destination = window.choices.first(where: { $0.id == delta.period }) else {
+            throw PayBook.Issue.invalidAdjustment
+        }
+        return PayEvent(id: delta.id, profile: profile.id, recorded: recorded,
+                        entry: .adjustment(delta, date: date, destination: destination))
+    }
+}
