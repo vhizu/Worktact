@@ -7,7 +7,7 @@ struct JournalCSV {
         "record_id", "profile_id", "record_revision", "occurred_utc", "zone", "created_utc", "modified_utc",
         "shift_id", "category_id", "category_revision", "category_title",
         "object_kind", "object_id", "object_revision", "object_title", "title", "text",
-        "downtime_start_utc", "downtime_end_exclusive_utc", "downtime_ms", "attachment_ids",
+        "downtime_seconds", "downtime_start_utc", "downtime_end_exclusive_utc", "downtime_ms", "attachment_ids",
         "entry_id", "template_id", "template_title", "version_id", "version_number"
     ]
 
@@ -77,6 +77,9 @@ struct JournalCSV {
         private(set) var versions = [FormVersion]()
         private(set) var columnCount = 0
         private(set) var minimumBytes = 0
+        // A single header expands the title once per column before any
+        // streaming callback can run. Bound its escaped size in both modes.
+        private var headingBudget = 8 * 1024 * 1024
         private var indices = [UUID: Int]()
 
         mutating func include(_ record: JournalRecord, limit: Int?) throws {
@@ -101,12 +104,17 @@ struct JournalCSV {
                 guard versions[index] == version else { throw FormProblem.conflictingVersion }
                 return
             }
-            if let limit {
-                let titleBytes = version.schema.title.utf8.count
-                for field in version.schema.fields {
-                    try Task.checkCancellation()
-                    minimumBytes += titleBytes + 2 * 36 + field.label.utf8.count
-                    if case .number(let rule) = field.kind { minimumBytes += rule.unit.utf8.count }
+            let titleBytes = version.schema.title.utf8.count
+            for field in version.schema.fields {
+                try Task.checkCancellation()
+                var size = titleBytes + field.label.utf8.count
+                if case .number(let rule) = field.kind { size += rule.unit.utf8.count }
+                // Worst case every input character is quoted. The rest is
+                // two UUIDs, the version number, punctuation and separators.
+                guard size <= (headingBudget - 128) / 2, headingBudget >= 128 else { throw StoreFailure.tooLarge }
+                headingBudget -= 2 * size + 128
+                if let limit {
+                    minimumBytes += size + 2 * 36
                     guard minimumBytes <= limit else { throw StoreFailure.tooLarge }
                 }
             }
@@ -173,10 +181,13 @@ struct JournalCSV {
         ]
         if let span = draft.downtime {
             let duration = try PayClock.instant(span.end) - PayClock.instant(span.start)
-            guard duration > 0 else { throw JournalIssue.invalid }
-            result += [.text(try CSVRows.timestamp(span.start)), .text(try CSVRows.timestamp(span.end)), .integer(duration)]
+            guard duration >= 0 else { throw JournalIssue.invalid }
+            // Keep the original positive duration even when both endpoints
+            // fall on the same millisecond in the UTC reporting grid.
+            result += [.text(String(span.seconds)), .text(try CSVRows.timestamp(span.start)),
+                       .text(try CSVRows.timestamp(span.end)), .integer(duration)]
         } else {
-            result += [.empty, .empty, .empty]
+            result += [.empty, .empty, .empty, .empty]
         }
         result.append(draft.files.isEmpty ? .empty : .text(draft.files.map(\.uuidString).joined(separator: ";")))
         if let entry = draft.form {

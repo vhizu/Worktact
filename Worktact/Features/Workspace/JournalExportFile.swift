@@ -8,6 +8,7 @@ struct WorkspaceExport: ViewModifier {
     @Binding var pending: UUID?
     @Binding var document: JournalExportFile?
     @State private var candidate: JournalExportFile?
+    @State private var tooWide = false
 
     private var valid: Bool {
         model.profileActive && owner == model.snapshot.profile && owner == model.pages.query.profile &&
@@ -33,9 +34,15 @@ struct WorkspaceExport: ViewModifier {
                     if valid && pending == request && model.pages.request == request { candidate = file }
                 } catch {
                     if !Task.isCancelled && valid && pending == request && model.pages.request == request {
-                        model.notice = WorkspaceProblem.explain(error)
+                        if case StoreFailure.tooLarge = error { tooWide = true }
+                        else { model.notice = WorkspaceProblem.explain(error) }
                     }
                 }
+            }
+            .alert("Слишком много данных в заголовке CSV", isPresented: $tooWide) {
+                Button("Закрыть", role: .cancel) {}
+            } message: {
+                Text("Сузьте период или выберите один шаблон в фильтрах. Если ошибка повторится, проверьте длину названий и число полей.")
             }
             .confirmationDialog("Экспорт журнала", isPresented: Binding(
                 get: { candidate != nil }, set: { if !$0 { candidate = nil } }

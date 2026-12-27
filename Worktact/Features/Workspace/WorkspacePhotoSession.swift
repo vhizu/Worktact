@@ -10,6 +10,7 @@ final class WorkspacePhotoSession {
 
     private var live = true
     private var revision = UUID()
+    @ObservationIgnored private var draftGeneration = UUID()
     @ObservationIgnored private var saved: [UUID: Data] = [:]
     @ObservationIgnored private weak var anchor: WorkspacePhotoAnchor?
     @ObservationIgnored private var pending: Request?
@@ -60,6 +61,7 @@ final class WorkspacePhotoSession {
 
     /// Call once at the end of the outer editor, never on temporary sheet hiding.
     func discardDrafts() {
+        draftGeneration = UUID()
         cancel()
         for id in staged.keys { cache.removeObject(forKey: id as NSUUID) }
         staged.removeAll()
@@ -145,6 +147,7 @@ final class WorkspacePhotoSession {
             return .failure("Не удалось открыть выбор фото. Закройте другое окно и повторите попытку.")
         }
         let id = UUID()
+        let generation = draftGeneration
         let result: Resolution = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 let chooser = WorkspacePhotoChooser { [weak self] result in
@@ -161,9 +164,9 @@ final class WorkspacePhotoSession {
                 }
             }
         } onCancel: { [weak self] in
-            Task { @MainActor in self?.cancel(id) }
+            Task { @MainActor [weak self] in self?.cancel(id) }
         }
-        guard live, !Task.isCancelled else {
+        guard live, generation == draftGeneration, !Task.isCancelled else {
             if case .confirmed(let key) = result {
                 staged.removeValue(forKey: key)
                 cache.removeObject(forKey: key as NSUUID)
@@ -174,7 +177,11 @@ final class WorkspacePhotoSession {
         switch result {
         case .closed: return .cancelled
         case .unavailable: return .failure("Не удалось открыть выбор фото. Закройте другое окно и повторите попытку.")
-        case .confirmed(let id): return .selected(id)
+        case .confirmed(let id):
+            guard preview ? previews.object(forKey: id as NSUUID) != nil : staged[id] != nil else {
+                return .cancelled
+            }
+            return .selected(id)
         }
     }
 

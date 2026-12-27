@@ -1,9 +1,44 @@
 import AVFoundation
+import CoreTransferable
 import ImageIO
 import Observation
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
+
+/// The URL is valid only inside the import closure. Accept a single
+/// system-granted file, and never retain the URL or ask for library access.
+struct WorkspacePhotoImport: Transferable, Sendable {
+    let data: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { file in
+            try Self.read(file.file)
+        }
+    }
+
+    static func read(_ url: URL) throws -> Self {
+        let limit = WorkspaceJPEG.maxInputBytes
+        let metadata = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+        guard url.isFileURL, metadata.isRegularFile == true, metadata.isSymbolicLink != true,
+              let count = metadata.fileSize, count > 0 else { throw WorkspaceJPEG.Failure.invalid }
+        guard count <= limit else { throw WorkspaceJPEG.Failure.oversized }
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var data = Data()
+        data.reserveCapacity(count)
+        while true {
+            try Task.checkCancellation()
+            guard let part = try file.read(upToCount: min(64 * 1024, count + 1 - data.count)),
+                  !part.isEmpty else { break }
+            guard data.count + part.count <= count else { throw WorkspaceJPEG.Failure.oversized }
+            data.append(part)
+        }
+        guard data.count == count else { throw WorkspaceJPEG.Failure.invalid }
+        return Self(data: data)
+    }
+}
 
 @MainActor @Observable
 final class WorkspacePhotoChooser {
@@ -77,11 +112,11 @@ final class WorkspacePhotoChooser {
 
     func library(_ item: PhotosPickerItem) {
         read {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
+            guard let imported = try await item.loadTransferable(type: WorkspacePhotoImport.self) else {
                 throw WorkspaceJPEG.Failure.invalid
             }
             try Task.checkCancellation()
-            return try await WorkspaceJPEG.prepare(data)
+            return try await WorkspaceJPEG.prepare(imported.data)
         }
     }
 

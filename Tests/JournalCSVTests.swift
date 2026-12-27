@@ -126,7 +126,10 @@ struct JournalCSVTests {
         #expect(rows[2].hasSuffix("\"\(template.current.id)\",2,,,,,\"0\""))
         let blankID = try #require(blank.draft.form?.id)
         #expect(rows[3].hasSuffix("\"\(blankID)\",\"\(template.id)\",\"'=Form\",\"\(template.current.id)\",2,,,,,"))
-        #expect(rows[4].hasSuffix("\"plain\",,,,,,,,,,,,,,"))
+        #expect(rows[0].contains("\"downtime_seconds\",\"downtime_start_utc\""))
+        #expect(rows[4].hasSuffix("\"plain\",,,,,,,,,,,,,,,"))
+        #expect(rows[4].split(separator: ",", omittingEmptySubsequences: false).count ==
+                rows[0].split(separator: ",", omittingEmptySubsequences: false).count)
     }
 
     @Test func rejectUnexpectedOwnersDeletedRowsAndRowsOutsideTheQueryOnEitherPass() async throws {
@@ -234,14 +237,42 @@ struct JournalCSVTests {
         await #expect(throws: CancellationError.self) { try await task.value }
     }
 
-    @Test func bufferedExportRejectsAnOversizeHeaderBeforeExpandingIt() async throws {
+    @Test func downtimeShorterThanOneTickKeepsItsPositiveDuration() async throws {
+        let start = Date(timeIntervalSinceReferenceDate: 100)
+        var draft = JournalDraft(occurred: start, zone: "UTC", text: "Short")
+        try draft.setDowntime(start: start, seconds: 0.0004)
+        let span = try #require(draft.downtime)
+        let row = try JournalRecord(id: UUID(), draft: draft, now: start, in: JournalContext(profile: owner))
+        let csv = try await export(JournalQuery(profile: owner), [end([row]), end([row])])
+        let stamp = try CSVRows.timestamp(start)
+        #expect(csv.contains("\"downtime_seconds\""))
+        #expect(csv.contains("\"\(span.seconds)\",\"\(stamp)\",\"\(stamp)\",0,"))
+    }
+
+    @Test func streamedExportAlsoRejectsAnOversizeHeaderBeforeExpandingIt() async throws {
+        let query = JournalQuery(profile: owner)
+        let row = try oversizeRecord()
+        let source = JournalCSVSource(query, [end([row]), end([row])])
+        await #expect(throws: StoreFailure.tooLarge) {
+            try await JournalCSV.export(query: query, generation: 7, gateway: source) { _ in
+                Issue.record("Oversized layout reached the writer")
+            }
+        }
+        #expect(await source.reads == 1)
+    }
+
+    private func oversizeRecord() throws -> JournalRecord {
         let fields = (0..<1025).map { _ in FormField(label: "x", kind: .flag) }
         let schema = FormDraft(title: String(repeating: "T", count: 32_768), fields: fields)
         let template = try FormTemplate(profileID: owner, schema: schema)
         let context = JournalContext(profile: owner, templates: [template.id: template])
         let entry = try template.makeEntry([], basedOn: template.current.id)
         let draft = JournalDraft(occurred: now, zone: "UTC", form: entry)
-        let record = try JournalRecord(id: UUID(), draft: draft, now: now, in: context)
+        return try JournalRecord(id: UUID(), draft: draft, now: now, in: context)
+    }
+
+    @Test func bufferedExportRejectsAnOversizeHeaderBeforeExpandingIt() async throws {
+        let record = try oversizeRecord()
         await #expect(throws: StoreFailure.tooLarge) {
             try await export(JournalQuery(profile: owner), [end([record])])
         }

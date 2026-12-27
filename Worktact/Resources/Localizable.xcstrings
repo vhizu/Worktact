@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Слишком много данных в заголовке CSV": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слишком много данных в заголовке CSV"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSV header is too large"
+          }
+        }
+      }
+    },
+    "Сузьте период или выберите один шаблон в фильтрах. Если ошибка повторится, проверьте длину названий и число полей.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сузьте период или выберите один шаблон в фильтрах. Если ошибка повторится, проверьте длину названий и число полей."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Narrow the date range or filter by one template. If the issue persists, check the length of the names and the number of fields."
+          }
+        }
+      }
+    },
     "Будет начислено": {
       "extractionState": "manual",
       "localizations": {

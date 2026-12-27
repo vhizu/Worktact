@@ -6,6 +6,19 @@ import UniformTypeIdentifiers
 @testable import Worktact
 
 struct WorkspaceJPEGTests {
+    @Test func importedFileIsReadOnlyWithinTheInputBudget() throws {
+        let path = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let bytes = try syntheticSource(pixels())
+        try bytes.write(to: path, options: [.withoutOverwriting, .completeFileProtection])
+        defer { try? FileManager.default.removeItem(at: path) }
+        let imported = try WorkspacePhotoImport.read(path)
+        #expect(imported.data == bytes)
+        let handle = try FileHandle(forWritingTo: path)
+        try handle.truncate(atOffset: UInt64(WorkspaceJPEG.maxInputBytes) + 1)
+        try handle.close()
+        #expect(throws: WorkspaceJPEG.Failure.oversized) { try WorkspacePhotoImport.read(path) }
+    }
+
     private func pixels(width: Int = 64, height: Int = 32) throws -> CGImage {
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let canvas = try #require(CGContext(
