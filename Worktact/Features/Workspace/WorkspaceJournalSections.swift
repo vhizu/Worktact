@@ -9,19 +9,28 @@ struct WorkspaceJournalSections: View {
 
     var body: some View {
         Section {
-            HStack {
-                TextField("Поиск по журналу", text: $model.search)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($searching)
-                    .submitLabel(.search)
-                    .onSubmit(submit)
-                    .accessibilityIdentifier("workspace.search")
-                Button(action: submit) {
-                    Label("Найти", systemImage: "magnifyingglass")
-                        .labelStyle(.iconOnly)
-                        .frame(minWidth: Mono.minimumTarget, minHeight: Mono.minimumTarget)
+            VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                Text("Поиск по журналу")
+                    .font(Mono.detail)
+                    .foregroundStyle(Mono.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+                HStack {
+                    TextField("", text: $model.search)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minHeight: Mono.minimumTarget)
+                        .focused($searching)
+                        .submitLabel(.search)
+                        .onSubmit(submit)
+                        .accessibilityLabel(Text("Поиск по журналу"))
+                        .accessibilityIdentifier("workspace.search")
+                    Button(action: submit) {
+                        Label("Найти", systemImage: "magnifyingglass")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: Mono.minimumTarget, minHeight: Mono.minimumTarget)
+                    }
+                    .buttonStyle(.borderless)
                 }
-                .buttonStyle(.borderless)
             }
             Button("Фильтры и порядок", systemImage: "line.3.horizontal.decrease.circle") {
                 if model.filters.text != model.search { submit() }
