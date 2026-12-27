@@ -1,0 +1,207 @@
+import Foundation
+
+/// The optional link is the stable occurrence key. A manually added fact can
+/// stand alone. An edited fact can fall completely outside its original plan.
+struct PayWorkSource: Sendable {
+    struct Plan: Sendable {
+        let link: String
+        let interval: WorkInterval
+    }
+
+    struct Fact: Sendable {
+        enum Stage: Sendable {
+            case cancelled
+            case closed(PayClock.Work)
+            case active(start: Date, expectedEnd: Date?, breaks: [PayClock.Rest])
+        }
+        let id: UUID
+        let link: String?
+        let stage: Stage
+    }
+
+    let profile: UUID
+    let plans: [Plan]
+    let facts: [Fact]
+
+    func work(at now: Date) throws -> (actual: [PayClock.Work], future: [PayClock.Work]) {
+        var actual: [PayClock.Work] = []
+        var future: [PayClock.Work] = []
+        var identities = Set<UUID>()
+        var linked = Set<String>()
+        var planned = Set<String>()
+        for fact in facts {
+            try Task.checkCancellation()
+            guard identities.insert(fact.id).inserted else { throw PayBook.Issue.duplicate }
+            if let key = fact.link {
+                guard !key.isEmpty, linked.insert(key).inserted else { throw PayBook.Issue.duplicate }
+            }
+            switch fact.stage {
+            case .cancelled: continue
+            case .closed(let work):
+                guard work.interval.end <= now else { throw PayBook.Issue.invalidTime }
+                actual.append(work)
+            case let .active(start, end, breaks):
+                guard start <= now, end.map({ $0 > now }) ?? true else { throw PayBook.Issue.invalidTime }
+                if let done = WorkInterval(start: start, end: now) {
+                    actual.append(.init(interval: done, breaks: breaks))
+                } else if !breaks.isEmpty || start != now {
+                    throw PayBook.Issue.invalidTime
+                }
+                if let end, let remainder = WorkInterval(start: now, end: end) {
+                    future.append(.init(interval: remainder, breaks: []))
+                }
+            }
+        }
+        for plan in plans {
+            guard !plan.link.isEmpty, planned.insert(plan.link).inserted else { throw PayBook.Issue.duplicate }
+            guard !linked.contains(plan.link),
+                  let remainder = WorkInterval(start: max(now, plan.interval.start), end: plan.interval.end)
+            else { continue }
+            future.append(.init(interval: remainder, breaks: []))
+        }
+        return (actual, future)
+    }
+}
+
+struct PayProjection: Sendable {
+    struct Component: Sendable {
+        let version: PayTimeline.Version
+        let coverage: IntervalSet
+        let paid: IntervalSet
+        let estimate: PayEstimate
+    }
+
+    struct Totals: Sendable {
+        let components: [Component]
+        let milliseconds: Int64
+        let uncovered: IntervalSet
+        let missingEligibility: Set<PayMark>
+        let estimate: PayEstimate
+        let settlement: PaySettlement
+
+        var hourlyAverage: Decimal? {
+            guard milliseconds > 0, let earned = settlement.gross else { return nil }
+            return earned.amount.decimal * 3_600_000 / Decimal(milliseconds)
+        }
+    }
+
+    let bucket: PayBucket
+    let period: PayPeriodCalendar.Period
+    let actual: Totals
+    let combined: Totals?
+    let forecastOverlap: Bool
+    let remainingGross: PayMoney?
+
+    /// Forecast equals the combined period estimate less the earned estimate,
+    /// including their original rounding. A fixed line cannot be earned twice.
+    init(book: PayBook, bucket: PayBucket, source: PayWorkSource, asOf now: Date) throws {
+        guard source.profile == book.profile else { throw PayBook.Issue.wrongProfile }
+        guard now.timeIntervalSinceReferenceDate.isFinite,
+              let credit = book.credits[bucket.calendar] else { throw PayBook.Issue.invalidTime }
+        let period = try book.period(for: bucket)
+        if let known = book.registered(period, currency: bucket.currency), known != bucket {
+            throw PayBook.Issue.unknownPeriod
+        }
+        if let stored = book.buckets[bucket.id], stored != bucket { throw PayBook.Issue.unknownPeriod }
+        let work = try source.work(at: now)
+        let paid = try PayClock.paidTime(work.actual)
+        self.bucket = bucket
+        self.period = period
+        let context = Evaluation(book: book, bucket: bucket, period: period, credit: credit, now: now)
+        actual = try context.calculate(paid: paid, forecast: false)
+        if now >= period.range.end {
+            combined = actual
+            forecastOverlap = false
+            remainingGross = actual.settlement.gross.map { PayMoney(amount: .zero, currency: $0.currency) }
+            return
+        }
+        let all: IntervalSet
+        do {
+            all = try PayClock.paidTime(work.actual + work.future)
+        } catch PayClock.Issue.overlappingInputs {
+            combined = nil
+            forecastOverlap = true
+            remainingGross = nil
+            return
+        }
+        forecastOverlap = false
+        let forecast = try context.calculate(paid: all, forecast: true)
+        combined = forecast
+        if let end = forecast.settlement.gross, let earned = actual.settlement.gross {
+            remainingGross = try PayMoney(amount: end.amount.subtracting(earned.amount), currency: bucket.currency)
+        } else {
+            remainingGross = nil
+        }
+    }
+
+    private struct Evaluation {
+        let book: PayBook
+        let bucket: PayBucket
+        let period: PayPeriodCalendar.Period
+        let credit: PayCredit
+        let now: Date
+
+        func calculate(paid: IntervalSet, forecast: Bool) throws -> Totals {
+            let currency = bucket.currency
+            let slices = period.coverage.spans.flatMap { book.timeline.slices(in: $0) }
+            let owner = credit == .beginning ? slices.first?.version?.id : slices.last?.version?.id
+            let due = credit == .beginning ? period.range.start : period.range.end
+            var gaps = [WorkInterval]()
+            var pieces = [UUID: [WorkInterval]]()
+            for slice in slices {
+                if let version = slice.version {
+                    if version.rules.currency == currency {
+                        pieces[version.id, default: []].append(slice.interval)
+                    }
+                } else {
+                    gaps += paid.clipped(to: slice.interval).spans
+                }
+            }
+
+            var components = [Component]()
+            var paidTime: Int64 = 0
+            var missing = Set<PayMark>()
+            for version in book.timeline.active {
+                guard let windows = pieces[version.id] else { continue }
+                let bounds = IntervalSet(windows)
+                let spans = IntervalSet(bounds.spans.flatMap { paid.clipped(to: $0).spans })
+                let inputs = book.factors(for: bucket, version: version.id)?.value
+                let eligibility = try inputs?.eligibility(paid: spans) ?? [:]
+                let flags = Set(PayCheckField.fields(version.rules).compactMap { key -> PayMark? in
+                    if case let .eligibility(mark) = key, eligibility[mark] == nil, !spans.spans.isEmpty { return mark }
+                    return nil
+                })
+                missing.formUnion(flags)
+                var facts = PayFacts()
+                if flags.isEmpty {
+                    facts.segments = try PayClock.segments(spans, version: version, eligibility: eligibility)
+                }
+                for span in spans.spans {
+                    paidTime += try PayClock.instant(span.end) - PayClock.instant(span.start)
+                }
+                facts.creditFullPeriod = version.id == owner && (forecast || now >= due)
+                let hasFuture = bounds.spans.contains { $0.end > now }
+                try inputs?.apply(to: &facts, forecast: forecast && hasFuture)
+                let estimate = try PayCalculator(snapshot: version).calculate(facts)
+                components.append(Component(version: version, coverage: bounds, paid: spans, estimate: estimate))
+            }
+            func sum(_ field: KeyPath<PayEstimate, PayMoney?>) throws -> PayMoney? {
+                guard !components.isEmpty, gaps.isEmpty else { return nil }
+                var total = PayNumber.zero
+                for part in components {
+                    guard let money = part.estimate[keyPath: field] else { return nil }
+                    guard money.currency == currency else { throw PayBook.Issue.wrongCurrency }
+                    total = try total.adding(money.amount)
+                }
+                return PayMoney(amount: total, currency: currency)
+            }
+            let estimate = try PayEstimate(appliedVersion: nil, lines: [], base: sum(\.base),
+                                            gross: sum(\.gross), deducted: sum(\.deducted), net: sum(\.net))
+            let settlement = try PaySettlement(period: bucket.id, currency: currency, actual: estimate,
+                adjustments: book.adjustments.filter { $0.period == bucket.id },
+                payments: book.receipts.map(\.payment).filter { $0.amount.currency == currency })
+            return Totals(components: components, milliseconds: paidTime, uncovered: IntervalSet(gaps),
+                          missingEligibility: missing, estimate: estimate, settlement: settlement)
+        }
+    }
+}

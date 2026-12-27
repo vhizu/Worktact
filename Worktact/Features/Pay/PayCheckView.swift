@@ -177,6 +177,7 @@ private struct PayCheckSummary: View {
         case .milliseconds(let ms): duration(ms)
         case .units(let count): LabeledContent("Единицы", value: String(count))
         case .fullPeriod: Text("Один раз за период")
+        case .outsideCredit: Text("Вне даты начисления")
         case .proportion(let share):
             LabeledContent("Доля", value: shareText(share, id: id))
         case .quantity(let value): LabeledContent("Выработка", value: value.decimal.description)

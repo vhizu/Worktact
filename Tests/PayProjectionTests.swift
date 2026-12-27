@@ -1,0 +1,221 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+struct PayProjectionTests {
+    private let profile = UUID()
+    private let first = LocalDay(year: 2001, month: 1, day: 1)!
+    private let currency = try! PayCurrency("RUB")
+
+    private func at(_ hours: Int) -> Date {
+        Date(timeIntervalSinceReferenceDate: Double(hours * 3600))
+    }
+
+    private func span(_ a: Int, _ b: Int) -> WorkInterval {
+        WorkInterval(start: at(a), end: at(b))!
+    }
+
+    private func start(_ credit: PayCredit = .end) throws -> (PayBook, PayBucket) {
+        var book = PayBook(profile: profile)
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC",
+            scheme: .repeatingDays(anchor: first, length: 2), payments: [])
+        try book.append(.init(id: calendar.id, profile: profile, recorded: at(-1), entry: .calendar(calendar, credit: credit)))
+        return (book, PayBucket(id: UUID(), calendar: calendar.id, first: first, currency: currency))
+    }
+
+    @discardableResult
+    private func add(_ rate: String, to book: inout PayBook, hour: Int = 0, salary: String? = nil,
+                     premium: PayMark? = nil, piece: Bool = false, code: String = "RUB") throws -> UUID {
+        let base = UUID(), additional = UUID(), identifier = UUID(), event = UUID()
+        let unit = try PayCurrency(code)
+        let amount = try PayMoney(amount: PayNumber(rate), currency: unit)
+        var bases: [PayComponent<PayBase>] = [.init(id: base, formula: .hourly(amount))]
+        if let salary {
+            let full = try PayMoney(amount: PayNumber(salary), currency: unit)
+            bases.append(.init(id: UUID(), formula: .salary(full, basis: .full)))
+        }
+        if piece {
+            bases.append(.init(id: UUID(), formula: .piece(amount, unit: "Q")))
+            bases.append(.init(id: UUID(), formula: .fixed(amount, basis: .perUnit("A"))))
+        }
+        var extras = [PayComponent<PayAddition>]()
+        if let premium {
+            extras.append(try .init(id: additional, formula: .premium(requiring: [premium],
+                rate: .percent(PayNumber("20"), hourlyBase: base))))
+        }
+        let rules = try PayRules(currency: unit, rounding: .init(scale: 2, mode: .nearestEven),
+            overlap: .stack, bases: bases, additions: extras, deductions: [])
+        let labels = (bases.map(\.id) + extras.map(\.id)).map { PayTimeline.Version.Label(component: $0, text: "Line") }
+        let band = NightBand(start: WallTime(hour: 22)!, end: WallTime(hour: 6)!)
+        let version = PayTimeline.Version(id: identifier, effective: at(hour), rules: rules, zone: "UTC",
+                                          night: band, specialDays: [], labels: labels)
+        let change = PayTimeline.Change(id: event, recorded: at(0), retiring: nil, replacement: version, historicalReason: nil)
+        try book.append(.init(id: event, profile: profile, recorded: at(0), entry: .change(change)))
+        return identifier
+    }
+
+    private func closed(_ a: Int, _ b: Int, _ link: String? = nil,
+                        breaks: [PayClock.Rest] = []) -> PayWorkSource.Fact {
+        .init(id: UUID(), link: link, stage: .closed(.init(interval: span(a, b), breaks: breaks)))
+    }
+
+    private func report(_ book: PayBook, _ bucket: PayBucket, now: Int,
+                        facts: [PayWorkSource.Fact] = [], plans: [PayWorkSource.Plan] = []) throws -> PayProjection {
+        try PayProjection(book: book, bucket: bucket,
+                          source: .init(profile: profile, plans: plans, facts: facts), asOf: at(now))
+    }
+
+    @Test func workedOverridesItsPlanAndClosedWorkNeverReopens() throws {
+        var (book, period) = try start()
+        try add("350", to: &book, premium: .night)
+        let plans = [PayWorkSource.Plan(link: "A", interval: span(20, 32)),
+                     .init(link: "B", interval: span(33, 35)), .init(link: "C", interval: span(36, 40))]
+        let rest = PayClock.Rest(interval: WorkInterval(start: at(24), end: at(24).addingTimeInterval(1800))!, paid: false)
+        let active = PayWorkSource.Fact(id: UUID(), link: "A", stage: .active(start: at(20), expectedEnd: at(32),
+                                                                              breaks: [rest]))
+        let skip = PayWorkSource.Fact(id: UUID(), link: "B", stage: .cancelled)
+        let open = try report(book, period, now: 26, facts: [active, skip], plans: plans)
+        #expect(open.actual.estimate.gross?.amount.decimal == 2170)
+        #expect(open.combined?.estimate.gross?.amount.decimal == 5950)
+        #expect(open.remainingGross?.amount.decimal == 3780)
+        let ended = try report(book, period, now: 26, facts: [closed(20, 26, "A", breaks: [rest]), skip], plans: plans)
+        #expect(ended.remainingGross?.amount.decimal == 1400)
+        let control = try report(book, period, now: 32, facts: [closed(20, 32, "A")])
+        #expect(control.actual.estimate.gross?.amount.decimal == 4760)
+        let corrected = try report(book, period, now: 32, facts: [closed(20, 32, "A", breaks: [rest])])
+        #expect(corrected.actual.estimate.gross?.amount.decimal == 4550)
+        #expect(corrected.actual.milliseconds == 41_400_000)
+    }
+
+    @Test func creditBelongsToOneSelectedVersionOnce() throws {
+        for credit in [PayCredit.beginning, .end] {
+            var (book, period) = try start(credit)
+            try add("100", to: &book, salary: "500")
+            try add("200", to: &book, hour: 10, salary: "800")
+            let worked = [closed(8, 12), closed(16, 20)]
+            let preview = try report(book, period, now: 22, facts: worked)
+            #expect(preview.actual.estimate.gross?.amount.decimal == (credit == .beginning ? 1900 : 1400))
+            #expect(preview.remainingGross?.amount.decimal == (credit == .beginning ? 0 : 800))
+            let complete = try report(book, period, now: 48, facts: worked)
+            #expect(complete.actual.estimate.gross?.amount.decimal == (credit == .beginning ? 1900 : 2200))
+            #expect(complete.remainingGross?.amount.decimal == 0)
+            #expect(complete.actual.milliseconds == 28_800_000)
+        }
+    }
+
+    @Test func conflictingPlanDoesNotDestroyKnownActuals() throws {
+        var (book, period) = try start()
+        try add("30", to: &book)
+        let entries = [closed(1, 4)]
+        let plans = [PayWorkSource.Plan(link: "X", interval: span(12, 16)), .init(link: "Y", interval: span(15, 17))]
+        let estimate = try report(book, period, now: 10, facts: entries, plans: plans)
+        #expect(estimate.actual.hourlyAverage == 30)
+        #expect(estimate.forecastOverlap && estimate.combined == nil && estimate.remainingGross == nil)
+        #expect(throws: PayClock.Issue.overlappingInputs) {
+            try report(book, period, now: 10, facts: entries + [closed(2, 3)])
+        }
+        #expect(throws: PayBook.Issue.duplicate) {
+            try report(book, period, now: 10, facts: [closed(1, 2, "Z"), closed(2, 3, "Z")])
+        }
+    }
+
+    @Test func unrelatedCurrenciesAndUncoveredHoursStaySeparate() throws {
+        var (book, period) = try start()
+        try add("30", to: &book, hour: 1)
+        try add("12", to: &book, hour: 5, code: "EUR")
+        let eur = try PayBucket(id: UUID(), calendar: period.calendar, first: first, currency: PayCurrency("EUR"))
+        let worked = [closed(2, 8)]
+        let rubReport = try report(book, period, now: 10, facts: worked)
+        let eurReport = try report(book, eur, now: 10, facts: worked)
+        #expect(rubReport.actual.estimate.gross?.amount.decimal == 90)
+        #expect(eurReport.actual.estimate.gross?.amount.decimal == 36)
+        let missing = try report(book, period, now: 10, facts: [closed(0, 4)])
+        #expect(missing.actual.estimate.gross == nil && missing.actual.uncovered.seconds == 3600)
+        #expect(try report(book, period, now: 10).actual.hourlyAverage == nil)
+    }
+
+    @Test func receiptsAndAdjustmentsAreScopedAndReplayIsValidated() throws {
+        var (book, period) = try start()
+        try add("50", to: &book)
+        let paid = try PayMoney(amount: PayNumber("150"), currency: currency)
+        let payment = try PaySettlement.Payment(id: UUID(), amount: paid, allocations: [period.id: PayNumber("130")])
+        let receipt = PayEvent.Receipt(payment: payment, received: at(1), purpose: "Partial", destinations: [period])
+        let event = PayEvent(id: payment.id, profile: profile, recorded: at(2), entry: .receipt(receipt))
+        #expect(try book.append(event))
+        #expect(try !book.append(event))
+        let delta = try PayMoney(amount: PayNumber("20"), currency: currency)
+        let refund = PaySettlement.Adjustment(id: UUID(), period: period.id, amount: delta,
+                                               direction: .increaseGross, reason: "Correction")
+        try book.append(.init(id: refund.id, profile: profile, recorded: at(3),
+                              entry: .adjustment(refund, date: at(3), destination: period)))
+        let bytes = try JSONEncoder().encode(book.history)
+        let replay = try PayBook(profile: profile, replay: JSONDecoder().decode([PayEvent].self, from: bytes))
+        #expect(replay == book)
+        let summary = try report(replay, period, now: 4, facts: [closed(0, 2)])
+        #expect(summary.actual.estimate.gross?.amount.decimal == 100)
+        #expect(summary.actual.settlement.net?.amount.decimal == 120)
+        #expect(summary.actual.settlement.balance?.amount.decimal == -10)
+        #expect(summary.actual.settlement.unallocated.amount.decimal == 20)
+        #expect(throws: PayBook.Issue.duplicate) { try PayBook(profile: profile, replay: book.history + [event]) }
+        #expect(throws: PayBook.Issue.wrongProfile) { try PayBook(profile: UUID(), replay: book.history) }
+        let wrong = PayBucket(id: UUID(), calendar: period.calendar, first: first, currency: currency)
+        #expect(throws: PayBook.Issue.unknownPeriod) { try report(replay, wrong, now: 4) }
+    }
+
+    @Test func quantitiesRemainMissingUntilExplicitAndOldInputsCannotOverwrite() throws {
+        var (book, period) = try start()
+        let version = try add("10", to: &book, piece: true)
+        let entries = [closed(2, 4)]
+        let unknown = try report(book, period, now: 7, facts: entries)
+        #expect(unknown.actual.estimate.gross == nil)
+        let input = try PayInputs(version: version, fields: [.quantity("Q", earned: PayNumber("4.5"), remaining: nil),
+                                                             .units("A", earned: [UUID()], remaining: [])])
+        let update = PayEvent(id: UUID(), profile: profile, recorded: at(7),
+                              entry: .factors(input, destination: period, replacing: nil))
+        try book.append(update)
+        let current = try report(book, period, now: 7, facts: entries)
+        #expect(current.actual.estimate.gross?.amount.decimal == 75)
+        #expect(current.combined?.estimate.gross == nil)
+        let ended = try report(book, period, now: 48, facts: entries)
+        #expect(ended.combined?.estimate.gross?.amount.decimal == 75)
+        #expect(ended.remainingGross?.amount.decimal == 0)
+        let next = PayEvent(id: UUID(), profile: profile, recorded: at(8), entry: update.entry)
+        let original = book
+        #expect(throws: PayBook.Issue.stale) { try book.append(next) }
+        #expect(book == original)
+    }
+
+    @Test func overtimeThresholdUsesPaidHoursOnly() throws {
+        var (book, period) = try start()
+        let version = try add("60", to: &book, premium: .overtime)
+        let work = [closed(1, 5, breaks: [.init(interval: span(2, 3), paid: false)]), closed(8, 11)]
+        let unknown = try report(book, period, now: 12, facts: work)
+        #expect(unknown.actual.estimate.gross == nil && unknown.actual.missingEligibility.contains(.overtime))
+        let input = PayInputs(version: version, fields: [.afterPaidMilliseconds(4 * 3_600_000)])
+        try book.append(.init(id: UUID(), profile: profile, recorded: at(7),
+                              entry: .factors(input, destination: period, replacing: nil)))
+        let current = try report(book, period, now: 12, facts: work)
+        #expect(current.actual.estimate.gross?.amount.decimal == 384)
+        #expect(current.actual.milliseconds == 21_600_000)
+    }
+
+    @Test func unitIdentityCannotPayTwiceAcrossRateChange() throws {
+        var (book, period) = try start()
+        let first = try add("10", to: &book, piece: true)
+        let second = try add("20", to: &book, hour: 15, piece: true)
+        let unit = UUID()
+        func record(_ version: UUID, _ units: [UUID], replacing: UUID? = nil) -> PayEvent {
+            let input = PayInputs(version: version, fields: [.units("A", earned: units, remaining: [])])
+            return PayEvent(id: UUID(), profile: profile, recorded: at(18),
+                            entry: .factors(input, destination: period, replacing: replacing))
+        }
+        let earlier = record(first, [unit])
+        try book.append(earlier)
+        let snapshot = book
+        #expect(throws: PayBook.Issue.duplicate) { try book.append(record(second, [unit])) }
+        #expect(book == snapshot)
+        try book.append(record(first, [], replacing: earlier.id))
+        try book.append(record(second, [unit]))
+        #expect(try PayBook(profile: profile, replay: book.history) == book)
+    }
+}

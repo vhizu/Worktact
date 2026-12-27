@@ -1,0 +1,214 @@
+import Foundation
+
+enum PayCredit: String, Sendable, Equatable, Codable {
+    case beginning, end
+}
+
+/// A period reference belongs to one profile's book, one immutable calendar
+/// and one currency. Two receipts covering the same period share this ID.
+struct PayBucket: Identifiable, Equatable, Sendable, Codable {
+    let id: UUID
+    let calendar: UUID
+    let first: LocalDay
+    let currency: PayCurrency
+
+    func resolve(in calendar: PayPeriodCalendar) throws -> PayPeriodCalendar.Period {
+        guard self.calendar == calendar.id, let tz = TimeZone(identifier: calendar.zone) else {
+            throw PayBook.Issue.unknownPeriod
+        }
+        let day = try WorkCalendar(timeZone: tz).dayInterval(on: first)
+        guard let result = try calendar.period(containing: day.start), result.first == first else {
+            throw PayBook.Issue.unknownPeriod
+        }
+        return result
+    }
+}
+
+struct PayEvent: Identifiable, Equatable, Sendable, Codable {
+    struct Receipt: Equatable, Sendable, Codable {
+        let payment: PaySettlement.Payment
+        let received: Date
+        let purpose: String
+        let destinations: [PayBucket]
+    }
+
+    enum Entry: Equatable, Sendable, Codable {
+        case change(PayTimeline.Change)
+        case calendar(PayPeriodCalendar, credit: PayCredit)
+        case receipt(Receipt)
+        case adjustment(PaySettlement.Adjustment, date: Date, destination: PayBucket)
+        case factors(PayInputs, destination: PayBucket, replacing: UUID?)
+    }
+
+    let id: UUID
+    let profile: UUID
+    let recorded: Date
+    let entry: Entry
+}
+
+/// Replay the profile's append-only decisions. Derived indexes are never
+/// decoded independently of their source. New calendars retain older periods.
+struct PayBook: Sendable, Equatable {
+    enum Issue: Error, Equatable {
+        case duplicate, stale, invalidTime, wrongProfile, unknownPeriod, invalidReceipt
+        case invalidAdjustment, invalidInputs, unknownVersion, wrongCurrency
+    }
+
+    struct Window: Hashable, Sendable {
+        let calendar: UUID
+        let first: LocalDay
+        let currency: String
+    }
+
+    struct EntryKey: Hashable, Sendable {
+        let period: UUID
+        let version: UUID
+    }
+
+    let profile: UUID
+    private(set) var timeline: PayTimeline
+    private(set) var calendars: [PayPeriodCalendar] = []
+    private(set) var credits: [UUID: PayCredit] = [:]
+    private(set) var history: [PayEvent] = []
+    private(set) var buckets: [UUID: PayBucket] = [:]
+    private(set) var receipts: [PayEvent.Receipt] = []
+    private(set) var adjustments: [PaySettlement.Adjustment] = []
+    private var calendarIndex: [UUID: Int] = [:]
+    private var windows: [Window: UUID] = [:]
+    private var indices: [UUID: Int] = [:]
+    private var inputs: [EntryKey: UUID] = [:]
+    private var assignedUnits: [UUID: EntryKey] = [:]
+    private var reserved = Set<UUID>()
+
+    init(profile: UUID) {
+        self.profile = profile
+        timeline = PayTimeline(profile: profile)
+    }
+
+    init(profile: UUID, replay events: [PayEvent]) throws {
+        self.init(profile: profile)
+        for event in events {
+            try Task.checkCancellation()
+            guard try append(event) else { throw Issue.duplicate }
+        }
+    }
+
+    func registered(_ period: PayPeriodCalendar.Period, currency: PayCurrency) -> PayBucket? {
+        let key = Window(calendar: period.calendar, first: period.first, currency: currency.code)
+        return windows[key].flatMap { buckets[$0] }
+    }
+
+    func factors(for bucket: PayBucket, version: UUID) -> (id: UUID, value: PayInputs)? {
+        let key = EntryKey(period: bucket.id, version: version)
+        guard buckets[bucket.id] == bucket, let id = inputs[key], let index = indices[id],
+              case let .factors(value, _, _) = history[index].entry else { return nil }
+        return (id, value)
+    }
+
+    func period(for bucket: PayBucket) throws -> PayPeriodCalendar.Period {
+        guard let index = calendarIndex[bucket.calendar] else { throw Issue.unknownPeriod }
+        return try bucket.resolve(in: calendars[index])
+    }
+
+    private func key(_ bucket: PayBucket) -> Window {
+        Window(calendar: bucket.calendar, first: bucket.first, currency: bucket.currency.code)
+    }
+
+    private func check(_ destinations: [PayBucket], currency: PayCurrency, eventID: UUID) throws {
+        var keys = Set<Window>()
+        var ids = Set<UUID>()
+        for bucket in destinations {
+            guard bucket.currency == currency else { throw Issue.wrongCurrency }
+            let identity = key(bucket)
+            guard keys.insert(identity).inserted, ids.insert(bucket.id).inserted,
+                  bucket.id != eventID else { throw Issue.duplicate }
+            if let known = buckets[bucket.id] {
+                guard known == bucket else { throw Issue.duplicate }
+            } else {
+                guard !reserved.contains(bucket.id), windows[identity] == nil else { throw Issue.duplicate }
+                _ = try period(for: bucket)
+            }
+        }
+    }
+
+    private mutating func register(_ destinations: [PayBucket]) {
+        for bucket in destinations {
+            windows[key(bucket)] = bucket.id
+            buckets[bucket.id] = bucket
+            reserved.insert(bucket.id)
+        }
+    }
+
+    /// An identical command can be retried after a lost response. Conflicting
+    /// IDs, stale edits, corrupt references and out-of-order time fail closed.
+    @discardableResult
+    mutating func append(_ event: PayEvent) throws -> Bool {
+        guard event.profile == profile else { throw Issue.wrongProfile }
+        if let index = indices[event.id] {
+            guard history[index] == event else { throw Issue.duplicate }
+            return false
+        }
+        guard !reserved.contains(event.id) else { throw Issue.duplicate }
+        let clock = WorkCalendar(timeZone: .gmt)
+        func valid(_ time: Date) -> Bool {
+            time.timeIntervalSinceReferenceDate.isFinite && time <= event.recorded &&
+                clock.localDay(containing: time) != nil
+        }
+        guard valid(event.recorded), history.last.map({ $0.recorded <= event.recorded }) ?? true
+        else { throw Issue.invalidTime }
+        switch event.entry {
+        case let .calendar(value, credit):
+            guard value.id == event.id else { throw Issue.duplicate }
+            credits[value.id] = credit
+            calendarIndex[value.id] = calendars.count
+            calendars.append(value)
+        case .change(let change):
+            guard change.id == event.id, change.recorded == event.recorded else { throw Issue.invalidInputs }
+            if let id = change.replacement?.id, reserved.contains(id) { throw Issue.duplicate }
+            guard try timeline.apply(change) else { throw Issue.duplicate }
+            if let id = change.replacement?.id { reserved.insert(id) }
+        case .receipt(let receipt):
+            let payment = receipt.payment
+            guard valid(receipt.received), receipt.purpose.hasPayReason,
+                  payment.id == event.id,
+                  Set(receipt.destinations.map(\.id)) == Set(payment.allocations.keys)
+            else { throw Issue.invalidReceipt }
+            _ = try payment.unallocated()
+            try check(receipt.destinations, currency: payment.amount.currency, eventID: event.id)
+            register(receipt.destinations)
+            receipts.append(receipt)
+        case let .adjustment(value, date, destination):
+            guard valid(date), value.id == event.id, value.period == destination.id,
+                  value.reason.hasPayReason, value.amount.amount.decimal > 0
+            else { throw Issue.invalidAdjustment }
+            try check([destination], currency: value.amount.currency, eventID: event.id)
+            register([destination])
+            adjustments.append(value)
+        case let .factors(value, destination, replacing):
+            let entry = EntryKey(period: destination.id, version: value.version)
+            guard inputs[entry] == replacing else { throw Issue.stale }
+            guard let version = timeline.active.first(where: { $0.id == value.version })
+            else { throw Issue.unknownVersion }
+            try check([destination], currency: version.rules.currency, eventID: event.id)
+            let period = try period(for: destination)
+            let coverage = IntervalSet(period.coverage.spans.flatMap {
+                timeline.slices(in: $0).filter { $0.version?.id == version.id }.map(\.interval)
+            })
+            try value.validate(version: version, coverage: coverage)
+            let units = value.units
+            for unit in units {
+                if let existing = assignedUnits[unit], existing != entry { throw Issue.duplicate }
+            }
+            if let previous = factors(for: destination, version: version.id)?.value {
+                for unit in previous.units { assignedUnits[unit] = nil }
+            }
+            for unit in units { assignedUnits[unit] = entry }
+            register([destination])
+            inputs[entry] = event.id
+        }
+        reserved.insert(event.id)
+        indices[event.id] = history.count
+        history.append(event)
+        return true
+    }
+}
