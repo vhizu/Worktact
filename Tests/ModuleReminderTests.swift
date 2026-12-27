@@ -1,0 +1,424 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+struct ModuleReminderTests {
+    private let owner = UUID()
+    private let epoch = Date(timeIntervalSinceReferenceDate: 0)
+    private let all = ModuleReminderOptions(tasks: true, checklists: true, payments: true, sound: true)
+
+    private func clock(_ seconds: Double) -> Date { epoch.addingTimeInterval(seconds) }
+
+    private func state(_ modules: Set<Module> = [.workspace, .earnings, .schedule]) throws -> FoundationState {
+        var state = FoundationState()
+        try state.apply(.save(WorkProfile(id: owner, name: "SyntheticOwner", zone: "UTC")))
+        var settings = state.preferences
+        settings.modules = modules
+        for i in settings.cards.indices { settings.cards[i].visible = false }
+        try state.apply(.configure(settings))
+        return state
+    }
+
+    private func shift(
+        profile: UUID? = nil, at start: Date? = nil, end: Date? = nil, zone: String = "UTC"
+    ) throws -> ActualShift {
+        let from = start ?? epoch
+        return try ActualShift(id: UUID(), profile: profile ?? owner, zone: zone, planned: nil,
+                               source: .manual, phase: .working(start: from, deadline: end),
+                               policy: BreakPolicy(kinds: []), now: from)
+    }
+
+    private func tracking(_ now: Date, _ shifts: [ActualShift], plan: [PlannedPeriod] = [],
+                          firstStart: Date? = nil) throws -> TrackingSnapshot {
+        var policy = TrackingPolicy(profile: owner, zone: "UTC")
+        if let firstStart { try policy.setConsent(firstStart: firstStart, now: epoch) }
+        return TrackingSnapshot(policies: [owner: policy], shifts: shifts, periods: plan, conflicts: [],
+                                reminders: [], asOf: now, refreshAt: now.addingTimeInterval(120))
+    }
+
+    private func form(_ profile: UUID? = nil) throws -> FormTemplate {
+        let field = FormField(label: "SyntheticField", kind: .line)
+        return try FormTemplate(profileID: profile ?? owner, schema: FormDraft(title: "SyntheticForm", fields: [field]))
+    }
+
+    private func list(automatic: Bool) throws -> ChecklistTemplate {
+        try ChecklistTemplate(profile: owner, schema: ChecklistDraft(
+            title: "SyntheticList", items: [.init(id: UUID(), title: "SyntheticStep", required: false)],
+            atShiftStart: automatic
+        ))
+    }
+
+    private func rule(_ target: WorkspaceReminder.Destination, _ timing: WorkspaceReminder.Timing,
+                      profile: UUID? = nil) -> WorkspaceReminder.Rule {
+        .init(id: UUID(), profile: profile ?? owner, enabled: true, destination: target, timing: timing)
+    }
+
+    private func snapshot(
+        forms: [FormTemplate] = [], lists: [ChecklistTemplate] = [], runs: [ChecklistRun] = [],
+        rules: [WorkspaceReminder.Rule], profile: UUID? = nil
+    ) throws -> WorkspaceSnapshot {
+        try WorkspaceSnapshot(profile: profile ?? owner, profileName: "SyntheticOwner", zone: .gmt, generation: 1,
+                              forms: forms, checklists: lists, runs: runs, reminders: rules)
+    }
+
+    private func project(
+        _ workspace: WorkspaceSnapshot, _ shifts: [ActualShift], now: Date? = nil,
+        until: Date? = nil, capacity: Int = 60
+    ) throws -> ModuleReminders.Batch {
+        try ModuleReminders.project(state: state(), tracking: tracking(now ?? epoch, shifts),
+                                    workspaces: [owner: workspace], books: [:], options: [owner: all],
+                                    until: until ?? clock(7200), capacity: capacity)
+    }
+
+    private func resolve(_ tap: ModuleReminderTap, _ snapshot: WorkspaceSnapshot, _ shift: ActualShift,
+                         enabled: Bool = true) throws -> ModuleReminderRoute? {
+        try ModuleReminders.resolve(tap, state: state(), tracking: tracking(tap.fire, [shift]),
+                                    workspaces: [owner: snapshot], books: [:],
+                                    options: enabled ? [owner: all] : [:])
+    }
+
+    @Test func manualStartRestoresFutureOffsetsFromTheOriginalAnchorWithoutCatchUpSpam() throws {
+        let template = try form()
+        let start = clock(0.25)
+        let active = try shift(at: start)
+        let rules = [rule(.form(template.id), .afterStart(seconds: 120)),
+                     rule(.form(template.id), .every(seconds: 60))]
+        let workspace = try snapshot(forms: [template], rules: rules)
+        let initial = try project(workspace, [active], now: start, capacity: 4)
+        #expect(initial.requests.map(\.fire) == [60.25, 120.25, 180.25, 240.25].map(clock))
+        #expect(initial.requests.map(\.tap.fire) == [61, 121, 181, 241].map(clock))
+        #expect(initial.requests.allSatisfy { !$0.id.contains("Synthetic") && $0.sound && $0.kind == .task })
+        let restored = try project(workspace, [active], now: clock(120.5), capacity: 2)
+        #expect(restored.requests == Array(initial.requests.suffix(2)))
+        let tap = try #require(restored.requests.first?.tap)
+        #expect(try resolve(tap, workspace, active) == .form(profile: owner, template: template.id, shift: active.id))
+        #expect(try project(workspace, [active], now: start, until: clock(61)).requests.isEmpty)
+    }
+
+    @Test func taskNeedsExplicitConsentLiveProfileAndEnabledModuleEvenWithHiddenCards() throws {
+        let template = try form()
+        let active = try shift()
+        let request = rule(.form(template.id), .afterStart(seconds: 60))
+        let source = try snapshot(forms: [template], rules: [request])
+        let timeline = try tracking(epoch, [active])
+        func batch(_ state: FoundationState, _ choices: [UUID: ModuleReminderOptions]) throws -> ModuleReminders.Batch {
+            try ModuleReminders.project(state: state, tracking: timeline, workspaces: [owner: source],
+                                        books: [:], options: choices, until: clock(500))
+        }
+        #expect(try batch(state(), [:]).requests.isEmpty)
+        #expect(try batch(state(), [owner: .init(checklists: true)]).requests.isEmpty)
+        #expect(try batch(state([]), [owner: all]).requests.isEmpty)
+        var saved = try state([.workspace])
+        let chosen = try batch(saved, [owner: .init(tasks: true)])
+        #expect(chosen.requests.count == 1)
+        #expect(chosen.requests.first?.sound == false)
+        try saved.apply(.archive(owner, true))
+        #expect(try batch(saved, [owner: all]).requests.isEmpty)
+    }
+
+    @Test func delayedTapCannotBeRedirectedByEditingOrRemovingTheRule() throws {
+        var first = try form()
+        let other = try form()
+        let active = try shift()
+        var task = rule(.form(first.id), .afterStart(seconds: 600))
+        func current() throws -> WorkspaceSnapshot { try snapshot(forms: [first, other], rules: [task]) }
+        let tap = try #require(project(current(), [active]).requests.first?.tap)
+        #expect(try resolve(tap, current(), active, enabled: false) == nil)
+        let altered = ModuleReminderTap(id: tap.id, fire: tap.fire.addingTimeInterval(1))
+        #expect(try resolve(altered, current(), active) == nil)
+        task.destination = .form(other.id)
+        #expect(try resolve(tap, current(), active) == nil)
+        task.destination = .form(first.id)
+        task.timing = .afterStart(seconds: 300)
+        #expect(try resolve(tap, current(), active) == nil)
+        task.timing = .afterStart(seconds: 600)
+        task.enabled = false
+        #expect(try resolve(tap, current(), active) == nil)
+        task.enabled = true
+        first.setArchived(true)
+        #expect(try resolve(tap, current(), active) == nil)
+        #expect(try project(current(), [active]).requests.isEmpty)
+    }
+
+    @Test func twoProfilesShareOneChronologicalBudgetAndRejectMismatchedSnapshots() throws {
+        var saved = try state()
+        let second = UUID()
+        try saved.apply(.save(WorkProfile(id: second, name: "SyntheticSecond", zone: "UTC")))
+        let a = try form()
+        let b = try form(second)
+        let first = try snapshot(forms: [a], rules: [rule(.form(a.id), .every(seconds: 40))])
+        let other = try snapshot(forms: [b], rules: [
+            rule(.form(b.id), .every(seconds: 30), profile: second)
+        ], profile: second)
+        let shifts = try [shift(profile: second), shift()]
+        let source = try tracking(epoch, shifts)
+        let choices = [owner: all, second: all]
+        let batch = try ModuleReminders.project(state: saved, tracking: source, workspaces: [owner: first, second: other],
+                                                books: [:], options: choices, until: clock(1000), capacity: 3)
+        #expect(batch.requests.map(\.fire) == [30, 40, 60].map(clock))
+        let tap = try #require(batch.requests.first?.tap)
+        let target = try ModuleReminders.resolve(tap, state: saved, tracking: tracking(clock(40), shifts),
+                                                 workspaces: [owner: first, second: other], books: [:], options: choices)
+        #expect(target == .form(profile: second, template: b.id, shift: shifts[0].id))
+        #expect(throws: TrackingError.wrongProfile) {
+            _ = try ModuleReminders.project(state: saved, tracking: source, workspaces: [owner: other], books: [:],
+                                            options: choices, until: clock(1000))
+        }
+    }
+
+    @Test func aPlanRequiresAutoConsentAndKeepsItsIdentityAfterAttendanceCreatesTheFact() throws {
+        let key = OccurrenceKey(profile: owner, origin: .extra(UUID()))
+        let period = try #require(WorkInterval(start: clock(100), end: clock(400)))
+        let plan = PlannedPeriod(id: key, title: "SyntheticShift", colorRGB: 0, span: period, zone: "UTC",
+                                 typeVersion: nil, source: .extra, repeatedStart: nil, repeatedEnd: nil)
+        let template = try form()
+        let source = try snapshot(forms: [template], rules: [rule(.form(template.id), .afterStart(seconds: 60))])
+        func batch(_ current: TrackingSnapshot, module: Bool = true) throws -> [ModuleReminderRequest] {
+            try ModuleReminders.project(state: state(module ? [.workspace, .schedule] : [.workspace]),
+                tracking: current, workspaces: [owner: source], books: [:], options: [owner: all], until: clock(500)).requests
+        }
+        #expect(try batch(tracking(epoch, [], plan: [plan])).isEmpty)
+        #expect(try batch(tracking(epoch, [], plan: [plan], firstStart: clock(101))).isEmpty)
+        let agreed = try tracking(epoch, [], plan: [plan], firstStart: epoch)
+        #expect(try batch(agreed, module: false).isEmpty)
+        let pending = try #require(batch(agreed).first)
+        #expect(!pending.id.contains(plan.title))
+        let actual = try ActualShift(id: UUID(), profile: owner, zone: plan.zone, planned: plan, source: .automatic,
+                                     phase: .working(start: period.start, deadline: period.end),
+                                     policy: BreakPolicy(kinds: []), now: clock(101))
+        let live = try tracking(clock(101), [actual], plan: [plan], firstStart: epoch)
+        #expect(try batch(live) == [pending])
+        #expect(try batch(live, module: false) == [pending])
+        #expect(try resolve(pending.tap, source, actual) == .form(profile: owner, template: template.id, shift: actual.id))
+        let skipped = try ActualShift(id: UUID(), profile: owner, zone: plan.zone, planned: plan, source: .manual,
+                                      phase: .skipped, policy: BreakPolicy(kinds: []), now: epoch)
+        #expect(try batch(tracking(epoch, [skipped], plan: [plan], firstStart: epoch)).isEmpty)
+    }
+
+    @Test func beforeEndWarnsOnOpenShiftAndSurvivesARealAutomaticEnd() throws {
+        let template = try form()
+        let rule = rule(.form(template.id), .beforeEnd(seconds: 0))
+        let workspace = try snapshot(forms: [template], rules: [rule])
+        let open = try shift()
+        let unknown = try project(workspace, [open])
+        #expect(unknown.warnings == [.work(profile: owner, origin: .actual(open.id), rule: rule.id, .missingEnd)])
+        var timed = try shift(end: clock(900))
+        let tap = try #require(project(workspace, [timed]).requests.first?.tap)
+        try timed.reconcile(at: tap.fire)
+        #expect(try project(workspace, [timed], now: tap.fire).requests.isEmpty)
+        #expect(try resolve(tap, workspace, timed) == .form(profile: owner, template: template.id, shift: timed.id))
+    }
+
+    @Test func shiftZoneSurvivesAProfileZoneChangeAndReportsTheClockGap() throws {
+        let zone = try #require(TimeZone(identifier: "America/New_York"))
+        let day = try #require(LocalDay(year: 2024, month: 3, day: 10))
+        let window = try WorkCalendar(timeZone: zone).dayInterval(on: day)
+        let active = try shift(at: window.start, end: window.end, zone: zone.identifier)
+        let template = try form()
+        let missing = try rule(.form(template.id), .daily(#require(WallTime(hour: 2, minute: 30))))
+        let good = try rule(.form(template.id), .daily(#require(WallTime(hour: 3, minute: 30))))
+        let workspace = try snapshot(forms: [template], rules: [missing, good])
+        let output = try project(workspace, [active], now: window.start, until: window.end)
+        #expect(output.requests.map(\.fire) == [window.start.addingTimeInterval(9000)])
+        #expect(output.warnings == [.work(profile: owner, origin: .actual(active.id), rule: missing.id, .gap(day))])
+    }
+
+    @Test func recoveryAfterManualStartCreatesOneShiftRunAndCompletionStopsItsReminders() throws {
+        let template = try list(automatic: true)
+        let active = try shift()
+        let clock = try tracking(epoch, [active])
+        let rules = [rule(.checklist(template.id), .every(seconds: 60))]
+        let original = try snapshot(lists: [template], rules: rules)
+        let key = ChecklistKey(profile: owner, template: template.id, source: .shift(active.id))
+        func missing(_ workspace: WorkspaceSnapshot) throws -> [ChecklistKey] {
+            try ModuleReminders.missingShiftRuns(state: state(), tracking: clock, workspaces: [owner: workspace])
+        }
+        #expect(try missing(original) == [key])
+        let tx = WorkspaceTransaction(snapshot: original, head: nil, shifts: [active.id], files: [])
+        let created = try tx.automatic(key, at: epoch)
+        let event = try #require(created)
+        guard case .run(var run) = event.value else { Issue.record("Expected a shift run"); return }
+        let live = try snapshot(lists: [template], runs: [run], rules: rules)
+        #expect(try missing(live).isEmpty)
+        let repeated = WorkspaceTransaction(snapshot: live, head: nil, shifts: [active.id], files: [])
+        #expect(try repeated.automatic(key, at: clock.asOf) == nil)
+        let tap = try #require(project(live, [active]).requests.first?.tap)
+        #expect(try resolve(tap, live, active) == .checklist(key))
+        try run.apply(.complete, to: key, revision: run.revision, at: epoch)
+        let closed = try snapshot(lists: [template], runs: [run], rules: rules)
+        #expect(try missing(closed).isEmpty)
+        #expect(try project(closed, [active]).requests.isEmpty)
+        #expect(try resolve(tap, closed, active) == nil)
+    }
+
+    @Test func explicitListTapUsesOneLinkedOperationAcrossIntervalsAndTemplateChanges() throws {
+        var template = try list(automatic: false)
+        let active = try shift()
+        let rules = [rule(.checklist(template.id), .every(seconds: 120))]
+        let empty = try snapshot(lists: [template], rules: rules)
+        let batch = try project(empty, [active], capacity: 2)
+        let key = ChecklistKey(profile: owner, template: template.id, source: .prompted(active.id))
+        #expect(batch.requests.count == 2)
+        for item in batch.requests {
+            #expect(try resolve(item.tap, empty, active) == .checklist(key))
+        }
+        let started = try template.start(key, at: clock(120), basedOn: template.current.id, existing: nil)
+        var updated = template.current.schema
+        updated.atShiftStart = true
+        try template.publish(updated, basedOn: template.current.id)
+        let changed = try snapshot(lists: [template], runs: [started], rules: rules)
+        let pending = try ModuleReminders.missingShiftRuns(state: state(), tracking: tracking(clock(125), [active]),
+                                                           workspaces: [owner: changed])
+        #expect(pending.isEmpty)
+        let last = try #require(batch.requests.last)
+        #expect(try resolve(last.tap, changed, active) == .checklist(key))
+    }
+
+    @Test func twoListsPromptedInOneShiftHaveDistinctKeysAndRequireARealLink() throws {
+        let first = try list(automatic: false)
+        let second = try list(automatic: false)
+        let active = try shift()
+        let lists = [first, second]
+        let rules = lists.map { rule(.checklist($0.id), .afterStart(seconds: 120)) }
+        let source = try snapshot(lists: lists, rules: rules)
+        let alerts = try project(source, [active]).requests
+        #expect(alerts.count == 2)
+        let unlinked = WorkspaceTransaction(snapshot: source, head: nil, shifts: [], files: [])
+        let linked = WorkspaceTransaction(snapshot: source, head: nil, shifts: [active.id], files: [])
+        var keys = Set<String>()
+        for alert in alerts {
+            guard case .checklist(let key) = try resolve(alert.tap, source, active) else {
+                Issue.record("Expected a checklist")
+                return
+            }
+            #expect(key.source == .prompted(active.id))
+            let automatic = ChecklistKey(profile: owner, template: key.template, source: .shift(active.id))
+            #expect(key.storageKey == automatic.storageKey)
+            let list = try #require(lists.first { $0.id == key.template })
+            let run = try list.start(key, at: clock(120), basedOn: list.current.id, existing: nil)
+            let change = WorkspaceChange.run(previous: nil, value: run)
+            #expect(throws: JournalIssue.missingLink) { try unlinked.prepare(change, at: clock(120)) }
+            #expect(throws: ChecklistIssue.wrongTarget) { try linked.automatic(key, at: clock(120)) }
+            let event = try linked.prepare(change, at: clock(120))
+            try linked.verify(event)
+            #expect(event.value.shiftID == active.id)
+            keys.insert(key.storageKey)
+        }
+        #expect(keys.count == 2)
+    }
+
+    @Test func latestPayCalendarHasItsOwnZoneAndNeverExposesAmountsOrLabels() throws {
+        var book = PayBook(profile: owner)
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        for hour in [7, 8] {
+            let time = try #require(WallTime(hour: hour))
+            let rule = PayDueRule(id: UUID(), label: "SyntheticSalary", date: .relative(to: .first, days: 0),
+                                  reminder: time)
+            let schedule = try PayPeriodCalendar(id: UUID(), zone: "Asia/Kathmandu",
+                                                 scheme: .repeatingDays(anchor: day, length: 1), payments: [rule])
+            try book.append(.init(id: schedule.id, profile: owner, recorded: epoch, entry: .calendar(schedule, credit: .end)))
+        }
+        let tracking = try tracking(epoch, [])
+        func payment(_ modules: Set<Module>, enabled: Bool) throws -> [ModuleReminderRequest] {
+            try ModuleReminders.project(state: state(modules), tracking: tracking, workspaces: [:], books: [owner: book],
+                                        options: [owner: .init(payments: enabled)], until: clock(20_000)).requests
+        }
+        #expect(try payment([.earnings], enabled: false).isEmpty)
+        #expect(try payment([.workspace], enabled: true).isEmpty)
+        let due = try payment([.earnings], enabled: true)
+        #expect(due.map(\.fire) == [clock(8100)])
+        let request = try #require(due.first)
+        #expect(request.kind == .payment && !request.id.contains("Synthetic") && !request.sound)
+        let current = try self.tracking(request.fire, [])
+        let route = try ModuleReminders.resolve(request.tap, state: state(), tracking: current,
+                                                workspaces: [:], books: [owner: book], options: [owner: all])
+        #expect(route == .payment(profile: owner))
+        #expect(throws: TrackingError.wrongProfile) {
+            _ = try ModuleReminders.project(state: state(), tracking: current, workspaces: [:],
+                                            books: [owner: PayBook(profile: UUID())], options: [owner: all], until: clock(10_000))
+        }
+    }
+
+    @Test func denialAndChangedSettingsOnlyRemoveOwnedRequests() throws {
+        let template = try form()
+        let source = try snapshot(forms: [template], rules: [rule(.form(template.id), .afterStart(seconds: 60))])
+        let modules = try project(source, [shift()]).requests
+        let alert = try #require(modules.first)
+        let inherited = TrackingReminder(id: TrackingReminder.prefix + owner.uuidString + ".end",
+                                         kind: .end, fire: clock(800), sound: false)
+        let unrelated = ModuleReminderDelta.Pending(id: "another.feature", fire: nil, sound: false)
+        let old = ModuleReminderDelta.Pending(id: inherited.id, fire: inherited.fire, sound: false)
+        let extra = ModuleReminderDelta.Pending(id: alert.id, fire: alert.tap.fire, sound: true)
+        let pending = [unrelated, old, extra]
+        func delta(_ permitted: Bool, _ room: Int) throws -> ModuleReminderDelta {
+            try ModuleReminderDelta(tracking: [inherited], modules: modules, pending: pending,
+                                    allowed: permitted, now: epoch, capacity: room)
+        }
+        let denied = try delta(false, 3)
+        #expect(denied.blocked && denied.replace.isEmpty && denied.remove == [inherited.id, alert.id])
+        let full = try delta(true, 2)
+        #expect(full.remove == [alert.id] && full.replace.isEmpty)
+        let repeated = try delta(true, 3)
+        #expect(!repeated.blocked && repeated.remove.isEmpty && repeated.replace.isEmpty)
+        let disabled = try ModuleReminderDelta(tracking: [inherited], modules: [], pending: pending,
+                                               allowed: true, now: epoch)
+        #expect(disabled.remove == [alert.id] && disabled.replace.isEmpty)
+        let changed = try ModuleReminderDelta(tracking: [inherited], modules: modules,
+            pending: [unrelated, old, .init(id: alert.id, fire: alert.tap.fire, sound: false)], allowed: true, now: epoch)
+        #expect(changed.replace.map(\.id) == [alert.id])
+    }
+
+    @Test func horizonAndCapacityAreFiniteAndDuplicateShiftInputFails() throws {
+        let template = try form()
+        let active = try shift()
+        let workspace = try snapshot(forms: [template], rules: [rule(.form(template.id), .every(seconds: 1))])
+        #expect(try project(workspace, [active], capacity: .max).requests.count == 60)
+        #expect(try project(workspace, [active], capacity: 0).requests.isEmpty)
+        #expect(throws: TrackingError.invalidWindow) { _ = try project(workspace, [active], until: epoch) }
+        #expect(throws: TrackingError.invalidWindow) { _ = try project(workspace, [active], until: clock(367 * 86400)) }
+        #expect(throws: TrackingError.duplicate) { _ = try project(workspace, [active, active]) }
+    }
+
+    @Test func simultaneousShiftsKeepIndependentRunScopesAndReopeningOnlyRestoresOne() throws {
+        let template = try list(automatic: true)
+        let first = try shift()
+        let other = try shift()
+        let rules = [rule(.checklist(template.id), .every(seconds: 90))]
+        let key = ChecklistKey(profile: owner, template: template.id, source: .shift(first.id))
+        var run = try template.start(key, at: epoch, basedOn: template.current.id, existing: nil)
+        try run.apply(.complete, to: key, revision: run.revision, at: epoch)
+        let closed = try snapshot(lists: [template], runs: [run], rules: rules)
+        let requested = try project(closed, [first, other], until: clock(120))
+        #expect(requested.requests.count == 1)
+        let tap = try #require(requested.requests.first?.tap)
+        let otherKey = ChecklistKey(profile: owner, template: template.id, source: .shift(other.id))
+        #expect(try resolve(tap, closed, other) == .checklist(otherKey))
+        #expect(try resolve(tap, closed, first) == nil)
+        let missing = try ModuleReminders.missingShiftRuns(state: state(), tracking: tracking(epoch, [first, other]),
+                                                           workspaces: [owner: closed])
+        #expect(missing == [otherKey])
+        try run.apply(.reopen, to: key, revision: run.revision, at: clock(30))
+        let reopened = try snapshot(lists: [template], runs: [run], rules: rules)
+        let all = try project(reopened, [other, first], now: clock(40), until: clock(120))
+        #expect(all.requests.count == 2 && all.requests.contains(requested.requests[0]))
+        #expect(try project(reopened, [first, other], now: clock(40), until: clock(120)) == all)
+    }
+
+    @Test func sameKeyMovesAfterADeadlineEditAndOldTapCanNoLongerOpen() throws {
+        let template = try form()
+        let rules = [rule(.form(template.id), .beforeEnd(seconds: 90))]
+        let workspace = try snapshot(forms: [template], rules: rules)
+        var active = try shift(end: clock(600))
+        let first = try project(workspace, [active])
+        let old = try #require(first.requests.first)
+        try active.rescheduleEnd(clock(900), revision: active.revision, now: clock(20))
+        let updated = try project(workspace, [active], now: clock(20))
+        let new = try #require(updated.requests.first)
+        #expect(old.id == new.id && old.tap.fire == clock(510) && new.tap.fire == clock(810))
+        #expect(try resolve(old.tap, workspace, active) == nil)
+        #expect(try resolve(new.tap, workspace, active) == .form(profile: owner, template: template.id, shift: active.id))
+        let delta = try ModuleReminderDelta(tracking: [], modules: updated.requests,
+            pending: [.init(id: old.id, fire: old.tap.fire, sound: old.sound)], allowed: true, now: clock(20))
+        #expect(delta.remove.isEmpty && delta.replace.count == 1 && delta.replace.first?.fire == new.tap.fire)
+    }
+}

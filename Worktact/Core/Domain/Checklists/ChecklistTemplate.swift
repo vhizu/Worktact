@@ -50,6 +50,8 @@ struct ChecklistVersion: Identifiable, Codable, Equatable, Sendable {
         guard WorkCalendar(timeZone: .gmt).localDay(containing: created) != nil else { throw ChecklistIssue.malformed }
         switch source {
         case .manual: break
+        case .prompted:
+            guard !schema.atShiftStart else { throw ChecklistIssue.inactive }
         case .shift:
             guard schema.atShiftStart else { throw ChecklistIssue.inactive }
         case .scheduled(_, let day):

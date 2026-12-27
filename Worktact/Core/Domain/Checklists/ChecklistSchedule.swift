@@ -10,8 +10,17 @@ enum ChecklistIssue: Error, Equatable, Sendable {
 /// slot survives edits to its clock and can occur at most once per civil day.
 enum ChecklistSource: Hashable, Codable, Sendable {
     case manual(UUID)
+    /// Explicit start from a reminder, scoped to this template and shift.
+    case prompted(UUID)
     case shift(UUID)
     case scheduled(slot: UUID, day: LocalDay)
+
+    var isAutomaticallyCreated: Bool {
+        switch self {
+        case .manual, .prompted: false
+        case .shift, .scheduled: true
+        }
+    }
 }
 
 struct ChecklistKey: Hashable, Codable, Sendable {

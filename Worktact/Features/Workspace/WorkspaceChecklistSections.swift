@@ -132,7 +132,7 @@ private struct WorkspaceRunCaption: View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
             switch run.source {
             case .manual: Text("Запущен вручную")
-            case .shift(let id):
+            case .shift(let id), .prompted(let id):
                 if let shift = snapshot.shifts.first(where: { $0.id == id }) {
                     Text(verbatim: shift.title)
                 } else { Text("В начале смены") }

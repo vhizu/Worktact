@@ -6,6 +6,7 @@ struct ReminderOptions: Codable, Equatable, Sendable {
     var breakTargets = false
     var restLimit = false
     var sound = false
+    var modules: ModuleReminderOptions?
 
     func validate() throws {
         for lead in [beforeStart, beforeEnd].compactMap({ $0 }) where lead < 0 {

@@ -153,7 +153,7 @@ enum WorkspaceChange: Equatable, Sendable {
                       run.modified >= previous.modified, run.revision > previous.revision
                 else { throw ChecklistIssue.stale }
             } else {
-                guard case .manual = run.source,
+                guard !run.source.isAutomaticallyCreated,
                       source.checklists.contains(where: { !$0.archived && $0.current == run.version })
                 else { throw ChecklistIssue.inactive }
             }

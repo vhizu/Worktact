@@ -84,11 +84,15 @@ final class WorkspaceModel {
             newEntry(shift: shift, form: form)
         case .run(let key):
             section = .checklists
-            guard let run = snapshot.runs.first(where: { $0.id == key }) else {
+            if let run = snapshot.runs.first(where: { $0.id == key }) {
+                open(.run(run, creating: false))
+            } else if case .prompted(let id) = key.source, snapshot.shifts.contains(where: { $0.id == id }),
+                      let list = snapshot.checklists.first(where: { $0.id == key.template }),
+                      let run = try? list.start(key, at: clock.now(), basedOn: list.current.id, existing: nil) {
+                open(.run(run, creating: true))
+            } else {
                 notice = WorkspaceProblem.explain(JournalIssue.missingLink)
-                return
             }
-            open(.run(run, creating: false))
         }
     }
 

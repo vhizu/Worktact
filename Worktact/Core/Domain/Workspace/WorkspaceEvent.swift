@@ -49,7 +49,10 @@ struct WorkspaceEvent: Codable, Sendable, Equatable, Identifiable {
             switch self {
             case .record(let record): record.draft.shift
             case .run(let run):
-                if case .shift(let id) = run.source { id } else { nil }
+                switch run.source {
+                case .shift(let id), .prompted(let id): id
+                default: nil
+                }
             default: nil
             }
         }
@@ -78,7 +81,8 @@ extension ChecklistKey {
         let prefix = template.uuidString + "/"
         switch source {
         case .manual(let id): return prefix + "manual/" + id.uuidString
-        case .shift(let id): return prefix + "shift/" + id.uuidString
+        // An explicit start and an automatic start compete for the same occurrence.
+        case .shift(let id), .prompted(let id): return prefix + "shift/" + id.uuidString
         case let .scheduled(slot, day):
             return prefix + "scheduled/" + slot.uuidString + "/\(day.year)-\(day.month)-\(day.day)"
         }
@@ -159,7 +163,7 @@ struct WorkspaceTransaction: Sendable {
     }
 
     func automatic(_ key: ChecklistKey, at now: Date, id: UUID = UUID()) throws -> WorkspaceEvent? {
-        if case .manual = key.source { throw ChecklistIssue.wrongTarget }
+        guard key.source.isAutomaticallyCreated else { throw ChecklistIssue.wrongTarget }
         guard let template = snapshot.checklists.first(where: { $0.id == key.template }),
               key.profile == snapshot.profile else { throw ChecklistIssue.wrongTarget }
         guard !snapshot.runs.contains(where: { $0.id == key }) else { return nil }
@@ -197,11 +201,5 @@ struct WorkspaceTransaction: Sendable {
             change = .reminder(previous: snapshot.reminders.first { $0.id == id }, value: nil)
         }
         guard try prepare(change, at: saved.recorded, id: saved.id) == saved else { throw JournalIssue.stale }
-    }
-}
-
-private extension ChecklistSource {
-    var isAutomaticallyCreated: Bool {
-        if case .manual = self { false } else { true }
     }
 }
