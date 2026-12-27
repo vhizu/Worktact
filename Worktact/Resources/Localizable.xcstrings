@@ -1,6 +1,346 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Данные для расчёта": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные для расчёта"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculation inputs"
+          }
+        }
+      }
+    },
+    "Укажите данные только для этой версии в выбранном периоде. Пустое поле означает, что значение неизвестно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите данные только для этой версии в выбранном периоде. Пустое поле означает, что значение неизвестно."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only enter inputs for this version in the selected period. Leave an unknown value blank."
+          }
+        }
+      }
+    },
+    "Проверить изменения": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить изменения"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review changes"
+          }
+        }
+      }
+    },
+    "Ожидается на руки": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидается на руки"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected net pay"
+          }
+        }
+      }
+    },
+    "Прогноз с учётом факта": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прогноз с учётом факта"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forecast including actuals"
+          }
+        }
+      }
+    },
+    "Подтверждаю изменения расчёта за этот период": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтверждаю изменения расчёта за этот период"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I confirm the calculation changes for this period"
+          }
+        }
+      }
+    },
+    "Проверьте числа, доли и границы интервалов. Начисления не изменены.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте числа, доли и границы интервалов. Начисления не изменены."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check numbers, proportions and time ranges. Earnings are unchanged."
+          }
+        }
+      }
+    },
+    "Фактическая выработка": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фактическая выработка"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actual output"
+          }
+        }
+      }
+    },
+    "Ожидаемая дополнительная выработка": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидаемая дополнительная выработка"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected additional output"
+          }
+        }
+      }
+    },
+    "Заработано единиц": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заработано единиц"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Units earned"
+          }
+        }
+      }
+    },
+    "Ожидается ещё единиц": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидается ещё единиц"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Additional units expected"
+          }
+        }
+      }
+    },
+    "Считайте части одной оплачиваемой смены один раз. При смене ставки отнесите единицу только к одной версии.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Считайте части одной оплачиваемой смены один раз. При смене ставки отнесите единицу только к одной версии."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count parts of the same paid shift once. When the rate changes, assign each unit to just one version."
+          }
+        }
+      }
+    },
+    "Фактические часы": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фактические часы"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actual hours"
+          }
+        }
+      }
+    },
+    "Выполнено": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнено"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed"
+          }
+        }
+      }
+    },
+    "Ожидаемый итог вместе с фактом": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидаемый итог вместе с фактом"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projected total including actuals"
+          }
+        }
+      }
+    },
+    "Задать интервалы": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать интервалы"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Specify intervals"
+          }
+        }
+      }
+    },
+    "Сверх порога за период": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сверх порога за период"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beyond a period threshold"
+          }
+        }
+      }
+    },
+    "Порог в оплачиваемых часах": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порог в оплачиваемых часах"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Threshold in paid hours"
+          }
+        }
+      }
+    },
+    "Порог действует в пределах версии и расчётного периода. Неоплачиваемые перерывы не учитываются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порог действует в пределах версии и расчётного периода. Неоплачиваемые перерывы не учитываются."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The threshold applies within this version and pay period. Unpaid breaks are excluded."
+          }
+        }
+      }
+    },
+    "Недостаточно данных": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недостаточно данных"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insufficient information"
+          }
+        }
+      }
+    },
     "Вне даты начисления": {
       "extractionState": "manual",
       "localizations": {
