@@ -352,6 +352,32 @@ struct PayProjectionTests {
                                       projected: PayNumber("1800000"), target: PayNumber("3600000")))
     }
 
+    @Test func statementPreservesUnknownInputsAndEscapesShiftAndProfileLabels() throws {
+        var (book, period) = try start()
+        try add("350", to: &book, premium: .night)
+        let entry = closed(20, 32, "A", breaks: [.init(interval: span(22, 23), paid: false)])
+        let source = PayWorkSource(profile: profile, plans: [.init(link: "A", interval: span(20, 33))], facts: [entry])
+        let result = try PayStatement(book: book, bucket: period, name: "=3+1", source: source,
+                                      labels: [.fact(entry.id): "\t@A,\"B\""], asOf: at(32))
+        let actual = result.rows.filter { $0.stage == .actual }
+        #expect(actual.first { $0.kind == .gross }?.amount?.decimal == 4340)
+        #expect(actual.first { $0.kind == .addition }?.value?.decimal == 25_200_000)
+        #expect(actual.first { $0.kind == .unpaidBreak }?.value?.decimal == 3_600_000)
+        #expect(actual.first { $0.kind == .paidTime }?.value?.decimal == 39_600_000)
+        #expect(result.rows.filter { $0.stage == .plan && $0.kind == .shift }.count == 1)
+        #expect(!result.rows.contains { $0.stage == .remainingForecast && $0.kind == .shift })
+        var data = Data()
+        try result.csv { data.append($0) }
+        let file = String(decoding: data, as: UTF8.self)
+        #expect(file.contains("\"'=3+1\"") && file.contains("\"'\t@A,\"\"B\"\"\""))
+        #expect(file.contains("\"combinedForecast\"") && file.contains("\"RUB\""))
+        try add("300", to: &book, hour: 25, piece: true)
+        let incomplete = try PayStatement(book: book, bucket: period, name: "A", source: source, labels: [:], asOf: at(32))
+        #expect(incomplete.rows.contains { $0.kind == .gross && $0.incomplete && $0.amount == nil })
+        #expect(incomplete.rows.contains { $0.kind == .base && $0.customUnit && $0.unit == "Q" })
+        #expect(!incomplete.rows.contains { $0.kind == .shift && $0.customUnit })
+    }
+
     @Test func factorDraftRetainsIDsAndUntouchedSubsecondThreshold() throws {
         var (book, period) = try start()
         let id = try add("10", to: &book, premium: .overtime, piece: true)
