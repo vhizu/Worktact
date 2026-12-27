@@ -29,20 +29,20 @@ struct PayHome: View {
                 if let value = screen.value {
                     PayOverview(value: value, asOf: page.now)
                     NavigationLink {
-                        PayStatistics(page: page, value: value)
+                        PayStatistics(page: page).id(page.readID)
                     } label: {
                         Label("Статистика заработка", systemImage: "chart.bar")
                     }.disabled(loading)
                     PayComponents(screen: screen) { modal = PayModal(screen, .factors($0)) }
-                        .disabled(loading)
+                        .disabled(loading || profile.archived)
                 } else if page.window.bucket != nil {
                     Section {
                         MonoWarning("Расчёт недоступен. Проверьте часы, пересечения доплат и точность сумм.")
                     }
                 } else {
-                    onboarding(screen)
+                    if !profile.archived { onboarding(screen) }
                 }
-                actions(screen)
+                if !profile.archived { actions(screen) }
                 PayHistory(page: page)
             } else if failed {
                 Section {

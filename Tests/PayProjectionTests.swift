@@ -409,6 +409,50 @@ struct PayProjectionTests {
         }
     }
 
+    @Test func firstHistoricalRateCanReadHoursBeforeChoosingCurrency() throws {
+        let user = WorkProfile(id: profile, name: "A", zone: "UTC")
+        let (book, _) = try start()
+        let fact = closed(1, 3)
+        let page = try PayPage(profile: user, book: book, workRevision: 1, request: .init(), now: at(4)) { _ in
+            (PayWorkSource(profile: profile, plans: [], facts: [fact]), [:])
+        }
+        #expect(page.window.currency == nil)
+        #expect(page.work.facts.first?.id == fact.id)
+    }
+
+    @Test func registeredPeriodKeepsCurrentWorkAndArchivedHistoryReadOnly() throws {
+        var user = WorkProfile(id: profile, name: "A", zone: "UTC")
+        var (book, bucket) = try start()
+        try add("100", to: &book)
+        let paid = try PayNumber("10")
+        let receipt = PaySettlement.Payment(id: UUID(), amount: PayMoney(amount: paid, currency: currency),
+                                            allocations: [bucket.id: paid])
+        let record = PayEvent.Receipt(payment: receipt, received: at(4), purpose: "A", destinations: [bucket])
+        try book.append(.init(id: receipt.id, profile: profile, recorded: at(4), entry: .receipt(record)))
+        func page(_ end: Int) throws -> PayPage {
+            try PayPage(profile: user, book: book, workRevision: Int64(end), request: .init(), now: at(5)) { _ in
+                (PayWorkSource(profile: profile, plans: [], facts: [closed(1, end)]), [:])
+            }
+        }
+        let before = try page(3)
+        let updated = try page(2)
+        #expect(before.window.bucket == updated.window.bucket)
+        #expect(before.readID != updated.readID)
+        #expect(try PayAttribution(page: before).rows.first?.timedGross?.amount.decimal == 200)
+        #expect(try PayAttribution(page: updated).rows.first?.timedGross?.amount.decimal == 100)
+        let foreign = try PayMoney(amount: paid, currency: PayCurrency("EUR"))
+        let delta = PaySettlement.Adjustment(id: UUID(), period: bucket.id, amount: foreign,
+                                             direction: .increaseGross, reason: "A")
+        #expect(throws: PayBook.Issue.wrongCurrency) { try updated.adjustment(delta, date: at(4), recorded: at(5)) }
+        user.archived = true
+        let archived = try page(2)
+        #expect(try archived.projection().actual.settlement.balance?.amount.decimal == 90)
+        #expect(try !archived.report().rows.isEmpty)
+        #expect(throws: PayBook.Issue.wrongProfile) {
+            try archived.receipt(receipt, received: at(4), purpose: "A", recorded: at(5))
+        }
+    }
+
     @Test func factorDraftRetainsIDsAndUntouchedSubsecondThreshold() throws {
         var (book, period) = try start()
         let id = try add("10", to: &book, premium: .overtime, piece: true)

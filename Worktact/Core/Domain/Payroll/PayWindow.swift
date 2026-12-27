@@ -20,7 +20,7 @@ struct PayWindow: Sendable {
     let due: [PayDueRule.Occurrence]?
 
     init(profile: WorkProfile, book: PayBook, request: PayRequest, now: Date) throws {
-        guard profile.id == book.profile, !profile.archived else { throw PayBook.Issue.wrongProfile }
+        guard profile.id == book.profile else { throw PayBook.Issue.wrongProfile }
         let preferred = book.timeline.active.last { $0.effective <= now }?.rules.currency.code
             ?? book.timeline.active.first?.rules.currency.code ?? profile.currency
         var codes = Set(book.timeline.active.map { $0.rules.currency.code })
@@ -116,6 +116,7 @@ struct PayRevision: Equatable, Sendable {
 }
 
 struct PayPage: Sendable {
+    let readID = UUID()
     let profile: WorkProfile
     let revision: PayRevision
     let book: PayBook
@@ -133,7 +134,7 @@ struct PayPage: Sendable {
         self.now = now
         revision = PayRevision(profile: profile.id, profileRevision: profile.revision,
                                lastEvent: book.history.last?.id, workRevision: workRevision)
-        if let period = window.period, window.currency != nil {
+        if let period = window.period {
             (work, labels) = try read(period)
             guard work.profile == profile.id else { throw PayBook.Issue.wrongProfile }
         } else {
@@ -145,7 +146,10 @@ struct PayPage: Sendable {
     func projection(adding item: PayEvent? = nil) throws -> PayProjection {
         guard let bucket = window.bucket else { throw PayBook.Issue.unknownPeriod }
         var sample = book
-        if let item { try sample.append(item) }
+        if let item {
+            guard !profile.archived else { throw PayBook.Issue.wrongProfile }
+            try sample.append(item)
+        }
         return try PayProjection(book: sample, bucket: bucket, source: work, asOf: now)
     }
 
@@ -155,6 +159,7 @@ struct PayPage: Sendable {
     }
 
     func factors(_ input: PayInputs) throws -> PayEvent {
+        guard !profile.archived else { throw PayBook.Issue.wrongProfile }
         guard let bucket = window.bucket else { throw PayBook.Issue.unknownPeriod }
         let prior = book.factors(for: bucket, version: input.version)?.id
         return PayEvent(id: UUID(), profile: profile.id, recorded: now,
@@ -162,6 +167,7 @@ struct PayPage: Sendable {
     }
 
     func receipt(_ payment: PaySettlement.Payment, received: Date, purpose: String, recorded: Date) throws -> PayEvent {
+        guard !profile.archived else { throw PayBook.Issue.wrongProfile }
         let selected = window.choices.filter { payment.allocations.keys.contains($0.id) }
         guard payment.amount.currency == window.currency, selected.count == payment.allocations.count
         else { throw PayBook.Issue.invalidReceipt }
@@ -170,6 +176,8 @@ struct PayPage: Sendable {
     }
 
     func adjustment(_ delta: PaySettlement.Adjustment, date: Date, recorded: Date) throws -> PayEvent {
+        guard !profile.archived else { throw PayBook.Issue.wrongProfile }
+        guard delta.amount.currency == window.currency else { throw PayBook.Issue.wrongCurrency }
         guard let destination = window.choices.first(where: { $0.id == delta.period }) else {
             throw PayBook.Issue.invalidAdjustment
         }

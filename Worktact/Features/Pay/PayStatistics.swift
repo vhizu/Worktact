@@ -2,7 +2,6 @@ import SwiftUI
 
 struct PayStatistics: View {
     let page: PayPage
-    let value: PayProjection
     @State private var stats: Analysis?
     @State private var grouping = Grouping.calendar
     @State private var failed = false
@@ -18,12 +17,14 @@ struct PayStatistics: View {
     }
 
     struct Analysis: Sendable {
+        let value: PayProjection
         let days: [Group<LocalDay>]
         let types: [Group<String>]
         let periodAmount: PayMoney?
 
-        @concurrent static func build(_ page: PayPage, value: PayProjection) async throws -> Analysis {
-            let distribution = try PayAttribution(page: page, projection: value)
+        @concurrent static func build(_ page: PayPage) async throws -> Analysis {
+            let distribution = try PayAttribution(page: page)
+            let value = distribution.projection
             func groups<Key: Comparable & Hashable & Sendable>(_ field: KeyPath<PayAttribution.Row, Key>) throws -> [Group<Key>] {
                 let parts = Dictionary(grouping: distribution.rows, by: { $0[keyPath: field] })
                 return try parts.keys.sorted().map { key in
@@ -40,7 +41,8 @@ struct PayStatistics: View {
                     return Group(id: key, entries: entries, ticks: ticks, amount: sum)
                 }
             }
-            return try Analysis(days: groups(\.day), types: groups(\.name), periodAmount: distribution.nonTimedGross)
+            return try Analysis(value: value, days: groups(\.day), types: groups(\.name),
+                                periodAmount: distribution.nonTimedGross)
         }
     }
 
@@ -48,14 +50,16 @@ struct PayStatistics: View {
         List {
             Section {
                 Text(verbatim: page.profile.name).font(Mono.heading)
-                PayReviewLine("Расчётный период") {
-                    PayDateText(day: value.period.first)
-                    PayDateText(day: value.period.last)
+                if let period = page.window.period {
+                    PayReviewLine("Расчётный период") {
+                        PayDateText(day: period.first)
+                        PayDateText(day: period.last)
+                    }
                 }
                 if let calendar = page.window.calendar {
                     Text(verbatim: calendar.zone).font(Mono.detail).foregroundStyle(Mono.muted)
                 }
-                PayAmountRow("Начислено до удержаний", value.actual.settlement.gross)
+                if let stats { PayAmountRow("Начислено до удержаний", stats.value.actual.settlement.gross) }
             }
             if let stats {
                 Section {
@@ -67,7 +71,7 @@ struct PayStatistics: View {
                 } footer: {
                     Text("По сменам распределены только почасовая оплата и доплаты за время. Оклад, выработка, прочие суммы и корректировки остаются за период.")
                 }
-                if !value.actual.uncovered.spans.isEmpty {
+                if !stats.value.actual.uncovered.spans.isEmpty {
                     MonoWarning("Для части отработанного времени нет правил оплаты.")
                 }
                 if stats.days.isEmpty {
@@ -77,11 +81,11 @@ struct PayStatistics: View {
                         switch grouping {
                         case .calendar:
                             ForEach(stats.days) { group in
-                                row(group) { PayDateText(day: group.id) }
+                                row(group, stats.value) { PayDateText(day: group.id) }
                             }
                         case .type:
                             ForEach(stats.types) { group in
-                                row(group) { shiftType(group.id) }
+                                row(group, stats.value) { shiftType(group.id) }
                             }
                         }
                     } header: {
@@ -99,7 +103,7 @@ struct PayStatistics: View {
         .task(id: refresh) {
             failed = false
             do {
-                let result = try await Analysis.build(page, value: value)
+                let result = try await Analysis.build(page)
                 try Task.checkCancellation()
                 stats = result
             } catch { if !Task.isCancelled { failed = true } }
@@ -111,7 +115,8 @@ struct PayStatistics: View {
         else { Text(verbatim: name) }
     }
 
-    private func row<Key, Title: View>(_ group: Group<Key>, @ViewBuilder title: () -> Title) -> some View {
+    private func row<Key, Title: View>(_ group: Group<Key>, _ value: PayProjection,
+                                       @ViewBuilder title: () -> Title) -> some View {
         DisclosureGroup {
             ForEach(Array(group.entries.enumerated()), id: \.offset) { _, entry in
                 VStack(alignment: .leading, spacing: Mono.Space.tight) {

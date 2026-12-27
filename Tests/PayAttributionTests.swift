@@ -81,7 +81,7 @@ struct PayAttributionTests {
             return (PayWorkSource(profile: profile.id, plans: [], facts: facts), labels)
         }
         let projection = try page.projection()
-        let result = try PayAttribution(page: page, projection: projection)
+        let result = try PayAttribution(page: page)
         #expect(result.rows.reduce(Int64(0)) { $0 + $1.milliseconds } == projection.actual.milliseconds)
         if let gross = projection.actual.settlement.gross {
             var total = try #require(result.nonTimedGross).amount

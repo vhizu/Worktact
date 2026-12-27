@@ -12,6 +12,7 @@ struct PayAttribution: Sendable {
         var timedGross: PayMoney?
     }
 
+    let projection: PayProjection
     let rows: [Row]
     /// Includes gross adjustments. Never apportions a salary, piece, fixed
     /// payment or percentage of a subtotal across the individual shifts.
@@ -22,9 +23,12 @@ struct PayAttribution: Sendable {
         let shift: UUID
     }
 
-    init(page: PayPage, projection: PayProjection) throws {
-        guard page.window.bucket == projection.bucket, page.window.period == projection.period,
-              let calendar = page.window.calendar else { throw PayBook.Issue.unknownPeriod }
+    init(page: PayPage) throws {
+        // Period IDs survive both work corrections and retrospective rate changes.
+        // Derive the total and all details from this one immutable read.
+        let projection = try page.projection()
+        self.projection = projection
+        guard let calendar = page.window.calendar else { throw PayBook.Issue.unknownPeriod }
         let clock = try PayPostingTime.clock(calendar.zone)
         let currency = projection.bucket.currency
         var shifts: [(id: UUID, span: WorkInterval)] = []
