@@ -94,6 +94,45 @@ private struct CorrectionFixture: Sendable {
 }
 
 struct PayCorrectionTests {
+    @Test func elapsedWorkAfterPreviewCannotBypassApprovalOrDeadline() async throws {
+        for ended in [false, true] {
+            var f = try CorrectionFixture()
+            let old = try f.rate("100")
+            f.now = at(5)
+            f.facts.append(.init(id: UUID(), link: nil,
+                                 stage: .active(start: at(ended ? 4 : 5),
+                                                expectedEnd: ended ? at(7) : nil, breaks: [])))
+            let page = try f.page()
+            let draft = try f.draft(old, "250")
+            let review = try await PayCorrectionReview.prepare(page: page, draft: draft)
+            var consent = PayCorrectionConsent(reviewID: review.id, changeHistory: true, previousAmounts: ended)
+            #expect(review.ongoing && !consent.authorizes(review))
+            consent.ongoingWork = true
+            #expect(consent.authorizes(review))
+            f.now = at(9)
+            let issue: PayCorrectionIssue = ended ? .invalidBefore : .stale
+            await #expect(throws: issue) {
+                try await review.event(page: page, current: draft, consent: consent, recorded: at(9), read: f.reader)
+            }
+        }
+    }
+
+    @Test func explicitlyConfirmedRunningShiftUsesTheSameTermsAtSaveTime() async throws {
+        var f = try CorrectionFixture()
+        let old = try f.rate("100")
+        f.now = at(5)
+        f.facts.append(.init(id: UUID(), link: nil, stage: .active(start: at(4), expectedEnd: nil, breaks: [])))
+        let page = try f.page()
+        let draft = try f.draft(old, "250")
+        let review = try await PayCorrectionReview.prepare(page: page, draft: draft)
+        let consent = PayCorrectionConsent(reviewID: review.id, changeHistory: true, previousAmounts: true,
+                                           ongoingWork: true)
+        f.now = at(6)
+        let event = try await review.event(page: page, current: draft, consent: consent, recorded: at(6), read: f.reader)
+        try f.book.append(event)
+        #expect(try f.page().projection().actual.settlement.gross == money("500"))
+    }
+
     @Test func firstHistoricalRateWithoutACurrencyUsesRealWork() async throws {
         var f = try CorrectionFixture(currency: nil)
         f.now = at(26)

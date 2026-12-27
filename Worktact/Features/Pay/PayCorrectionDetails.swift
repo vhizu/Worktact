@@ -19,6 +19,11 @@ struct PayCorrectionDetails: View {
             }
         }
         Section("Подтверждение исправления") {
+            if review.ongoing {
+                MonoWarning("Смена продолжается. Сравнение показано на момент проверки. До сохранения сумма за отработанное время может вырасти.")
+                Toggle("Учитываю время работы до сохранения", isOn: $consent.ongoingWork)
+                    .accessibilityIdentifier("pay.correction.ongoing")
+            }
             if review.hasInputs {
                 MonoWarning("Выработка, единицы, доли и условия доплат связаны с прежней версией. Они останутся в истории. Для новой версии их нужно указать заново.")
                 Toggle("Учитываю необходимость повторного ввода", isOn: $consent.previousInputs)

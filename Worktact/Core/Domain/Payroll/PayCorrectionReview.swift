@@ -48,6 +48,7 @@ struct PayCorrectionReview: Sendable {
         let after: Amounts
         let previousInputs: [PayInputs.Input]
         let adjustments: Int
+        let ongoing: Bool
     }
 
     let id = UUID()
@@ -59,6 +60,7 @@ struct PayCorrectionReview: Sendable {
     let hasInputs: Bool
     let hasAmounts: Bool
     let incomplete: Bool
+    var ongoing: Bool { impacts.contains(where: \.ongoing) }
 
     private init(draft: PayCorrectionDraft, date: Date, replacement: PayTimeline.Version,
                  end: Date?, impacts: [Impact]) {
@@ -87,6 +89,11 @@ struct PayCorrectionReview: Sendable {
     /// snapshot for both recipes. No projection writes to either ledger.
     @concurrent static func prepare(page: PayPage, draft: PayCorrectionDraft,
                                     read: PayCorrectionRead? = nil) async throws -> Self {
+        try await evaluate(page: page, draft: draft, read: read, at: page.now)
+    }
+
+    @concurrent private static func evaluate(page: PayPage, draft: PayCorrectionDraft,
+                                             read: PayCorrectionRead?, at valuation: Date) async throws -> Self {
         try Task.checkCancellation()
         let version = try draft.proposal(on: page)
         let end = draft.end(in: page.book)
@@ -128,8 +135,8 @@ struct PayCorrectionReview: Sendable {
                     ?? PayBucket(id: UUID(), calendar: period.calendar, first: period.first, currency: currency)
                 func value(_ book: PayBook, failure: PayCorrectionIssue) throws -> Amounts {
                     do {
-                        let priced = try PayProjection(book: book, bucket: bucket, source: loaded.work, asOf: page.now)
-                        return try Amounts(priced, asOf: page.now)
+                        let priced = try PayProjection(book: book, bucket: bucket, source: loaded.work, asOf: valuation)
+                        return try Amounts(priced, asOf: valuation)
                     } catch is CancellationError { throw CancellationError() }
                     catch { throw failure }
                 }
@@ -138,10 +145,14 @@ struct PayCorrectionReview: Sendable {
                 guard before.actual.paid == proposed.actual.paid else { throw PayCorrectionIssue.stale }
                 let fields = draft.target.flatMap { page.book.factors(for: bucket, version: $0.id) }?.value.fields
                 let key = PayBook.Window(calendar: period.calendar, first: period.first, currency: code)
+                let running = period.coverage.contains(valuation) && loaded.work.facts.contains { fact in
+                    if case .active = fact.stage { return true }
+                    return false
+                }
                 impacts.append(Impact(id: key, calendarNumber: item.number, zone: item.zone, last: period.last,
                                       range: period.range,
                                       before: before, after: proposed, previousInputs: fields ?? [],
-                                      adjustments: counts[bucket.id, default: 0]))
+                                      adjustments: counts[bucket.id, default: 0], ongoing: running))
             }
         }
         try Task.checkCancellation()
@@ -171,6 +182,26 @@ struct PayCorrectionReview: Sendable {
         let checked = try await Self.prepare(page: page, draft: current, read: read)
         guard checked.replacement == replacement, checked.end == end, checked.impacts == impacts else {
             throw PayCorrectionIssue.stale
+        }
+        if recorded > asOf {
+            let fresh = try await Self.evaluate(page: page, draft: current, read: read, at: recorded)
+            guard fresh.impacts.count == impacts.count else { throw PayCorrectionIssue.stale }
+            for (old, next) in zip(impacts, fresh.impacts) where old != next {
+                // An advancing timer is explicitly acknowledged. Never
+                // extend consent to newly priced or newly unknown amounts,
+                // a new source version, changed inputs or changed postings.
+                guard consent.ongoingWork, old.ongoing, next.ongoing, old.id == next.id,
+                      old.previousInputs == next.previousInputs, old.adjustments == next.adjustments,
+                      old.before.hasAmounts == next.before.hasAmounts,
+                      old.after.hasAmounts == next.after.hasAmounts,
+                      old.before.incomplete == next.before.incomplete,
+                      old.after.incomplete == next.after.incomplete,
+                      old.before.actual.paid == next.before.actual.paid,
+                      old.after.actual.paid == next.after.actual.paid,
+                      old.before.estimates.map(\.appliedVersion) == next.before.estimates.map(\.appliedVersion),
+                      old.after.estimates.map(\.appliedVersion) == next.after.estimates.map(\.appliedVersion)
+                else { throw PayCorrectionIssue.stale }
+            }
         }
         try Task.checkCancellation()
         return try Self.candidate(current, replacement: replacement, page: page, recorded: recorded).0

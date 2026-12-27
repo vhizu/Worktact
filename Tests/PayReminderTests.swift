@@ -63,12 +63,55 @@ struct PayReminderTests {
         let gap = try result(day(3, 31))
         #expect(gap.requests.map(\.rule) == [normal.id])
         #expect(gap.warnings == [.gap(dst.id, day(3, 31))])
+        let evening = try clock.resolve(#require(WallTime(hour: 18)), on: day(3, 31)).date
+        let quiet = try PayReminder.project(schedule, profile: profile, now: evening,
+                                            until: evening.addingTimeInterval(300), capacity: 8)
+        #expect(quiet.warnings.isEmpty && quiet.requests.isEmpty)
         let fall = day(10, 27)
         let first = try clock.resolve(unusual, on: fall)
         let fold = try result(fall)
         #expect(fold.requests.map(\.rule) == [dst.id, normal.id])
         #expect(fold.warnings == [.repeated(dst.id, fall, chosen: first.date)])
         #expect(fold.requests.first?.fire == first.date)
+    }
+
+    @Test func noReminderOriginatesOnSkippedCivilDay() throws {
+        let zone = "Pacific/Apia"
+        let calendar = try WorkCalendar(timeZone: #require(TimeZone(identifier: zone)))
+        let last = try #require(LocalDay(year: 2011, month: 12, day: 31))
+        let interval = try calendar.dayInterval(on: last)
+        let payment = rule(.relative(to: .first, days: 1), time: morning)
+        let schedule = try period(.repeatingDays(anchor: last, length: 1), rules: [payment], zone: zone)
+        let batch = try PayReminder.project(schedule, profile: profile, now: interval.start,
+                                            until: interval.end, capacity: 5)
+        #expect(batch.requests.isEmpty)
+    }
+
+    @Test func partiallyRepresentableSourceMonthKeepsBothValidRules() throws {
+        let early = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let start = try utc.dayInterval(on: early).start
+        let normal = rule(.relative(to: .first, days: 0), time: morning)
+        let distant = rule(.month(of: .first, offset: 24_000, day: 31), time: morning)
+        let schedule = try period(.monthly(startDay: 31), rules: [distant, normal])
+        let batch = try PayReminder.project(schedule, profile: profile, now: start,
+                                            until: start.addingTimeInterval(31 * 86400), capacity: 5)
+        // January 1 of year 1 has no preceding month. January 31 still
+        // begins a real period and both rules fall due in January 2001.
+        let firstEdge = try #require(LocalDay(year: 1, month: 1, day: 31))
+        let firstStart = try utc.dayInterval(on: firstEdge).start
+        let earliest = try #require(try schedule.period(containing: firstStart))
+        let payments = try schedule.dueDates(for: earliest)
+        let expected = try #require(payments.first)
+        #expect(expected.due == LocalDay(year: 2001, month: 1, day: 31))
+        #expect(batch.requests.count == 2)
+        #expect(Set(batch.requests.map(\.rule)) == [normal.id, distant.id])
+        #expect(batch.requests.allSatisfy { $0.fire == expected.reminder })
+        let impossible = try period(.monthly(startDay: 31), rules: [
+            rule(.month(of: .first, offset: 24_001, day: 31), time: morning), normal
+        ])
+        let only = try PayReminder.project(impossible, profile: profile, now: start,
+                                           until: start.addingTimeInterval(31 * 86400), capacity: 5)
+        #expect(only.requests.map(\.rule) == [normal.id])
     }
 
     @Test func monthEndsAgreeWithTheAuthoritativePayPeriod() throws {

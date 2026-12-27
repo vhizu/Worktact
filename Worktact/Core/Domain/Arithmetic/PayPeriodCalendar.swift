@@ -114,8 +114,14 @@ struct PayPeriodCalendar: Identifiable, Sendable, Equatable, Codable {
     /// works even if the originating period lies far outside the horizon.
     func hasDueDate(_ rule: PayDueRule, on day: LocalDay) throws -> Bool {
         func isEdge(_ candidate: LocalDay, _ edge: PayDueRule.Edge) throws -> Bool {
-            guard let (first, last) = try boundaries(containing: candidate) else { return false }
-            return candidate == (edge == .first ? first : last)
+            // A reverse lookup can cross the representable years even for
+            // valid forward rules. Such a date has no originating period.
+            guard let (first, last) = try? boundaries(containing: candidate),
+                  candidate == (edge == .first ? first : last) else { return false }
+            // An entire civil day can be absent. A longer period may still
+            // exist even if its first or last nominal day was skipped.
+            if first == last { return try !clock().coverage(from: first, through: last).spans.isEmpty }
+            return true
         }
         switch rule.date {
         case let .relative(edge, days):

@@ -50,8 +50,18 @@ struct PayReminder: Sendable, Identifiable, Equatable {
                     }
                     batch.requests.append(Self(profile: profile, calendar: calendar.id, rule: rule.id,
                                                due: day, fire: moment.date))
-                } catch WorkCalendar.ResolutionError.nonexistentTime, WorkCalendar.ResolutionError.nonexistentDay {
-                    batch.warnings.append(.gap(rule.id, day))
+                } catch WorkCalendar.ResolutionError.nonexistentTime {
+                    // Warn only when the gap itself belongs to this horizon.
+                    // Never use the adjusted instant to deliver an alert.
+                    var calendar = Calendar(identifier: .gregorian)
+                    calendar.timeZone = clock.timeZone
+                    let components = DateComponents(hour: time.hour, minute: time.minute, second: time.second)
+                    let start = try clock.dayInterval(on: day).start
+                    if let transition = calendar.nextDate(after: start.addingTimeInterval(-1), matching: components,
+                                                          matchingPolicy: .nextTime),
+                       transition > now, transition < until { batch.warnings.append(.gap(rule.id, day)) }
+                } catch WorkCalendar.ResolutionError.nonexistentDay {
+                    if days.lowerBound < day && day < days.upperBound { batch.warnings.append(.gap(rule.id, day)) }
                 }
             }
             guard day < days.upperBound, let next = day.adding(days: 1) else { break }

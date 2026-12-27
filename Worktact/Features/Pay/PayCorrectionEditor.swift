@@ -67,8 +67,10 @@ struct PayCorrectionEditor: View {
                 guard let reviewRequest = request, !conflict else { return }
                 let submitted = draft
                 do {
-                    let checked = try await PayCorrectionReview.prepare(page: page, draft: submitted, read: read)
+                    let refreshed = try await latestPage()
+                    let checked = try await PayCorrectionReview.prepare(page: refreshed, draft: submitted, read: read)
                     guard !Task.isCancelled, request == reviewRequest, draft == submitted else { return }
+                    page = refreshed
                     review = checked
                     consent = PayCorrectionConsent(reviewID: checked.id)
                     request = nil
@@ -175,6 +177,18 @@ struct PayCorrectionEditor: View {
         initial = item
         draft = item
         invalidate()
+    }
+
+    private func latestPage() async throws -> PayPage {
+        guard let read, let period = page.window.period, let calendar = page.window.calendar else { return page }
+        let clock = try PayPostingTime.clock(calendar.zone)
+        guard let day = clock.localDay(containing: period.range.start) else { throw PayCorrectionIssue.stale }
+        let query = PayRequest(calendar: calendar.id, day: day, currency: page.window.currency?.code)
+        let refreshed = try await read(page.profile.id, query)
+        guard refreshed.profile == page.profile, refreshed.revision == page.revision,
+              refreshed.book == page.book, refreshed.window.period == period,
+              refreshed.window.currency == page.window.currency else { throw PayCorrectionIssue.stale }
+        return refreshed
     }
 
     private func submit() async -> LocalizedStringKey? {

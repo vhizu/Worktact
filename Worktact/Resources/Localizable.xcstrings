@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Смена продолжается. Сравнение показано на момент проверки. До сохранения сумма за отработанное время может вырасти.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смена продолжается. Сравнение показано на момент проверки. До сохранения сумма за отработанное время может вырасти."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This shift is still running. The comparison is as of the review time. Earnings may increase until you save."
+          }
+        }
+      }
+    },
+    "Учитываю время работы до сохранения": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учитываю время работы до сохранения"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include time worked until I save"
+          }
+        }
+      }
+    },
     "Слишком много данных в заголовке CSV": {
       "extractionState": "manual",
       "localizations": {

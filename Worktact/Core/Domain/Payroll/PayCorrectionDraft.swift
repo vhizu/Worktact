@@ -76,11 +76,13 @@ struct PayCorrectionConsent: Equatable, Sendable {
     var previousInputs = false
     var previousAmounts = false
     var incomplete = false
+    var ongoingWork = false
 
     func authorizes(_ review: PayCorrectionReview) -> Bool {
         reviewID == review.id && changeHistory
             && (!review.hasInputs || previousInputs)
             && (!review.hasAmounts || previousAmounts)
             && (!review.incomplete || incomplete)
+            && (!review.ongoing || ongoingWork)
     }
 }
