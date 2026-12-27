@@ -139,6 +139,25 @@ struct PayBook: Sendable, Equatable {
         }
     }
 
+    /// An old decision remains readable in history. Only live assignments
+    /// reserve IDs. A cancellation may expose an older version again, so
+    /// rebuild and check the new set before committing the timeline.
+    private func assignments(using next: PayTimeline) throws -> [UUID: EntryKey] {
+        var result = [UUID: EntryKey]()
+        for (key, id) in inputs {
+            guard let index = indices[id], case .factors(let input, let bucket, _) = history[index].entry,
+                  !input.units.isEmpty else { continue }
+            let period = try period(for: bucket)
+            guard period.coverage.spans.contains(where: { span in
+                next.slices(in: span).contains { $0.version?.id == key.version }
+            }) else { continue }
+            for unit in input.units {
+                guard result.updateValue(key, forKey: unit) == nil else { throw Issue.duplicate }
+            }
+        }
+        return result
+    }
+
     /// An identical command can be retried after a lost response. Conflicting
     /// IDs, stale edits, corrupt references and out-of-order time fail closed.
     @discardableResult
@@ -165,7 +184,10 @@ struct PayBook: Sendable, Equatable {
         case .change(let change):
             guard change.id == event.id, change.recorded == event.recorded else { throw Issue.invalidInputs }
             if let id = change.replacement?.id, reserved.contains(id) { throw Issue.duplicate }
-            guard try timeline.apply(change) else { throw Issue.duplicate }
+            var next = timeline
+            guard try next.apply(change) else { throw Issue.duplicate }
+            assignedUnits = try assignments(using: next)
+            timeline = next
             if let id = change.replacement?.id { reserved.insert(id) }
         case .receipt(let receipt):
             let payment = receipt.payment
@@ -195,6 +217,9 @@ struct PayBook: Sendable, Equatable {
                 timeline.slices(in: $0).filter { $0.version?.id == version.id }.map(\.interval)
             })
             try value.validate(version: version, coverage: coverage)
+            if let first = coverage.spans.first, first.start > event.recorded, value.containsEarnings {
+                throw Issue.invalidTime
+            }
             let units = value.units
             for unit in units {
                 if let existing = assignedUnits[unit], existing != entry { throw Issue.duplicate }

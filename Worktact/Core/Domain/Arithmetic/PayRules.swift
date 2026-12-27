@@ -28,6 +28,9 @@ struct PayFacts: Sendable {
     /// The individual calculator normally receives a whole period. A sliced
     /// calculation designates exactly one version and one instant of credit.
     var creditFullPeriod = true
+    /// Paid time may already be known while the eligibility of a premium
+    /// is still pending. Preserve the known base and other independent lines.
+    var unknownMarks = Set<PayMark>()
 }
 
 enum PayPeriodBasis: Sendable, Codable, Equatable {

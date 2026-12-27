@@ -89,14 +89,22 @@ struct PayProjection: Sendable {
     let period: PayPeriodCalendar.Period
     let actual: Totals
     let combined: Totals?
-    let forecastOverlap: Bool
+    enum ForecastIssue: Equatable, Sendable {
+        case clock(PayClock.Issue)
+        case calculation(PayError)
+    }
+
+    let forecastIssue: ForecastIssue?
+    var forecastOverlap: Bool { forecastIssue == .clock(.overlappingInputs) }
     let remainingGross: PayMoney?
 
     /// Forecast equals the combined period estimate less the earned estimate,
     /// including their original rounding. A fixed line cannot be earned twice.
     init(book: PayBook, bucket: PayBucket, source: PayWorkSource, asOf now: Date) throws {
         guard source.profile == book.profile else { throw PayBook.Issue.wrongProfile }
+        try Task.checkCancellation()
         guard now.timeIntervalSinceReferenceDate.isFinite,
+              book.history.last.map({ $0.recorded <= now }) ?? true,
               let credit = book.credits[bucket.calendar] else { throw PayBook.Issue.invalidTime }
         let period = try book.period(for: bucket)
         if let known = book.registered(period, currency: bucket.currency), known != bucket {
@@ -104,34 +112,57 @@ struct PayProjection: Sendable {
         }
         if let stored = book.buckets[bucket.id], stored != bucket { throw PayBook.Issue.unknownPeriod }
         let work = try source.work(at: now)
-        let paid = try PayClock.paidTime(work.actual)
+        let scoped = try Self.scoped(work.actual, in: period.coverage)
+        let paid = try PayClock.paidTime(scoped)
         self.bucket = bucket
         self.period = period
         let context = Evaluation(book: book, bucket: bucket, period: period, credit: credit, now: now)
         actual = try context.calculate(paid: paid, forecast: false)
         if now >= period.range.end {
             combined = actual
-            forecastOverlap = false
+            forecastIssue = nil
             remainingGross = actual.settlement.gross.map { PayMoney(amount: .zero, currency: $0.currency) }
             return
         }
-        let all: IntervalSet
         do {
-            all = try PayClock.paidTime(work.actual + work.future)
-        } catch PayClock.Issue.overlappingInputs {
+            let all = try PayClock.paidTime(scoped + Self.scoped(work.future, in: period.coverage))
+            let forecast = try context.calculate(paid: all, forecast: true)
+            let remaining: PayMoney?
+            if let end = forecast.settlement.gross, let earned = actual.settlement.gross {
+                remaining = try PayMoney(amount: end.amount.subtracting(earned.amount), currency: bucket.currency)
+            } else {
+                remaining = nil
+            }
+            combined = forecast
+            remainingGross = remaining
+            forecastIssue = nil
+        } catch let issue as PayClock.Issue {
             combined = nil
-            forecastOverlap = true
+            forecastIssue = .clock(issue)
             remainingGross = nil
-            return
-        }
-        forecastOverlap = false
-        let forecast = try context.calculate(paid: all, forecast: true)
-        combined = forecast
-        if let end = forecast.settlement.gross, let earned = actual.settlement.gross {
-            remainingGross = try PayMoney(amount: end.amount.subtracting(earned.amount), currency: bucket.currency)
-        } else {
+        } catch let issue as PayError {
+            combined = nil
+            forecastIssue = .calculation(issue)
             remainingGross = nil
         }
+    }
+
+    private static func scoped(_ source: [PayClock.Work], in period: IntervalSet) throws -> [PayClock.Work] {
+        var result = [PayClock.Work]()
+        for item in source {
+            let spans = period.clipped(to: item.interval).spans
+            guard !spans.isEmpty else { continue }
+            // Validate the complete break record before clipping can hide an invalid endpoint.
+            if !item.breaks.isEmpty { _ = try PayClock.paidTime([item]) }
+            for span in spans {
+                let clipped = item.breaks.compactMap { pause -> PayClock.Rest? in
+                    guard let rest = pause.interval.intersection(span) else { return nil }
+                    return .init(interval: rest, paid: pause.paid)
+                }
+                result.append(.init(interval: span, breaks: clipped))
+            }
+        }
+        return result
     }
 
     private struct Evaluation {
@@ -162,20 +193,22 @@ struct PayProjection: Sendable {
             var paidTime: Int64 = 0
             var missing = Set<PayMark>()
             for version in book.timeline.active {
+                try Task.checkCancellation()
                 guard let windows = pieces[version.id] else { continue }
+                guard forecast || windows.contains(where: { $0.start <= now }) else { continue }
                 let bounds = IntervalSet(windows)
                 let spans = IntervalSet(bounds.spans.flatMap { paid.clipped(to: $0).spans })
                 let inputs = book.factors(for: bucket, version: version.id)?.value
-                let eligibility = try inputs?.eligibility(paid: spans) ?? [:]
+                var eligibility = try inputs?.eligibility(paid: spans) ?? [:]
                 let flags = Set(PayCheckField.fields(version.rules).compactMap { key -> PayMark? in
                     if case let .eligibility(mark) = key, eligibility[mark] == nil, !spans.spans.isEmpty { return mark }
                     return nil
                 })
                 missing.formUnion(flags)
                 var facts = PayFacts()
-                if flags.isEmpty {
-                    facts.segments = try PayClock.segments(spans, version: version, eligibility: eligibility)
-                }
+                facts.unknownMarks = flags
+                for mark in flags { eligibility[mark] = IntervalSet([]) }
+                facts.segments = try PayClock.segments(spans, version: version, eligibility: eligibility)
                 for span in spans.spans {
                     paidTime += try PayClock.instant(span.end) - PayClock.instant(span.start)
                 }

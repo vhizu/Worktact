@@ -25,7 +25,8 @@ struct PayProjectionTests {
 
     @discardableResult
     private func add(_ rate: String, to book: inout PayBook, hour: Int = 0, salary: String? = nil,
-                     premium: PayMark? = nil, piece: Bool = false, code: String = "RUB") throws -> UUID {
+                     premium: PayMark? = nil, piece: Bool = false, code: String = "RUB",
+                     rejectNightOverlap: Bool = false) throws -> UUID {
         let base = UUID(), additional = UUID(), identifier = UUID(), event = UUID()
         let unit = try PayCurrency(code)
         let amount = try PayMoney(amount: PayNumber(rate), currency: unit)
@@ -43,8 +44,12 @@ struct PayProjectionTests {
             extras.append(try .init(id: additional, formula: .premium(requiring: [premium],
                 rate: .percent(PayNumber("20"), hourlyBase: base))))
         }
+        if rejectNightOverlap {
+            extras.append(try .init(id: UUID(), formula: .premium(requiring: [.night],
+                rate: .percent(PayNumber("30"), hourlyBase: base))))
+        }
         let rules = try PayRules(currency: unit, rounding: .init(scale: 2, mode: .nearestEven),
-            overlap: .stack, bases: bases, additions: extras, deductions: [])
+            overlap: rejectNightOverlap ? .reject : .stack, bases: bases, additions: extras, deductions: [])
         let labels = (bases.map(\.id) + extras.map(\.id)).map { PayTimeline.Version.Label(component: $0, text: "Line") }
         let band = NightBand(start: WallTime(hour: 22)!, end: WallTime(hour: 6)!)
         let version = PayTimeline.Version(id: identifier, effective: at(hour), rules: rules, zone: "UTC",
@@ -151,6 +156,7 @@ struct PayProjectionTests {
         let bytes = try JSONEncoder().encode(book.history)
         let replay = try PayBook(profile: profile, replay: JSONDecoder().decode([PayEvent].self, from: bytes))
         #expect(replay == book)
+        #expect(throws: PayBook.Issue.invalidTime) { try report(replay, period, now: 0) }
         let summary = try report(replay, period, now: 4, facts: [closed(0, 2)])
         #expect(summary.actual.estimate.gross?.amount.decimal == 100)
         #expect(summary.actual.settlement.net?.amount.decimal == 120)
@@ -160,6 +166,26 @@ struct PayProjectionTests {
         #expect(throws: PayBook.Issue.wrongProfile) { try PayBook(profile: UUID(), replay: book.history) }
         let wrong = PayBucket(id: UUID(), calendar: period.calendar, first: first, currency: currency)
         #expect(throws: PayBook.Issue.unknownPeriod) { try report(replay, wrong, now: 4) }
+    }
+
+    @Test func incompatibleFuturePremiumsPreserveKnownEarnings() throws {
+        var (book, period) = try start()
+        let id = try add("100", to: &book, premium: .overtime, rejectNightOverlap: true)
+        let input = PayInputs(version: id, fields: [.afterPaidMilliseconds(3_600_000)])
+        try book.append(.init(id: UUID(), profile: profile, recorded: at(12),
+                              entry: .factors(input, destination: period, replacing: nil)))
+        let value = try report(book, period, now: 13, facts: [closed(10, 11)],
+                               plans: [.init(link: "Night", interval: span(22, 23))])
+        #expect(value.actual.settlement.gross?.amount.decimal == 100)
+        #expect(value.combined == nil && value.remainingGross == nil)
+        guard case let .calculation(.overlappingPremiums(conflicts)) = value.forecastIssue else {
+            Issue.record("Expected an explicit forecast error")
+            return
+        }
+        #expect(conflicts.count == 2)
+        #expect(throws: PayError.self) {
+            try report(book, period, now: 24, facts: [closed(10, 11), closed(22, 23)])
+        }
     }
 
     @Test func quantitiesRemainMissingUntilExplicitAndOldInputsCannotOverwrite() throws {
@@ -191,6 +217,7 @@ struct PayProjectionTests {
         let work = [closed(1, 5, breaks: [.init(interval: span(2, 3), paid: false)]), closed(8, 11)]
         let unknown = try report(book, period, now: 12, facts: work)
         #expect(unknown.actual.estimate.gross == nil && unknown.actual.missingEligibility.contains(.overtime))
+        #expect(unknown.actual.estimate.base?.amount.decimal == 360)
         let input = PayInputs(version: version, fields: [.afterPaidMilliseconds(4 * 3_600_000)])
         try book.append(.init(id: UUID(), profile: profile, recorded: at(7),
                               entry: .factors(input, destination: period, replacing: nil)))
@@ -217,5 +244,72 @@ struct PayProjectionTests {
         try book.append(record(first, [], replacing: earlier.id))
         try book.append(record(second, [unit]))
         #expect(try PayBook(profile: profile, replay: book.history) == book)
+    }
+
+    @Test func futurePieceRateCannotInvalidateOrCreateExistingEarnings() throws {
+        var (book, period) = try start()
+        try add("100", to: &book)
+        let version = try add("7", to: &book, hour: 15, piece: true)
+        let earned = try report(book, period, now: 5, facts: [closed(1, 3)])
+        #expect(earned.actual.settlement.gross?.amount.decimal == 200)
+        #expect(earned.combined?.settlement.gross == nil)
+        let early = try PayInputs(version: version, fields: [.quantity("Q", earned: PayNumber("10"), remaining: nil)])
+        let event = PayEvent(id: UUID(), profile: profile, recorded: at(4),
+                             entry: .factors(early, destination: period, replacing: nil))
+        let previous = book
+        #expect(throws: PayBook.Issue.invalidTime) { try book.append(event) }
+        #expect(book == previous)
+    }
+
+    @Test func retiredRuleReleasesUnitsWithoutRewritingHistory() throws {
+        var (book, period) = try start()
+        let old = try add("1", to: &book, piece: true)
+        let replacement = try add("2", to: &book, hour: 3, piece: true)
+        let identity = UUID()
+        func posting(_ version: UUID) -> PayEvent {
+            let data = PayInputs(version: version, fields: [.units("A", earned: [identity], remaining: [])])
+            return PayEvent(id: UUID(), profile: profile, recorded: at(4),
+                            entry: .factors(data, destination: period, replacing: nil))
+        }
+        let original = posting(old)
+        try book.append(original)
+        let retired = PayTimeline.Change(id: UUID(), recorded: at(4), retiring: old,
+                                         replacement: nil, historicalReason: "Replace")
+        try book.append(.init(id: retired.id, profile: profile, recorded: retired.recorded, entry: .change(retired)))
+        try book.append(posting(replacement))
+        #expect(book.history.contains(original))
+        #expect(try PayBook(profile: profile, replay: book.history) == book)
+    }
+
+    @Test func onlyOverlapInsideTheChosenPeriodBlocksItsForecast() throws {
+        var (book, period) = try start()
+        try add("50", to: &book)
+        let planned = [PayWorkSource.Plan(link: "X", interval: span(47, 51)),
+                       .init(link: "Y", interval: span(50, 53))]
+        let prior = [closed(-6, -1), closed(-3, 1)]
+        let value = try report(book, period, now: 3, facts: prior, plans: planned)
+        #expect(value.actual.settlement.gross?.amount.decimal == 50)
+        #expect(!value.forecastOverlap && value.remainingGross?.amount.decimal == 50)
+    }
+
+    @Test func factorDraftRetainsIDsAndUntouchedSubsecondThreshold() throws {
+        var (book, period) = try start()
+        let id = try add("10", to: &book, premium: .overtime, piece: true)
+        let projection = try report(book, period, now: 3)
+        let line = try #require(projection.actual.components.first)
+        let key = UUID()
+        let before = PayInputs(version: id, fields: [
+            .units("A", earned: [key], remaining: []), .afterPaidMilliseconds(1)
+        ])
+        var draft = PayFactorsDraft(component: line, stored: before)
+        let row = try #require(draft.rows.firstIndex { $0.key == .quantity("Q") })
+        draft.rows[row].actual = "1,20"
+        draft.rows[row].future = "0"
+        let result = try draft.validated()
+        #expect(result.units == [key])
+        #expect(result.fields.contains(.afterPaidMilliseconds(1)))
+        #expect(try result.fields.contains(.quantity("Q", earned: PayNumber("1.20"), remaining: .zero)))
+        draft.rows[row].actual = "-1"
+        #expect(throws: PayDraftIssue.number) { try draft.validated() }
     }
 }

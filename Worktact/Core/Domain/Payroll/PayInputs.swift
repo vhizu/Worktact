@@ -26,6 +26,16 @@ struct PayInputs: Codable, Sendable, Equatable {
     let version: UUID
     let fields: [Input]
 
+    var containsEarnings: Bool {
+        fields.contains { value in
+            switch value {
+            case .quantity(_, let earned, _), .share(_, let earned, _, _): earned.decimal > 0
+            case .units(_, let earned, _): !earned.isEmpty
+            case .eligible, .afterPaidMilliseconds: false
+            }
+        }
+    }
+
     var units: Set<UUID> {
         var result = Set<UUID>()
         for case let .units(_, actual, remaining) in fields {
