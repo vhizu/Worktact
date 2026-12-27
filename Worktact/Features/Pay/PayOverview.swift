@@ -55,6 +55,10 @@ struct PayOverview: View {
             Text("Остаток равен сумме после удержаний за вычетом выплат, отнесённых к этому периоду.")
                 .font(Mono.detail).foregroundStyle(Mono.muted)
         }
+        if value.forecastIssue != .archived { forecast }
+    }
+
+    private var forecast: some View {
         Section("Прогноз") {
             if let estimate = value.combined {
                 duration("Осталось по плану", estimate.milliseconds - value.actual.milliseconds)

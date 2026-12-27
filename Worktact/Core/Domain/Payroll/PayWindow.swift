@@ -137,7 +137,11 @@ struct PayPage: Sendable {
         revision = PayRevision(profile: profile.id, profileRevision: profile.revision,
                                lastEvent: book.history.last?.id, workRevision: workRevision)
         if let period = window.period {
-            (work, labels) = try read(period)
+            let (input, names) = try read(period)
+            var source = input
+            source.historyOnly = profile.archived
+            work = source
+            labels = names
             guard work.profile == profile.id else { throw PayBook.Issue.wrongProfile }
         } else {
             work = PayWorkSource(profile: profile.id, plans: [], facts: [])

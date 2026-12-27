@@ -453,6 +453,32 @@ struct PayProjectionTests {
         }
     }
 
+    @Test(arguments: [PayCredit.beginning, .end])
+    func archiveKeepsActualSalaryButOmitsFuturePlannedHoursAndForecasts(_ credit: PayCredit) throws {
+        var user = WorkProfile(id: profile, name: "A", zone: "UTC")
+        var (book, _) = try start(credit)
+        try add("350", to: &book, salary: "10")
+        func page() throws -> PayPage {
+            try PayPage(profile: user, book: book, workRevision: 1, request: .init(), now: at(5)) { _ in
+                (PayWorkSource(profile: profile, plans: [.init(link: "A", interval: span(8, 16))],
+                               facts: [closed(1, 3)]), [:])
+            }
+        }
+        let live = try page().projection()
+        let due: Decimal = credit == .beginning ? 710 : 700
+        #expect(live.actual.settlement.gross?.amount.decimal == due)
+        #expect(live.combined?.settlement.gross?.amount.decimal == 3510)
+        #expect(live.remainingGross?.amount.decimal == 3510 - due)
+        user.archived = true
+        let archive = try page()
+        let history = try archive.projection()
+        #expect(history.actual.settlement.gross?.amount.decimal == due)
+        #expect(history.combined == nil && history.remainingGross == nil && history.forecastIssue == .archived)
+        let statement = try archive.report()
+        #expect(!statement.rows.isEmpty)
+        #expect(statement.rows.allSatisfy { $0.stage == .actual })
+    }
+
     @Test func factorDraftRetainsIDsAndUntouchedSubsecondThreshold() throws {
         var (book, period) = try start()
         let id = try add("10", to: &book, premium: .overtime, piece: true)

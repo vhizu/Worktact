@@ -72,7 +72,7 @@ struct PayStatement: Sendable {
         if let combined = value.combined {
             summary(.remainingForecast, .gross, value.remainingGross)
             try totals(.combinedForecast, combined)
-        } else {
+        } else if !source.historyOnly {
             result.append(Row(stage: .combinedForecast, kind: .unavailableForecast, start: range.start,
                               end: range.end, incomplete: true))
         }
@@ -135,7 +135,10 @@ struct PayStatement: Sendable {
             }
         }
         for plan in source.plans {
-            try collect(.plan(plan.link), PayClock.Work(interval: plan.interval, breaks: []), .plan)
+            let end = source.historyOnly ? min(plan.interval.end, asOf) : plan.interval.end
+            if let span = WorkInterval(start: plan.interval.start, end: end) {
+                try collect(.plan(plan.link), PayClock.Work(interval: span, breaks: []), .plan)
+            }
         }
         _ = try source.work(at: asOf) { origin, work, future in
             try collect(origin, work, future ? .remainingForecast : .actual)

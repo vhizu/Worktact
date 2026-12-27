@@ -117,6 +117,10 @@ struct ModuleStoreTests {
         #expect(records.records.first?.draft == draft)
         #expect(page.book.history.count == 2)
         #expect(try page.projection().actual.milliseconds == 0)
+        let history = try page.projection()
+        #expect(history.forecastIssue == .archived && history.combined == nil && history.remainingGross == nil)
+        let report = try page.report()
+        #expect(report.rows.allSatisfy { $0.stage == .actual })
         let first = try #require(page.book.history.first)
         await #expect(throws: TrackingIssue.inactiveProfile) {
             try await source.savePay(first, expected: page.revision)

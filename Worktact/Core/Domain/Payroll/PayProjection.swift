@@ -27,6 +27,7 @@ struct PayWorkSource: Sendable {
     let plans: [Plan]
     let facts: [Fact]
     var pendingBreaks: Set<UUID> = []
+    var historyOnly = false
 
     enum Origin: Hashable, Sendable {
         case fact(UUID)
@@ -62,14 +63,14 @@ struct PayWorkSource: Sendable {
                 } else if !breaks.isEmpty || start != now {
                     throw PayBook.Issue.invalidTime
                 }
-                if let end, let remainder = WorkInterval(start: now, end: end) {
+                if !historyOnly, let end, let remainder = WorkInterval(start: now, end: end) {
                     let work = PayClock.Work(interval: remainder, breaks: [])
                     try observe(.fact(fact.id), work, true)
                     future.append(work)
                 }
             }
         }
-        for plan in plans {
+        for plan in plans where !historyOnly {
             try Task.checkCancellation()
             guard !plan.link.isEmpty, planned.insert(plan.link).inserted else { throw PayBook.Issue.duplicate }
             guard !linked.contains(plan.link),
@@ -110,6 +111,7 @@ struct PayProjection: Sendable {
     let actual: Totals
     let combined: Totals?
     enum ForecastIssue: Equatable, Sendable {
+        case archived
         case clock(PayClock.Issue)
         case calculation(PayError)
         case calendar(WorkCalendar.ResolutionError)
@@ -140,6 +142,12 @@ struct PayProjection: Sendable {
         self.period = period
         let context = Evaluation(book: book, bucket: bucket, period: period, credit: credit, now: now)
         actual = try context.calculate(paid: paid, forecast: false)
+        if source.historyOnly {
+            combined = nil
+            forecastIssue = .archived
+            remainingGross = nil
+            return
+        }
         if now >= period.range.end {
             combined = actual
             forecastIssue = nil
