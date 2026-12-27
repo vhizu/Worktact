@@ -48,8 +48,9 @@ struct PlanResolver: Sendable {
     func resolve(in range: WorkInterval) throws -> PlanWindow {
         guard let timeZone = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
         let calendar = WorkCalendar(timeZone: timeZone)
-        guard let start = calendar.localDay(containing: range.start) else { throw PlanError.invalidRange }
-        let finish = try calendar.lastDay(in: range)
+        let days = try calendar.civilBounds(in: range)
+        let start = days.lowerBound
+        let finish = days.upperBound
         let rules = versions.sorted { $0.effective < $1.effective }
         guard Set(rules.map(\.id)).count == rules.count,
               Set(rules.map(\.effective)).count == rules.count,
@@ -99,6 +100,14 @@ struct PlanResolver: Sendable {
             let earliest = start.adding(days: -lookback) ?? rule.effective
             var day = max(earliest, rule.effective)
             let next = index + 1 < rules.count ? rules[index + 1].effective : nil
+            // Sparse rules can have a long lookback for a single overnight
+            // or multi-day slot. Only explicit manual dates can contribute.
+            var manual: [LocalDay]?
+            if case .manual(let dates) = rule.pattern {
+                manual = dates.keys.filter { $0 >= day && $0 <= finish }.sorted(by: >)
+                guard let first = manual?.popLast() else { continue }
+                day = first
+            }
             while day <= finish && (next.map { day < $0 } ?? true) {
                 let slots = try rule.pattern.value(on: day)
                 if day >= start, slots?.isEmpty == true { restDays.insert(day) }
@@ -139,7 +148,7 @@ struct PlanResolver: Sendable {
                         }
                     }
                 }
-                guard day < finish, let tomorrow = day.adding(days: 1) else { break }
+                guard day < finish, let tomorrow = manual == nil ? day.adding(days: 1) : manual?.popLast() else { break }
                 day = tomorrow
             }
         }

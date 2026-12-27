@@ -164,8 +164,9 @@ enum ScheduleDatabase {
         guard let zone = TimeZone(identifier: policy.zone) else { throw PlanError.unknownZone }
         let calendar = WorkCalendar(timeZone: zone)
         let profile = policy.profile
-        guard let first = calendar.localDay(containing: range.start) else { throw PlanError.invalidRange }
-        let last = try calendar.lastDay(in: range)
+        let days = try calendar.civilBounds(in: range)
+        let first = days.lowerBound
+        let last = days.upperBound
         let offset = try Int.fetchOne(db, sql: """
             SELECT COALESCE(MAX(maxOffset),0) FROM ruleVersion WHERE profile=? AND cancelled IS NULL AND effective<=?
             """, arguments: [profile, last.ordinalKey]) ?? 0

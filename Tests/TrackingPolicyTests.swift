@@ -19,6 +19,17 @@ struct TrackingPolicyTests {
         #expect(throws: TrackingError.invalidWindow) { try policy.validate() }
     }
 
+    @Test func importedExceptionsCannotEscapeTheCivilCalendar() throws {
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        let key = OccurrenceKey(profile: UUID(), origin: .extra(UUID()))
+        for length in [4e11, 1e30, 1e100] {
+            let span = try #require(WorkInterval(start: now, end: now.addingTimeInterval(length)))
+            let change = PlanChange(id: key, reason: "A", operation: .extra("B", 0, span))
+            let row = ExceptionRecord(change: change, modified: now, revision: 1, retired: false)
+            #expect(throws: PlanError.invalidChange) { try row.validate() }
+        }
+    }
+
     @Test func archiveAndAuditRejectMalformedReferences() throws {
         let profile = UUID()
         let now = Date(timeIntervalSinceReferenceDate: 0)

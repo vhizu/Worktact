@@ -12,6 +12,29 @@ extension IntervalSet {
 }
 
 extension WorkCalendar {
+    /// Bounds for rule lookup. At a midnight rollback the civil labels seen
+    /// inside [start, end) can extend beyond both endpoint labels.
+    func civilBounds(in window: WorkInterval) throws -> ClosedRange<LocalDay> {
+        let firstSecond = window.start.timeIntervalSinceReferenceDate.rounded(.down)
+        let lastSecond = window.end.timeIntervalSinceReferenceDate.rounded(.up) - 1
+        let a = Date(timeIntervalSinceReferenceDate: firstSecond)
+        let b = Date(timeIntervalSinceReferenceDate: lastSecond)
+        guard let left = localDay(containing: a), let right = localDay(containing: b) else {
+            throw ResolutionError.invalidInterval
+        }
+        var lower = min(left, right)
+        var upper = max(left, right)
+        if timeZone.secondsFromGMT(for: a) > timeZone.secondsFromGMT(for: min(b, a.addingTimeInterval(86400))),
+           let previous = lower.adding(days: -1), try coverage(from: previous, through: previous).overlaps(window) {
+            lower = previous
+        }
+        if timeZone.secondsFromGMT(for: b) < timeZone.secondsFromGMT(for: max(a, b.addingTimeInterval(-86400))),
+           let next = upper.adding(days: 1), try coverage(from: next, through: next).overlaps(window) {
+            upper = next
+        }
+        return lower...upper
+    }
+
     /// The preimage of a civil date range is not necessarily continuous.
     /// A rollback at 00:01 can put a minute of the next date between two
     /// portions of the preceding one. Resolve each constant-offset piece.

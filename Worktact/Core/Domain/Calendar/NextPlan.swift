@@ -6,13 +6,13 @@ extension PlanResolver {
     func firstStart(onOrAfter instant: Date, excluding linked: (OccurrenceKey) throws -> Bool) throws -> PlannedPeriod? {
         guard let tz = TimeZone(identifier: zone) else { throw PlanError.unknownZone }
         let calendar = WorkCalendar(timeZone: tz)
-        guard let start = calendar.localDay(containing: instant) else { throw PlanError.invalidRange }
+        guard let startDay = calendar.localDay(containing: instant) else { throw PlanError.invalidRange }
+        let start = startDay.adding(days: -1) ?? startDay
         var candidate: PlannedPeriod?
         func consider(_ day: LocalDay) throws {
-            let range: WorkInterval
-            do { range = try calendar.dayInterval(on: day) }
-            catch WorkCalendar.ResolutionError.nonexistentDay { return }
-            for period in try resolve(in: range).periods where range.contains(period.span.start) && period.span.start >= instant {
+            let dates = try calendar.coverage(from: day, through: day)
+            guard let range = dates.envelope, range.end > instant else { return }
+            for period in try resolve(in: range).periods where dates.contains(period.span.start) && period.span.start >= instant {
                 if let known = candidate, period.span.start >= known.span.start { break }
                 if try !linked(period.id) {
                     candidate = period
@@ -32,8 +32,9 @@ extension PlanResolver {
         }
         for day in destinations.sorted() {
             try Task.checkCancellation()
+            if let candidate, let known = calendar.localDay(containing: candidate.span.start),
+               day > (known.adding(days: 1) ?? known) { break }
             try consider(day)
-            if candidate != nil { break }
         }
         let rules = versions.sorted { $0.effective < $1.effective }
         for (index, rule) in rules.enumerated() {
@@ -41,7 +42,8 @@ extension PlanResolver {
             let upper = rules.indices.contains(index + 1) ? rules[index + 1].effective : nil
             func relevant(_ date: LocalDay) -> Bool {
                 if let upper, date >= upper { return false }
-                if let candidate, let known = calendar.localDay(containing: candidate.span.start), date >= known { return false }
+                if let candidate, let known = calendar.localDay(containing: candidate.span.start),
+                   date > (known.adding(days: 1) ?? known) { return false }
                 return true
             }
             guard relevant(lower) else { continue }

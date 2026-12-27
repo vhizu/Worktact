@@ -3,6 +3,32 @@ import Testing
 @testable import Worktact
 
 struct PeriodReportTests {
+    @Test func ruleSearchFindsMidnightEvenIfTheWindowStartsAndEndsInOctober() throws {
+        let zone = "America/St_Johns"
+        let clock = try WorkCalendar(timeZone: #require(TimeZone(identifier: zone)))
+        let nov = try #require(LocalDay(year: 2009, month: 11, day: 1))
+        let oct = try #require(nov.adding(days: -1))
+        let start = try WorkCalendar(timeZone: .gmt).dayInterval(on: nov).start.addingTimeInterval(9000)
+        let window = try #require(WorkInterval(start: start.addingTimeInterval(-1), end: start.addingTimeInterval(61)))
+        let bounds = try clock.civilBounds(in: window)
+        #expect(bounds == oct...nov)
+        let after = try #require(WorkInterval(start: start, end: start.addingTimeInterval(3661)))
+        #expect(try clock.civilBounds(in: after) == oct...nov)
+        let wall = try WallPeriod(id: UUID(), start: #require(WallTime(hour: 0)),
+                                  end: #require(WallTime(hour: 1)), endDayOffset: 0)
+        let type = ShiftTypeSnapshot(typeID: UUID(), versionID: UUID(), name: "N", colorRGB: 0, periods: [wall])
+        let slot = DaySlot(id: UUID(), type: type)
+        let rule = PlanVersion(id: UUID(), effective: nov, pattern: .manual([nov:[slot]]))
+        let profile = UUID()
+        let key = OccurrenceKey(profile: profile, origin: .extra(UUID()))
+        let back = try #require(WorkInterval(start: start.addingTimeInterval(120), end: start.addingTimeInterval(180)))
+        let extra = PlanChange(id: key, reason: "A", operation: .extra("A", 1, back))
+        let source = PlanResolver(profile: profile, zone: zone, versions: [rule], changes: [extra])
+        #expect(try source.resolve(in: window).periods.map(\.span.start) == [start])
+        #expect(try source.firstStart(onOrAfter: window.start, excluding: { _ in false })?.span.start == start)
+        #expect(try source.firstStart(onOrAfter: window.end, excluding: { _ in false })?.id == key)
+    }
+
     @Test func midnightRollbackAssignsOnlyTheRepeatedMinutesToThePreviousMonth() throws {
         let zone = "America/St_Johns"
         let clock = try WorkCalendar(timeZone: #require(TimeZone(identifier: zone)))

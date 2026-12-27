@@ -337,6 +337,48 @@ struct TrackingStoreTests {
         #expect(copy == original)
     }
 
+    @Test func longSparsePreviewFindsAnInteriorConflictBeyondItsFirstPage() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(0)
+        _ = try await db.commit(.save(profile), revision: 0)
+        var prefs = Preferences()
+        prefs.modules = [.schedule]
+        var state = try await db.commit(.configure(prefs), revision: 1)
+        let origin = Date(timeIntervalSinceReferenceDate: 0)
+        let first = OccurrenceKey(profile: profile.id, origin: .extra(UUID()))
+        for (start, end) in [(50,500), (500,510), (480,490)] {
+            let editor = try await db.editor(for: profile.id)
+            let span = try #require(WorkInterval(start: origin.addingTimeInterval(Double(start * 86400)),
+                                                end: origin.addingTimeInterval(Double(end * 86400))))
+            let key = start == 50 ? first : OccurrenceKey(profile: profile.id, origin: .extra(UUID()))
+            let item = PlanChange(id: key, reason: "A", operation: .extra("X", 1, span))
+            let command = TrackingCommand(policy: editor.policy, operation: .exception(item),
+                                          conflictsAccepted: start == 480)
+            let saved = try await db.perform(command, revision: state.revision)
+            state = saved.state
+            #expect(saved.snapshot.periods.map(\.id) == [first])
+            #expect(saved.snapshot.conflicts.contains(first) == (start == 480))
+        }
+    }
+
+    @Test func invalidExceptionCannotEnterPreviewOrReplaceTheDatabase() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(0)
+        let initial = try await db.commit(.save(profile), revision: 0)
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        let span = try #require(WorkInterval(start: now, end: now.addingTimeInterval(253_000_000_000)))
+        let key = OccurrenceKey(profile: profile.id, origin: .extra(UUID()))
+        let item = PlanChange(id: key, reason: "A", operation: .extra("N", 1, span))
+        let bytes = try WorkArchive.encode(initial) { emit in
+            try emit(.exception(ExceptionRecord(change: item, modified: now, revision: 1, retired: false)))
+        }
+        await #expect(throws: PlanError.invalidChange) { try await db.report(bytes) }
+        await #expect(throws: PlanError.invalidChange) { try await db.restore(bytes, revision: initial.revision) }
+        let reopened = try await store(0)
+        let read = try await reopened.refreshTracking()
+        #expect(read.state == initial && read.snapshot.periods.isEmpty)
+    }
+
     @Test func unreachableDateBeyondSnapshotFailsBothSaveAndRestore() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let db = try await store(0)

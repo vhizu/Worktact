@@ -131,8 +131,12 @@ struct ExceptionRecord: Codable, Equatable, Sendable {
         else { throw PlanError.invalidChange }
         switch (change.id.origin,change.operation) {
         case (.rule,.absence): break
-        case let (.extra,.extra(title, color, _)), let (.rule,.replace(title, color, _)):
-            guard color <= 0xffffff, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case let (.extra,.extra(title, color, span)), let (.rule,.replace(title, color, span)):
+            let clock = WorkCalendar(timeZone: .gmt)
+            guard color <= 0xffffff, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  abs(span.start.timeIntervalSinceReferenceDate) < 1e12,
+                  abs(span.end.timeIntervalSinceReferenceDate) < 1e12,
+                  (try? clock.civilBounds(in: span)) != nil
             else { throw PlanError.invalidChange }
         default: throw PlanError.invalidChange
         }

@@ -90,7 +90,7 @@ extension TrackingWriter {
         guard start.timeIntervalSinceReferenceDate < 1e12, clock.localDay(containing: start) != nil else { return [] }
         if clock.localDay(containing: end) == nil {
             guard let last = LocalDay(year: 9999, month: 12, day: 31) else { throw PlanError.invalidRange }
-            end = try clock.dayInterval(on: last).end.addingTimeInterval(-0.001)
+            end = try clock.dayInterval(on: last).end
         }
         guard let tail = WorkInterval(start: start, end: end) else { return [] }
         let source = try ScheduleDatabase.resolver(policy, range: tail, in: db)
@@ -134,11 +134,11 @@ extension TrackingWriter {
                 }
                 let calendar = WorkCalendar(timeZone: tz)
                 if let next, let day = calendar.localDay(containing: next.span.start) {
-                    let bounds = try calendar.dayInterval(on: day)
-                    if bounds.end > horizon.end {
+                    let coverage = try calendar.coverage(from: day, through: day)
+                    if let bounds = coverage.envelope, bounds.end > horizon.end {
                         let source = try ScheduleDatabase.resolver(policy, range: bounds, in: db)
                         for period in try source.resolve(in: bounds).periods
-                            where period.span.start >= horizon.end && bounds.contains(period.span.start) {
+                            where period.span.start >= horizon.end && coverage.contains(period.span.start) {
                             if try ShiftDatabase.linked(period.id, in: db) == nil { upcoming.append(period) }
                         }
                     }
@@ -169,20 +169,37 @@ extension TrackingWriter {
         // is not necessarily the next visible shift of its own profile.
         var conflicts = data.conflicts
         let shown = Set(upcoming.map(\.id))
-        let targets = IntervalSet(upcoming.compactMap {
-            WorkInterval(start: max(horizon.end, $0.span.start), end: $0.span.end)
-        })
-        for span in targets.spans {
-            var cursor = span.start
-            while cursor < span.end {
-                try Task.checkCancellation()
-                let end = min(cursor.addingTimeInterval(28 * 86400), span.end)
-                guard let window = WorkInterval(start: cursor, end: end) else { throw TrackingError.invalidWindow }
-                if upcoming.contains(where: { $0.span.overlaps(window) && !conflicts.contains($0.id) }) {
-                    let more = try page(for: Set(profiles.keys), range: window)
-                    conflicts.formUnion(more.conflicts.intersection(shown))
+        for item in upcoming where item.span.end > horizon.end && !conflicts.contains(item.id) {
+            try Task.checkCancellation()
+            let start = max(horizon.end, item.span.start)
+            let end = min(start.addingTimeInterval(28 * 86400), item.span.end)
+            guard let window = WorkInterval(start: start, end: end) else { throw TrackingError.invalidWindow }
+            let more = try page(for: Set(profiles.keys), range: window)
+            conflicts.formUnion(more.conflicts.intersection(shown))
+            // The first page catches everything already in progress. For a
+            // longer tail only new starts can add a conflict. Jump to those
+            // instead of resolving all intervening days for every refresh.
+            guard end < item.span.end, !conflicts.contains(item.id) else { continue }
+            for policy in policies.values {
+                let a = end.timeIntervalSinceReferenceDate
+                let b = item.span.end.timeIntervalSinceReferenceDate
+                let key = item.id.storageKey
+                let fact = try Int.fetchOne(db, sql: """
+                    SELECT 1 FROM actualShift INDEXED BY actual_by_end
+                    WHERE profile=? AND status='finished' AND finish>? AND begin<? AND occurrence IS NOT ?
+                    UNION ALL
+                    SELECT 1 FROM actualShift INDEXED BY actual_open
+                    WHERE profile=? AND status='working' AND begin<? AND (deadline IS NULL OR deadline>?)
+                        AND occurrence IS NOT ?
+                    LIMIT 1
+                    """, arguments: [policy.profile,a,b,key,policy.profile,b,a,key])
+                if fact != nil { conflicts.insert(item.id); break }
+                if let next = try editable(policy).firstStart(onOrAfter: end, excluding: { $0 == item.id }),
+                   next.span.start < item.span.end {
+                    conflicts.insert(item.id)
+                    if shown.contains(next.id) { conflicts.insert(next.id) }
+                    break
                 }
-                cursor = end
             }
         }
         return TrackingSnapshot(policies: policies, shifts: Array(facts.values), periods: upcoming,
