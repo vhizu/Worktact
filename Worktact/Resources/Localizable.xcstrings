@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Загрузка фотографии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка фотографии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading photo"
+          }
+        }
+      }
+    },
     "Открыть связанные смены": {
       "extractionState": "manual",
       "localizations": {

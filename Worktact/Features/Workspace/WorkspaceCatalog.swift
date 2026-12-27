@@ -96,12 +96,7 @@ struct WorkspaceAttachmentPicker: View {
         Section("Фотографии") {
             ForEach(files, id: \.self) { id in
                 VStack(alignment: .leading, spacing: Mono.Space.small) {
-                    if let image = adapter?.thumbnail(id) {
-                        image.resizable().scaledToFit().frame(maxHeight: 240)
-                            .accessibilityLabel("Прикреплённая фотография")
-                    } else {
-                        MonoWarning("Предпросмотр недоступен. Ссылка на фотографию сохранена.")
-                    }
+                    FormPhotoPreview(id: id, preview: adapter?.preview, thumbnail: adapter?.thumbnail, height: 240)
                     Button("Убрать фотографию", systemImage: "minus.circle", role: .destructive) {
                         remove = id
                     }

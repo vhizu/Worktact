@@ -18,7 +18,9 @@ final class WorkspacePhotoSession {
     @ObservationIgnored private let cache = NSCache<NSUUID, Slot>()
     @ObservationIgnored private let previews = NSCache<NSUUID, UIImage>()
     @ObservationIgnored private let worker = ThumbnailWorker()
-    @ObservationIgnored private var jobs: [UUID: Task<Void, Never>] = [:]
+    /// Retain unresolved slots across redraws. Eviction from the image cache
+    /// must not strand a spinner or automatically repeat a failed read.
+    @ObservationIgnored private var unresolved: [UUID: Slot] = [:]
 
     init(profile: UUID, read: (@Sendable (UUID, UUID) async throws -> Data?)? = nil) {
         self.profile = profile
@@ -40,8 +42,12 @@ final class WorkspacePhotoSession {
                     guard let self else { return .cancelled }
                     return await self.choose(preview: purpose == .preview)
                 },
-                thumbnail: { [weak self] id in self?.thumbnail(id, includePreview: true) }
-            )
+                thumbnail: { [weak self] id in self?.thumbnail(id, includePreview: true) },
+                preview: { [weak self] id in
+                    self?.preview(id, includePreview: true) ?? .unavailable(retry: nil)
+                }
+            ),
+            preview: { [weak self] id in self?.preview(id) ?? .unavailable(retry: nil) }
         )
     }
 
@@ -65,6 +71,7 @@ final class WorkspacePhotoSession {
     func discardDrafts() {
         draftGeneration = UUID()
         cancel()
+        resetRequests()
         for id in staged.keys { cache.removeObject(forKey: id as NSUUID) }
         staged.removeAll()
         previews.removeAllObjects()
@@ -80,9 +87,13 @@ final class WorkspacePhotoSession {
         resetCache()
     }
 
+    private func resetRequests() {
+        for slot in unresolved.values { slot.job?.cancel() }
+        unresolved.removeAll()
+    }
+
     private func resetCache() {
-        for task in jobs.values { task.cancel() }
-        jobs.removeAll()
+        resetRequests()
         cache.removeAllObjects()
     }
 
@@ -100,7 +111,10 @@ final class WorkspacePhotoSession {
 
     @MainActor @Observable
     fileprivate final class Slot {
-        var image: Image?
+        var state = PhotoThumbnailState.loading
+        @ObservationIgnored var job: Task<Void, Never>?
+        @ObservationIgnored var attempt = UUID()
+        @ObservationIgnored var allowsPullRetry = true
     }
 
     private actor ThumbnailWorker {
@@ -110,39 +124,69 @@ final class WorkspacePhotoSession {
         }
     }
 
-    private func thumbnail(_ id: UUID, includePreview: Bool = false) -> Image? {
-        guard live else { return nil }
+    private func preview(_ id: UUID, includePreview: Bool = false) -> PhotoThumbnailState {
+        guard live else { return .unavailable(retry: nil) }
         _ = revision
-        if includePreview, let preview = previews.object(forKey: id as NSUUID) {
-            return Image(uiImage: preview)
+        if let preview = previews.object(forKey: id as NSUUID) {
+            return includePreview ? .ready(Image(uiImage: preview)) : .unavailable(retry: nil)
         }
-        if let slot = cache.object(forKey: id as NSUUID) { return slot.image }
-        let local = staged[id] ?? saved[id]
-        guard local != nil || read != nil else { return nil }
+        if let slot = unresolved[id] ?? cache.object(forKey: id as NSUUID) { return slot.state }
+        guard staged[id] != nil || saved[id] != nil || read != nil else { return .unavailable(retry: nil) }
         let slot = Slot()
-        cache.setObject(slot, forKey: id as NSUUID)
-        let job = UUID()
-        jobs[job] = Task { @MainActor [weak self, weak slot, worker, read, profile] in
-            defer {
-                self?.jobs[job] = nil
-                if let self, let slot, slot.image == nil, self.cache.object(forKey: id as NSUUID) === slot {
-                    self.cache.removeObject(forKey: id as NSUUID)
-                }
+        unresolved[id] = slot
+        start(id, slot: slot)
+        return slot.state
+    }
+
+    /// Legacy consumers poll for an optional Image. A later poll may request
+    /// one recovery attempt. The state-aware views never use this path.
+    private func thumbnail(_ id: UUID, includePreview: Bool = false) -> Image? {
+        switch preview(id, includePreview: includePreview) {
+        case .ready(let image): return image
+        case .loading: return nil
+        case .unavailable(let retry):
+            if let retry, let slot = unresolved[id], slot.allowsPullRetry {
+                slot.allowsPullRetry = false
+                Task { @MainActor in retry() }
             }
-            guard slot != nil, self?.live == true, !Task.isCancelled else { return }
-            let bytes: Data
-            if let local { bytes = local }
-            else {
-                guard let read, let loaded = try? await read(profile, id),
-                      !Task.isCancelled, slot != nil, self?.live == true else { return }
-                bytes = loaded
-            }
-            let result = try? await worker.make(bytes)
-            guard let result, let self, self.live, let slot, !Task.isCancelled,
-                  self.cache.object(forKey: id as NSUUID) === slot else { return }
-            slot.image = Image(uiImage: UIImage(cgImage: result))
+            return nil
         }
-        return slot.image
+    }
+
+    private func start(_ id: UUID, slot: Slot) {
+        let local = staged[id] ?? saved[id]
+        let attempt = UUID()
+        slot.attempt = attempt
+        slot.job = Task { @MainActor [weak self, weak slot, worker, read, profile] in
+            guard slot != nil, self?.live == true, !Task.isCancelled else { return }
+            do {
+                let bytes: Data
+                if let local { bytes = local }
+                else {
+                    guard let read, let loaded = try await read(profile, id) else { throw JournalIssue.missingLink }
+                    bytes = loaded
+                }
+                try Task.checkCancellation()
+                let result = try await worker.make(bytes)
+                guard !Task.isCancelled, let self, self.live, let slot,
+                      self.unresolved[id] === slot, slot.attempt == attempt else { return }
+                slot.job = nil
+                self.unresolved[id] = nil
+                self.cache.setObject(slot, forKey: id as NSUUID)
+                slot.state = .ready(Image(uiImage: UIImage(cgImage: result)))
+            } catch {
+                guard !Task.isCancelled, let self, self.live, let slot,
+                      self.unresolved[id] === slot, slot.attempt == attempt else { return }
+                slot.job = nil
+                slot.state = .unavailable(retry: { [weak self, weak slot] in
+                    guard let self, self.live, let slot, self.unresolved[id] === slot,
+                          slot.attempt == attempt, case .unavailable = slot.state else { return }
+                    slot.allowsPullRetry = false
+                    slot.state = .loading
+                    self.start(id, slot: slot)
+                })
+            }
+        }
     }
 
     private enum Resolution: Sendable {
@@ -222,7 +266,7 @@ final class WorkspacePhotoSession {
         } else {
             staged[key] = result.data
             let slot = Slot()
-            slot.image = Image(uiImage: thumbnail)
+            slot.state = .ready(Image(uiImage: thumbnail))
             cache.setObject(slot, forKey: key as NSUUID)
         }
         return key

@@ -227,3 +227,216 @@ struct WorkspaceJPEGTests {
         #expect(session.access.thumbnail(id) == nil)
     }
 }
+
+// The fixtures below exercise only synthetic memory-backed reads.
+extension WorkspaceJPEGTests {
+    private actor PreviewSource {
+        enum Output: Sendable {
+            case missing, rejected, bytes(Data)
+        }
+
+        private var script: [Output]
+        private(set) var attempts = 0
+        private(set) var keys: [UUID] = []
+
+        init(_ script: [Output]) { self.script = script }
+
+        func read(_ id: UUID) throws -> Data? {
+            attempts += 1
+            keys.append(id)
+            guard !script.isEmpty else { throw StoreFailure.invalid }
+            switch script.removeFirst() {
+            case .missing: return nil
+            case .rejected: throw StoreFailure.damaged
+            case .bytes(let data): return data
+            }
+        }
+    }
+
+    private actor DelayedPreviewSource {
+        private var gate: CheckedContinuation<Void, Never>?
+        private var released = false
+        private(set) var cancelled: Bool?
+        var waiting: Bool { gate != nil }
+
+        func fetch(_ bytes: Data) async -> Data {
+            if !released { await withCheckedContinuation { gate = $0 } }
+            cancelled = Task.isCancelled
+            return bytes
+        }
+
+        func release() {
+            released = true
+            gate?.resume()
+            gate = nil
+        }
+    }
+
+    private enum PreviewTestError: Error { case missingAdapter, timedOut, missingRetry }
+
+    @MainActor private func settled(
+        _ read: @MainActor () -> PhotoThumbnailState?
+    ) async throws -> PhotoThumbnailState {
+        for _ in 0..<200 {
+            guard let state = read() else { throw PreviewTestError.missingAdapter }
+            switch state {
+            case .loading: try await Task.sleep(for: .milliseconds(25))
+            case .ready, .unavailable: return state
+            }
+        }
+        throw PreviewTestError.timedOut
+    }
+
+    @MainActor private func failedPreview(
+        _ read: @MainActor () -> PhotoThumbnailState?
+    ) async throws -> @MainActor () -> Void {
+        guard case .unavailable(let retry?) = try await settled(read) else { throw PreviewTestError.missingRetry }
+        return retry
+    }
+
+    @Test @MainActor func damagedPreviewStaysUnavailableUntilOneExplicitRetryForBothViews() async throws {
+        let id = UUID()
+        let owner = UUID()
+        let bytes = try await WorkspaceJPEG.encode(pixels(), turns: 0).data
+        let source = PreviewSource([.bytes(Data([0xff, 0xd8, 0x00])), .bytes(bytes)])
+        let session = WorkspacePhotoSession(profile: owner) { profile, key in
+            guard profile == owner else { throw StoreFailure.invalid }
+            return try await source.read(key)
+        }
+        let access = session.access
+        guard case .loading? = access.preview?(id), case .loading? = access.forms?.preview?(id) else {
+            Issue.record("The two consumers must share the pending read")
+            return
+        }
+        let retry = try await failedPreview { access.forms?.preview?(id) }
+        for _ in 0..<50 {
+            guard case .unavailable? = access.preview?(id), case .unavailable? = access.forms?.preview?(id) else {
+                Issue.record("Rendering a failed thumbnail restarted the read")
+                return
+            }
+        }
+        #expect(await source.attempts == 1)
+        retry()
+        retry()
+        guard case .loading? = access.preview?(id) else {
+            Issue.record("Retry did not return to loading")
+            return
+        }
+        guard case .ready = try await settled({ access.preview?(id) }),
+              case .ready? = access.forms?.preview?(id) else {
+            Issue.record("A repaired image did not reach both consumers")
+            return
+        }
+        #expect(await source.keys == [id, id])
+        #expect(session.staged.isEmpty)
+        #expect(access.thumbnail(id) != nil)
+    }
+
+    @Test @MainActor func thrownAndMissingReadsNeedFreshRetryActions() async throws {
+        let key = UUID()
+        let bytes = try await WorkspaceJPEG.encode(pixels(), turns: 0).data
+        let source = PreviewSource([.rejected, .missing, .bytes(bytes)])
+        let session = WorkspacePhotoSession(profile: UUID()) { _, id in try await source.read(id) }
+        let access = session.access
+        let first = try await failedPreview { access.preview?(key) }
+        first()
+        let second = try await failedPreview { access.forms?.preview?(key) }
+        first()
+        guard case .unavailable? = access.preview?(key) else {
+            Issue.record("An old action was used for a different attempt")
+            return
+        }
+        #expect(await source.attempts == 2)
+        second()
+        guard case .ready = try await settled({ access.forms?.preview?(key) }) else {
+            Issue.record("The newest retry action did not load the image")
+            return
+        }
+        #expect(await source.keys == [key, key, key])
+    }
+
+    @Test @MainActor func aFailedDraftCannotRetryIntoTheNextDraftOrRevokedSession() async throws {
+        let key = UUID()
+        let source = PreviewSource([.missing, .rejected])
+        let session = WorkspacePhotoSession(profile: UUID()) { _, id in try await source.read(id) }
+        let access = session.access
+        let expired = try await failedPreview { access.preview?(key) }
+        session.discardDrafts()
+        let current = try await failedPreview { access.forms?.preview?(key) }
+        expired()
+        guard case .unavailable? = access.preview?(key) else {
+            Issue.record("An earlier draft controlled a new draft")
+            return
+        }
+        session.clear()
+        current()
+        guard case .unavailable(nil)? = access.preview?(key),
+              case .unavailable(nil)? = access.forms?.preview?(key) else {
+            Issue.record("A revoked session offered another read")
+            return
+        }
+        #expect(await source.attempts == 2)
+        #expect(session.staged.isEmpty)
+    }
+
+    @Test @MainActor func stagedAndTrialPreviewsRespectDiscardAndCommit() async throws {
+        let session = WorkspacePhotoSession(profile: UUID())
+        let access = session.access
+        let image = try await WorkspaceJPEG.encode(pixels(), turns: 0)
+        let trial = try #require(session.stage(image, for: session.profile, preview: true))
+        let draft = try #require(session.stage(image, for: session.profile, preview: false))
+        let saved = try #require(session.stage(image, for: session.profile, preview: false))
+        guard case .ready? = access.forms?.preview?(trial), case .unavailable(nil)? = access.preview?(trial),
+              case .ready? = access.preview?(draft), case .ready? = access.forms?.preview?(saved) else {
+            Issue.record("Preview or staging scope was lost")
+            return
+        }
+        session.markSaved([saved])
+        session.discardDrafts()
+        guard case .unavailable(nil)? = access.forms?.preview?(trial),
+              case .unavailable(nil)? = access.preview?(draft),
+              case .ready? = access.preview?(saved) else {
+            Issue.record("Discard did not isolate staged, transient and committed images")
+            return
+        }
+        session.clear()
+        guard case .unavailable(nil)? = access.forms?.preview?(saved) else {
+            Issue.record("A cached image survived revocation")
+            return
+        }
+    }
+
+    @Test @MainActor func lateValidImageCannotReplaceANewerFailureOrSurviveRevocation() async throws {
+        let key = UUID()
+        let data = try await WorkspaceJPEG.encode(pixels(), turns: 0).data
+        for revoke in [false, true] {
+            let source = DelayedPreviewSource()
+            let session = WorkspacePhotoSession(profile: UUID()) { _, _ in await source.fetch(data) }
+            let access = session.access
+            guard case .loading? = access.preview?(key) else {
+                Issue.record("Expected a pending read")
+                return
+            }
+            for _ in 0..<200 {
+                if await source.waiting { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let started = await source.waiting
+            if revoke { session.clear() }
+            else { session.load([key: Data([0, 1])]) }
+            await source.release()
+            #expect(started)
+            for _ in 0..<200 {
+                if await source.cancelled != nil { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(await source.cancelled == true)
+            let status = try await settled { access.forms?.preview?(key) }
+            guard case .unavailable(let retry) = status else {
+                Issue.record("A cancelled read installed stale pixels")
+                return
+            }
+            #expect((retry == nil) == revoke)
+        }
+    }
+}

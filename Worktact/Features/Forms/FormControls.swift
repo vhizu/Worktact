@@ -8,6 +8,50 @@ struct FormPhotoAccess {
 
     let choose: @MainActor (Purpose, UUID) async -> Outcome
     var thumbnail: (@MainActor (UUID) -> Image?)? = nil
+    var preview: (@MainActor (UUID) -> PhotoThumbnailState)? = nil
+}
+
+enum PhotoThumbnailState {
+    case loading
+    case ready(Image)
+    case unavailable(retry: (@MainActor () -> Void)?)
+}
+
+/// Reading a preview never mutates the attachment reference or opens a picker.
+/// Older hosts may only have a synchronous thumbnail, with no retry capability.
+struct FormPhotoPreview: View {
+    let id: UUID
+    let preview: (@MainActor (UUID) -> PhotoThumbnailState)?
+    let thumbnail: (@MainActor (UUID) -> Image?)?
+    let height: CGFloat
+
+    private var state: PhotoThumbnailState {
+        if let preview { return preview(id) }
+        if let image = thumbnail?(id) { return .ready(image) }
+        return .unavailable(retry: nil)
+    }
+
+    var body: some View {
+        switch state {
+        case .loading:
+            MonoLoading(title: "Загрузка фотографии")
+                .accessibilityIdentifier("workspace.photo.loading")
+        case .ready(let image):
+            image.resizable().scaledToFit().frame(maxHeight: height)
+                .accessibilityLabel("Прикреплённая фотография")
+                .accessibilityIdentifier("workspace.photo.ready")
+                .privacySensitive()
+        case .unavailable(let retry):
+            MonoWarning("Предпросмотр недоступен. Ссылка на фотографию сохранена.")
+                .accessibilityIdentifier("workspace.photo.unavailable")
+            if let retry {
+                Button("Повторить загрузку", systemImage: "arrow.clockwise") { retry() }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: Mono.minimumTarget)
+                    .accessibilityIdentifier("workspace.photo.retry")
+            }
+        }
+    }
 }
 
 extension FormControlKind {
@@ -180,12 +224,7 @@ struct FormValueControl: View {
 
     @ViewBuilder private var photoControl: some View {
         if case .photo(let id) = input.selection {
-            if let preview = photos?.thumbnail?(id) {
-                preview.resizable().scaledToFit().frame(maxHeight: 200)
-                    .accessibilityLabel("Прикреплённая фотография")
-            } else {
-                Label("Фотография прикреплена", systemImage: "photo")
-            }
+            FormPhotoPreview(id: id, preview: photos?.preview, thumbnail: photos?.thumbnail, height: 200)
         }
         if let photos {
             if picking == field.id {
