@@ -22,6 +22,10 @@ Open the unchanged saved record and choose the separate transfer action. Review 
 
 ## Export and integration
 
+Each catalog item has a durable UUID. Objects can also carry a user-entered inventory code. It can be reused and does not identify a row for updates or linked history. A record keeps the name, code, UUID and revision selected at entry time. Older entries without a code stay blank even if the object later receives one. Duplicate and historical labels show an ID in the journal. Full labels and ID prefixes of eight or more characters can be searched. Use linked history to select one object across renames. A free-text name remains separate.
+
+CSV includes the snapshotted inventory code in the object_code column and the stable link in object_id. Treat codes as text when opening the file in a spreadsheet, especially when leading zeros matter. Formula protection uses the same escaping as record text.
+
 Build `FormTable` from distinct snapshots for a selected range. It preserves input order and separates revisions even when a field ID survives. Feed one entry at a time. Include journal, profile, template and version identifiers in the common export columns so a row of optional blank answers remains attributable. Treat all returned cells and headings as untrusted text and apply spreadsheet formula protection and CSV escaping downstream. Attachment references require a separate archive.
 
 WorkspaceWriter checks ownership and expected versions before committing. WorkspaceLedger reads each revision, including old field definitions. Attachment writes stage a fresh sanitized photo and a recovery marker before linking the event. An uncommitted entry keeps its files in the current editing session. Full backup includes the referenced images. Journal CSV contains references.
