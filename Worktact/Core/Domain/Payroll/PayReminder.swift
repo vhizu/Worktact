@@ -1,0 +1,64 @@
+import Foundation
+
+/// A reminder belongs to a pay schedule, not a posting. No amount, name,
+/// purpose or payment state enters the system request identifier.
+struct PayReminder: Sendable, Identifiable, Equatable {
+    let profile: UUID
+    let calendar: UUID
+    let rule: UUID
+    let due: LocalDay
+    let fire: Date
+
+    var id: String {
+        "worktact.pay." + profile.uuidString + "." + calendar.uuidString + "." +
+        rule.uuidString + ".\(due.year)-\(due.month)-\(due.day)"
+    }
+
+    struct Batch: Sendable, Equatable {
+        enum Warning: Equatable, Sendable {
+            case gap(UUID, LocalDay)
+            case repeated(UUID, LocalDay, chosen: Date)
+        }
+        var requests: [PayReminder] = []
+        var warnings: [Warning] = []
+    }
+
+    /// Walk candidate due days, not the interval from the original anchor.
+    /// Several short periods can share the very same monthly payment date.
+    /// Schedule only one generic alert per rule on such a day.
+    static func project(_ calendar: PayPeriodCalendar, profile: UUID, now: Date,
+                        until: Date, capacity: Int) throws -> Batch {
+        guard capacity >= 0, let window = WorkInterval(start: now, end: until),
+              window.seconds <= 366 * 86_400 else {
+            throw PayPeriodCalendar.Problem.invalidDate
+        }
+        let rules = calendar.payments.filter { $0.reminder != nil }
+        guard capacity > 0, !rules.isEmpty else { return Batch() }
+        let clock = try PayPostingTime.clock(calendar.zone)
+        let days = try clock.civilBounds(in: window)
+        var day = days.lowerBound
+        var batch = Batch()
+        while day <= days.upperBound {
+            try Task.checkCancellation()
+            for rule in rules {
+                guard let time = rule.reminder, try calendar.hasDueDate(rule, on: day) else { continue }
+                do {
+                    let moment = try clock.resolve(time, on: day)
+                    guard moment.date > now && moment.date < until else { continue }
+                    if moment.secondOccurrence != nil {
+                        batch.warnings.append(.repeated(rule.id, day, chosen: moment.date))
+                    }
+                    batch.requests.append(Self(profile: profile, calendar: calendar.id, rule: rule.id,
+                                               due: day, fire: moment.date))
+                } catch WorkCalendar.ResolutionError.nonexistentTime, WorkCalendar.ResolutionError.nonexistentDay {
+                    batch.warnings.append(.gap(rule.id, day))
+                }
+            }
+            guard day < days.upperBound, let next = day.adding(days: 1) else { break }
+            day = next
+        }
+        batch.requests.sort { $0.fire != $1.fire ? $0.fire < $1.fire : $0.id < $1.id }
+        batch.requests = Array(batch.requests.prefix(capacity))
+        return batch
+    }
+}
