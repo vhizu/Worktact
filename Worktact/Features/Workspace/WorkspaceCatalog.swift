@@ -1,0 +1,147 @@
+import SwiftUI
+
+struct WorkspaceItemSheet: View {
+    let snapshot: WorkspaceSnapshot
+    let kind: JournalReference.Kind
+    let previous: JournalItem?
+    let attachments: WorkspaceAttachments?
+    let save: WorkspaceSave
+    @State private var id: UUID
+    @State private var detail: JournalItem.Detail
+    @State private var archived: Bool
+    @State private var picking = false
+
+    init(
+        snapshot: WorkspaceSnapshot, kind: JournalReference.Kind, previous: JournalItem?,
+        attachments: WorkspaceAttachments?, save: @escaping WorkspaceSave
+    ) {
+        self.snapshot = snapshot
+        self.kind = kind
+        self.previous = previous
+        self.attachments = attachments
+        self.save = save
+        _id = State(initialValue: previous?.id ?? UUID())
+        _detail = State(initialValue: previous?.detail ?? .init(title: ""))
+        _archived = State(initialValue: previous?.archived ?? false)
+    }
+
+    private var title: LocalizedStringKey { kind == .object ? "Карточка объекта" : "Категория журнала" }
+    private var changed: Bool {
+        detail != (previous?.detail ?? .init(title: "")) || archived != (previous?.archived ?? false)
+    }
+
+    private func change() throws -> WorkspaceChange {
+        let item: JournalItem
+        if let previous {
+            item = try previous.updating(detail, archived: archived, expected: previous.revision)
+        } else {
+            item = try JournalItem(id: id, profile: snapshot.profile, kind: kind, detail: detail)
+        }
+        return .catalog(previous: previous, value: item)
+    }
+
+    var body: some View {
+        MonoEditorSheet(title, hasChanges: changed, isValid: !picking && (try? change()) != nil,
+                        keyboardDone: { workspaceDismissKeyboard() }) {
+            do { return await save(try change()) }
+            catch { return WorkspaceProblem.explain(error).message }
+        } content: {
+            Section {
+                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
+                MonoField("Название", text: $detail.title,
+                          issue: !changed || detail.title.isFormLabel ? nil : FormInputIssue.title.message)
+                    .accessibilityIdentifier("workspace.item.title")
+                if kind == .object {
+                    MonoField("Группа объекта", text: Binding(
+                        get: { detail.group ?? "" }, set: { detail.group = $0.isEmpty ? nil : $0 }
+                    ), issue: detail.group?.isFormLabel == false ? FormInputIssue.title.message : nil)
+                }
+                MonoField("Описание", text: $detail.notes)
+                if detail.notes.utf8.contains(0) { MonoWarning("Проверьте текст описания.") }
+            }
+            .disabled(previous?.archived == true)
+            if kind == .object {
+                WorkspaceFiles(owner: .object(id), adapter: attachments, files: $detail.files, picking: $picking)
+                    .disabled(previous?.archived == true)
+            }
+            if let previous {
+                Section {
+                    Toggle("В архиве", isOn: $archived)
+                    if previous.archived {
+                        MonoNotice(.info, "Сначала верните карточку из архива и сохраните её. Затем можно изменить данные.")
+                    } else if archived {
+                        MonoWarning("Карточка исчезнет из списка для новых записей. История сохранится.")
+                    } else {
+                        Text("После переименования прежние записи сохранят старое название.")
+                            .font(Mono.detail).foregroundStyle(Mono.muted)
+                    }
+                    LabeledContent("Версия") { Text(previous.revision, format: .number) }
+                }
+            }
+        }
+        .disabled(picking)
+        .interactiveDismissDisabled(changed || picking)
+    }
+}
+
+struct WorkspaceFiles: View {
+    let owner: WorkspaceAttachments.Owner
+    let adapter: WorkspaceAttachments?
+    @Binding var files: [UUID]
+    @Binding var picking: Bool
+    @State private var remove: UUID?
+    @State private var failure: LocalizedStringKey?
+
+    var body: some View {
+        Section("Фотографии") {
+            ForEach(files, id: \.self) { id in
+                VStack(alignment: .leading, spacing: Mono.Space.small) {
+                    if let image = adapter?.thumbnail(id) {
+                        image.resizable().scaledToFit().frame(maxHeight: 240)
+                            .accessibilityLabel("Прикреплённая фотография")
+                    } else {
+                        MonoWarning("Предпросмотр недоступен. Ссылка на фотографию сохранена.")
+                    }
+                    Button("Убрать фотографию", systemImage: "minus.circle", role: .destructive) {
+                        remove = id
+                    }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: Mono.minimumTarget)
+                }
+            }
+            if let adapter {
+                if picking { MonoLoading(title: "Выбор фотографии") }
+                else {
+                    Button("Добавить фотографию", systemImage: "photo.badge.plus") { choose(adapter) }
+                }
+            } else {
+                Text("Выбор фотографий недоступен.").font(Mono.detail).foregroundStyle(Mono.muted)
+            }
+            if let failure { MonoNotice(.error, failure) }
+        }
+        .confirmationDialog("Убрать фотографию из черновика?", isPresented: Binding(
+            get: { remove != nil }, set: { if !$0 { remove = nil } }
+        ), titleVisibility: .visible, presenting: remove) { id in
+            Button("Убрать фотографию", role: .destructive) { files.removeAll { $0 == id } }
+            Button("Отмена", role: .cancel) {}
+        } message: { _ in
+            Text("Файл в прежних версиях останется без изменений.")
+        }
+    }
+
+    private func choose(_ adapter: WorkspaceAttachments) {
+        guard !picking else { return }
+        picking = true
+        failure = nil
+        Task { @MainActor in
+            defer { picking = false }
+            switch await adapter.choose(owner) {
+            case .cancelled: break
+            case .selected(let id):
+                if files.contains(id) { failure = "Фотография уже добавлена." }
+                else { files.append(id) }
+            case .failure(let message): failure = message
+            }
+        }
+    }
+}
