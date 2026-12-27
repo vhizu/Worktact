@@ -97,6 +97,7 @@ struct WorkspaceSurface: View {
                 ProgressView()
             }
         }
+        .environment(\.workspaceHistory, storage as? any WorkspaceHistory)
         .task(id: Request(generation: generation, retry: retry, profile: owner)) {
             if owner != connection.photos.profile {
                 connection.photos.clear()

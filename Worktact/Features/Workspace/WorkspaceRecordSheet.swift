@@ -8,7 +8,8 @@ struct WorkspaceRecordSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
-    let snapshot: WorkspaceSnapshot
+    let presentation: WorkspaceSheet
+    private var snapshot: WorkspaceSnapshot { presentation.snapshot }
     let attachments: WorkspaceAttachments?
     let save: WorkspaceSave
     @State private var initial: WorkspaceRecordDraft
@@ -24,13 +25,13 @@ struct WorkspaceRecordSheet: View {
     @State private var deleteFailure: LocalizedStringKey?
 
     init(
-        snapshot: WorkspaceSnapshot, previous: JournalRecord?, shift: UUID?,
+        presentation: WorkspaceSheet, previous: JournalRecord?, shift: UUID?,
         initialForm: FormTemplate?, now: Date, attachments: WorkspaceAttachments?,
         save: @escaping WorkspaceSave
     ) {
-        let initial = WorkspaceRecordDraft(previous: previous, zone: snapshot.zone, shift: shift, now: now)
+        let initial = WorkspaceRecordDraft(previous: previous, zone: presentation.snapshot.zone, shift: shift, now: now)
         _initial = State(initialValue: initial)
-        self.snapshot = snapshot
+        self.presentation = presentation
         self.attachments = attachments
         self.save = save
         _draft = State(initialValue: initial)
@@ -83,14 +84,8 @@ struct WorkspaceRecordSheet: View {
     private var context: some View {
         Section {
             LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
-            Picker("Смена", selection: $draft.value.shift) {
-                Text("Вне смены").tag(nil as UUID?)
-                if let old = draft.original?.draft.shift, !snapshot.shifts.contains(where: { $0.id == old }) {
-                    Text("Исходная смена").tag(Optional(old))
-                }
-                ForEach(snapshot.shifts) { row in Text(verbatim: row.title).tag(Optional(row.id)) }
-            }
-                .accessibilityIdentifier("workspace.record.shift")
+            WorkspaceShiftPicker(presentation: presentation, selection: $draft.value.shift,
+                                 filtering: false, original: draft.original?.draft.shift)
             WorkspaceInstantControl(date: $draft.value.occurred, invalid: $draft.invalidDate, zone: draft.zone)
         }
     }

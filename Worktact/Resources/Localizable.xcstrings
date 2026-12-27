@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Все смены": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все смены"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All shifts"
+          }
+        }
+      }
+    },
+    "Смен нет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смен нет."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No shifts."
+          }
+        }
+      }
+    },
     "Часовой пояс профиля": {
       "extractionState": "manual",
       "localizations": {

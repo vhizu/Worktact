@@ -17,9 +17,7 @@ struct ArchivedRecord: View {
                 LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
                 if let shift = draft.shift {
                     LabeledContent("Смена") {
-                        if let row = snapshot.shifts.first(where: { $0.id == shift }) {
-                            Text(verbatim: row.title)
-                        } else { Text("Исходная смена") }
+                        WorkspaceShiftLabel(snapshot: snapshot, id: shift)
                     }
                 } else {
                     Text("Вне смены")

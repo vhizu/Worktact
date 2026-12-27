@@ -9,16 +9,17 @@ func workspaceDismissKeyboard() {
 struct WorkspaceFilterSheet: View {
     @State private var draft: WorkspaceFilters
     @Environment(\.locale) private var locale
-    let snapshot: WorkspaceSnapshot
+    let presentation: WorkspaceSheet
+    private var snapshot: WorkspaceSnapshot { presentation.snapshot }
     let original: WorkspaceFilters
     let now: Date
     let apply: @MainActor (WorkspaceFilters) -> LocalizedStringKey?
 
     init(
-        snapshot: WorkspaceSnapshot, filters: WorkspaceFilters, now: Date,
+        presentation: WorkspaceSheet, filters: WorkspaceFilters, now: Date,
         apply: @escaping @MainActor (WorkspaceFilters) -> LocalizedStringKey?
     ) {
-        self.snapshot = snapshot
+        self.presentation = presentation
         original = filters
         _draft = State(initialValue: filters)
         self.now = now
@@ -67,10 +68,7 @@ struct WorkspaceFilterSheet: View {
                     Text("Выбранная смена").tag(WorkspaceFilters.ShiftMode.linked)
                 }
                 if draft.shiftMode == .linked {
-                    Picker("Смена", selection: $draft.shift) {
-                        Text("Выберите смену").tag(nil as UUID?)
-                        ForEach(snapshot.shifts) { row in Text(verbatim: row.title).tag(Optional(row.id)) }
-                    }
+                    WorkspaceShiftPicker(presentation: presentation, selection: $draft.shift, filtering: true)
                     if draft.shift == nil { MonoWarning("Выберите смену.") }
                 }
                 itemPicker(.category, selection: $draft.category, title: "Категория")

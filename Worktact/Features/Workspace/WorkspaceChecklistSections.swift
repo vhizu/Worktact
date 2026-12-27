@@ -1,21 +1,9 @@
 import SwiftUI
 
 struct WorkspaceChecklistSections: View {
-    enum Progress: Hashable { case all, active, completed }
-
     let model: WorkspaceModel
     @State private var archive = false
-    @State private var progress = Progress.all
-
-    private var runs: [ChecklistRun] {
-        model.snapshot.runs.filter { run in
-            switch progress {
-            case .all: true
-            case .active: !run.completed
-            case .completed: run.completed
-            }
-        }
-    }
+    @State private var progress = WorkspaceRunGroup.all
 
     var body: some View {
         Section {
@@ -25,26 +13,21 @@ struct WorkspaceChecklistSections: View {
         }
         Section("Выполнения") {
             Picker("Показать", selection: $progress) {
-                Text("Все").tag(Progress.all)
-                Text("Незавершённые").tag(Progress.active)
-                Text("Завершённые").tag(Progress.completed)
+                Text("Все").tag(WorkspaceRunGroup.all)
+                Text("Незавершённые").tag(WorkspaceRunGroup.active)
+                Text("Завершённые").tag(WorkspaceRunGroup.completed)
             }
-            if runs.isEmpty { Text("Нет выполнений в выбранной группе.").foregroundStyle(Mono.muted) }
-            ForEach(runs) { run in
-                Button { model.open(.run(run, creating: false)) } label: {
-                    VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                        Label {
-                            Text(verbatim: run.version.schema.title).font(Mono.action)
-                        } icon: {
-                            Image(systemName: run.completed ? "checkmark.circle.fill" : "circle")
-                        }
-                        WorkspaceRunCaption(snapshot: model.snapshot, run: run)
-                        WorkspaceProgress(run: run)
+            WorkspaceRunRows(model: model, group: progress) { run in
+                VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                    Label {
+                        Text(verbatim: run.version.schema.title).font(Mono.action)
+                    } icon: {
+                        Image(systemName: run.completed ? "checkmark.circle.fill" : "circle")
                     }
-                    .contentShape(Rectangle())
+                    WorkspaceRunCaption(snapshot: model.snapshot, run: run)
+                    WorkspaceProgress(run: run)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("workspace.run.open")
+                .contentShape(Rectangle())
             }
         }
         Section("Шаблоны чек-листов") {
@@ -133,9 +116,7 @@ private struct WorkspaceRunCaption: View {
             switch run.source {
             case .manual: Text("Запущен вручную")
             case .shift(let id), .prompted(let id):
-                if let shift = snapshot.shifts.first(where: { $0.id == id }) {
-                    Text(verbatim: shift.title)
-                } else { Text("В начале смены") }
+                WorkspaceShiftLabel(snapshot: snapshot, id: id)
             case .scheduled(_, let day):
                 if let date = WorkspaceCivil.date(day) {
                     LabeledContent("По расписанию") { Text(date, style: .date).environment(\.timeZone, .gmt) }

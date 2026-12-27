@@ -62,7 +62,7 @@ struct ArchivedWorkspaceHome: View {
         }
         .sheet(item: $binding.sheet) { presentation in
             if case .filters = presentation.editor {
-                WorkspaceFilterSheet(snapshot: presentation.snapshot, filters: model.filters,
+                WorkspaceFilterSheet(presentation: presentation, filters: model.filters,
                                      now: presentation.initial) { filters in
                     guard model.snapshot.generation == presentation.snapshot.generation,
                           model.snapshot.profile == presentation.snapshot.profile

@@ -126,13 +126,13 @@ private struct WorkspaceEditorHost: View {
     var body: some View {
         switch presentation.editor {
         case .record(let original, let shift, let form):
-            WorkspaceRecordSheet(snapshot: snapshot, previous: original, shift: shift,
+            WorkspaceRecordSheet(presentation: presentation, previous: original, shift: shift,
                                  initialForm: form, now: presentation.initial, attachments: attachments, save: commit)
         case .item(let kind, let previous):
             WorkspaceItemSheet(snapshot: snapshot, kind: kind, previous: previous,
                                attachments: attachments, save: commit)
         case .filters:
-            WorkspaceFilterSheet(snapshot: snapshot, filters: model.filters, now: presentation.initial) { filters in
+            WorkspaceFilterSheet(presentation: presentation, filters: model.filters, now: presentation.initial) { filters in
                 guard model.profileActive, model.snapshot.generation == snapshot.generation
                 else { return WorkspaceProblem.stale.message }
                 model.apply(filters, locale: locale)

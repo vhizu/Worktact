@@ -69,28 +69,15 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
         }
     }
 
-    private static func choice(_ row: ActualShift) -> WorkspaceShift {
-        let date = row.phase.start ?? row.planned?.span.start ?? row.created
-        let format = Date.FormatStyle(date: .abbreviated, time: .standard,
-                                      timeZone: TimeZone(identifier: row.zone) ?? .gmt)
-        let title = row.planned?.title.split(whereSeparator: \.isNewline).joined(separator: " ") ?? ""
-        let label = [title, date.formatted(format)].filter { !$0.isEmpty }.joined(separator: " · ")
-        return WorkspaceShift(id: row.id, profile: row.profile, title: label)
-    }
-
     private static func workspace(_ profile: WorkProfile, state: FoundationState, now: Date,
                                   ledger: WorkspaceLedger, launch: WorkspaceLaunch = .journal) throws -> WorkspaceSnapshot {
-        let since = profile.archived ? Date.distantPast : now.addingTimeInterval(-90 * 86_400)
-        let open = try ShiftDatabase.open(profile: profile.id, in: ledger.db)
-        let running = open.filter { shift in
-            if case let .working(start, deadline) = shift.phase { return start <= now && (deadline.map { $0 > now } ?? true) }
-            return false
-        }
-        let recent = try Row.fetchAll(ledger.db, sql: """
-            SELECT * FROM actualShift WHERE profile=? AND status='finished'
-            ORDER BY finish DESC, id DESC LIMIT 128
-            """, arguments: [profile.id]).map { try ShiftDatabase.unpack($0, in: ledger.db) }
-        var choices = open + recent
+        let running = try UUID.fetchAll(ledger.db, sql: """
+            SELECT id FROM actualShift
+            WHERE profile=? AND status='working' AND begin<=? AND (deadline IS NULL OR deadline>?)
+            ORDER BY begin,id LIMIT 2
+            """, arguments: [profile.id, now.timeIntervalSinceReferenceDate, now.timeIntervalSinceReferenceDate])
+        let suggested = running.count == 1 ? running.first : nil
+        var choices = try ledger.shiftPage(profile.id, generation: state.revision, after: nil).rows
         var included: ChecklistKey?
         let linked: UUID?
         switch launch {
@@ -104,15 +91,11 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             }
         case .journal: linked = nil
         }
-        if let linked, !choices.contains(where: { $0.id == linked }) {
-            guard let row = try ShiftDatabase.fetch(linked, in: ledger.db), row.profile == profile.id else {
-                throw JournalIssue.missingLink
-            }
-            choices.append(row)
+        for id in [suggested, linked].compactMap({ $0 }) where !choices.contains(where: { $0.id == id }) {
+            choices.append(try ledger.choice(profile.id, id: id))
         }
-        return try ledger.snapshot(profile: profile, shifts: choices.map(choice),
-                                   suggested: running.count == 1 ? running.first?.id : nil,
-                                   since: since, including: included, published: state.revision)
+        return try ledger.snapshot(profile: profile, shifts: choices, suggested: suggested, since: now,
+                                   including: included, published: state.revision, firstPageOnly: true)
     }
 
     func workspace(_ owner: UUID) throws -> WorkspaceSnapshot {
@@ -133,6 +116,10 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             let state = try FoundationDatabase.read(db)
             _ = try Self.owner(query.profile, in: state, module: .workspace, history: true)
             guard state.revision == generation else { throw JournalIssue.stale }
+            if case .linked(let id) = query.shift {
+                guard try Int.fetchOne(db, sql: "SELECT 1 FROM actualShift WHERE profile=? AND id=?",
+                                       arguments: [query.profile, id]) == 1 else { throw JournalIssue.missingLink }
+            }
             let ledger = WorkspaceLedger(db: db)
             return try ledger.page(query, after: after, expected: ledger.generation(query.profile), published: generation)
         }
@@ -160,7 +147,7 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             let ledger = WorkspaceLedger(db: db, files: files)
             let writer = WorkspaceWriter(ledger: ledger, profile: profile, now: now)
             let event = try writer.save(change, generation: ledger.generation(owner), staged: staged,
-                shift: { try ShiftDatabase.fetch($0, in: db).map(Self.choice) },
+                shift: { try ledger.choice(owner, id: $0) },
                 validate: WorkspaceJPEG.validate, reserve: { event, files in
                     for (id, bytes) in files {
                         try Task.checkCancellation()

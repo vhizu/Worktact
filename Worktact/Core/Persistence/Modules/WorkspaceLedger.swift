@@ -91,19 +91,35 @@ struct WorkspaceLedger {
     /// Runs may be restricted to a time window plus any specific run being
     /// edited. Records are never joined into the editor catalog.
     func snapshot(profile: WorkProfile, shifts: [WorkspaceShift], suggested: UUID?,
-                  since: Date, including run: ChecklistKey? = nil, published: Int? = nil) throws -> WorkspaceSnapshot {
+                  since: Date, including run: ChecklistKey? = nil, published: Int? = nil,
+                  firstPageOnly: Bool = false) throws -> WorkspaceSnapshot {
         guard let zone = TimeZone(identifier: profile.zone) else { throw StoreFailure.invalid }
         var catalog = [JournalItem]()
         var forms = [FormTemplate]()
         var lists = [ChecklistTemplate]()
         var runs = [ChecklistRun]()
         var reminders = [WorkspaceReminder.Rule]()
-        let rows = try Row.fetchAll(db, sql: """
-            SELECT kind,target FROM workspaceHead WHERE profile=? AND (
-                kind IN ('catalog','form','checklist','reminder') OR
-                (kind='run' AND (occurred>=? OR target=? OR archived=0)))
-            ORDER BY kind,occurred DESC,target
-            """, arguments: [profile.id, since.timeIntervalSinceReferenceDate, run?.storageKey])
+        let rows: [Row]
+        if firstPageOnly {
+            guard let published else { throw StoreFailure.invalid }
+            rows = try Row.fetchAll(db, sql: """
+                SELECT kind,target FROM workspaceHead WHERE profile=? AND kind IN ('catalog','form','checklist','reminder')
+                ORDER BY kind,occurred DESC,target
+                """, arguments: [profile.id])
+            runs = try runPage(profile.id, generation: published, group: .all, after: nil).rows
+            if let run, !runs.contains(where: { $0.id == run }),
+               case .run(let value)? = try head(profile: profile.id, kind: "run", target: run.storageKey) {
+                guard value.id == run else { throw StoreFailure.damaged }
+                runs.append(value)
+            }
+        } else {
+            rows = try Row.fetchAll(db, sql: """
+                SELECT kind,target FROM workspaceHead WHERE profile=? AND (
+                    kind IN ('catalog','form','checklist','reminder') OR
+                    (kind='run' AND (occurred>=? OR target=? OR archived=0)))
+                ORDER BY kind,occurred DESC,target
+                """, arguments: [profile.id, since.timeIntervalSinceReferenceDate, run?.storageKey])
+        }
         for row in rows {
             try Task.checkCancellation()
             guard let value = try head(profile: profile.id, kind: row.decode(forColumn: "kind"),

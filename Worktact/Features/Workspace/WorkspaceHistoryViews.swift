@@ -1,0 +1,234 @@
+import SwiftUI
+
+extension EnvironmentValues {
+    @Entry var workspaceHistory: (any WorkspaceHistory)? = nil
+}
+
+/// Retain just one decoded page and small seek positions. The identity of this
+/// child changes with scope, never the identity of an open record or run sheet.
+private struct WorkspaceHistoryRows<Item: Identifiable & Sendable, Content: View>: View {
+    let profile: UUID
+    let generation: Int
+    let empty: LocalizedStringKey
+    let owner: (Item) -> UUID
+    let load: @MainActor (WorkspaceHistoryPosition?) async throws -> WorkspaceHistoryPage<Item>
+    @ViewBuilder let content: @MainActor (Item, WorkspaceHistoryPage<Item>) -> Content
+    @State private var page: WorkspaceHistoryPage<Item>?
+    @State private var trail: [WorkspaceHistoryPosition] = []
+    @State private var failedGeneration: Int?
+    @State private var request = UUID()
+
+    private struct Request: Hashable {
+        let requestID: UUID
+        let generation: Int
+    }
+
+    var body: some View {
+        if !trail.isEmpty {
+            Button("Предыдущая страница", systemImage: "chevron.backward") {
+                trail.removeLast()
+                restart()
+            }
+            .accessibilityIdentifier("workspace.history.previous")
+        }
+        if let page, page.profile == profile && page.generation == generation {
+            if page.rows.isEmpty { Text(empty).foregroundStyle(Mono.muted) }
+            ForEach(page.rows) { row in content(row, page) }
+            if let next = page.next {
+                Button("Следующая страница", systemImage: "chevron.forward") {
+                    trail.append(next)
+                    restart()
+                }
+                .accessibilityIdentifier("workspace.history.next")
+            }
+        } else if failedGeneration == generation {
+            MonoWarning("Не удалось загрузить рабочие записи.")
+            Button("Повторить загрузку") { restart() }
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget)
+                .task(id: Request(requestID: request, generation: generation)) {
+                    let requestID = request
+                    do {
+                        // Profile and group changes recreate this view. For a refresh of
+                        // the same scope retain only the boundary, never the old page.
+                        let position = trail.last.map {
+                            WorkspaceHistoryPosition(profile: profile, generation: generation, boundary: $0.boundary)
+                        }
+                        let fetched = try await load(position)
+                        try Task.checkCancellation()
+                        guard requestID == request else { return }
+                        guard fetched.profile == profile, fetched.generation == generation,
+                              fetched.rows.allSatisfy({ owner($0) == profile }),
+                              Set(fetched.rows.map(\.id)).count == fetched.rows.count
+                        else { throw JournalIssue.stale }
+                        if let next = fetched.next {
+                            guard next.profile == profile, next.generation == generation, next != position
+                            else { throw JournalIssue.stale }
+                        }
+                        page = fetched
+                    } catch {
+                        if !Task.isCancelled && requestID == request { failedGeneration = generation }
+                    }
+                }
+        }
+    }
+
+    private func restart() {
+        request = UUID()
+        failedGeneration = nil
+        page = nil
+    }
+}
+
+struct WorkspaceRunRows<Content: View>: View {
+    @Environment(\.workspaceHistory) private var history
+    let model: WorkspaceModel
+    let group: WorkspaceRunGroup
+    @ViewBuilder let content: @MainActor (ChecklistRun) -> Content
+
+    private struct Scope: Hashable {
+        let profile: UUID
+        let group: WorkspaceRunGroup
+    }
+
+    var body: some View {
+        let snapshot = model.snapshot
+        WorkspaceHistoryRows<ChecklistRun, ContentRow>(
+            profile: snapshot.profile, generation: snapshot.generation,
+            empty: "Нет выполнений в выбранной группе.", owner: { $0.version.profile }, load: { cursor in
+                if let history {
+                    return try await history.runPage(snapshot.profile, generation: snapshot.generation,
+                                                     group: group, after: cursor)
+                }
+                let rows = snapshot.runs.filter { group == .all || $0.completed == (group == .completed) }
+                return WorkspaceHistoryPage(profile: snapshot.profile, generation: snapshot.generation,
+                                            rows: rows, next: nil)
+            }
+        ) { run, page in
+            ContentRow(model: model, run: run, page: page, label: content(run))
+        }
+        .id(Scope(profile: snapshot.profile, group: group))
+    }
+
+    private struct ContentRow: View {
+        let model: WorkspaceModel
+        let run: ChecklistRun
+        let page: WorkspaceHistoryPage<ChecklistRun>
+        let label: Content
+
+        var body: some View {
+            Button { model.openRun(run, from: page) } label: { label }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(model.snapshot.archived ? "workspace.archive.run" : "workspace.run.open")
+        }
+    }
+}
+
+/// Keep the compact menu for common choices. The complete list has multiline
+/// labels so the end, zone and distinguishing reference remain visible on SE.
+struct WorkspaceShiftPicker: View {
+    @Environment(\.workspaceHistory) private var history
+    let presentation: WorkspaceSheet
+    @Binding var selection: UUID?
+    let filtering: Bool
+    var original: UUID?
+    @State private var browsing = false
+    @State private var failed = false
+
+    private var snapshot: WorkspaceSnapshot { presentation.snapshot }
+
+    var body: some View {
+        Picker("Смена", selection: $selection) {
+            if filtering { Text("Выберите смену").tag(nil as UUID?) }
+            else { Text("Вне смены").tag(nil as UUID?) }
+            if let original, !snapshot.shifts.contains(where: { $0.id == original }) {
+                Text("Исходная смена").tag(Optional(original))
+            }
+            ForEach(snapshot.shifts) { row in Text(verbatim: row.title).tag(Optional(row.id)) }
+        }
+        .accessibilityIdentifier(filtering ? "workspace.filters.shift" : "workspace.record.shift")
+        if let id = selection, let row = snapshot.shifts.first(where: { $0.id == id }) {
+            Text(verbatim: row.title).font(Mono.detail).foregroundStyle(Mono.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let history {
+            Button("Все смены", systemImage: "calendar") { browsing = true }
+                .accessibilityIdentifier("workspace.history.shifts")
+                .sheet(isPresented: $browsing) {
+                    NavigationStack {
+                        List {
+                            WorkspaceHistoryRows(profile: snapshot.profile, generation: snapshot.generation,
+                                                 empty: "Смен нет.", owner: { (row: WorkspaceShift) in row.profile }, load: { cursor in
+                                try await history.shiftPage(snapshot.profile, generation: snapshot.generation, after: cursor)
+                            }) { row, _ in
+                                Button {
+                                    do {
+                                        try presentation.select(row)
+                                        selection = row.id
+                                        failed = false
+                                        browsing = false
+                                    } catch { failed = true }
+                                } label: {
+                                    HStack {
+                                        Text(verbatim: row.title).fixedSize(horizontal: false, vertical: true)
+                                        if row.id == selection { Image(systemName: "checkmark") }
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("workspace.history.shift")
+                            }
+                        }
+                        .navigationTitle("Все смены")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Закрыть") { browsing = false }
+                            }
+                        }
+                    }
+                    .privacySensitive()
+                }
+                .task(id: selection) {
+                    guard let id = selection, !snapshot.shifts.contains(where: { $0.id == id }) else { return }
+                    do {
+                        let row = try await history.shiftChoice(snapshot.profile, generation: snapshot.generation, id: id)
+                        try Task.checkCancellation()
+                        if selection == row.id { try presentation.select(row) }
+                    } catch {
+                        if !Task.isCancelled { failed = true }
+                    }
+                }
+        }
+        if failed { MonoWarning("Не удалось загрузить рабочие записи.") }
+    }
+}
+
+struct WorkspaceShiftLabel: View {
+    @Environment(\.workspaceHistory) private var history
+    let snapshot: WorkspaceSnapshot
+    let id: UUID
+    @State private var loaded: WorkspaceShift?
+
+    private struct Request: Hashable {
+        let owner: UUID
+        let generation: Int
+        let id: UUID
+    }
+
+    var body: some View {
+        Group {
+            if let row = snapshot.shifts.first(where: { $0.id == id }) { Text(verbatim: row.title) }
+            else if let loaded, loaded.profile == snapshot.profile, loaded.id == id { Text(verbatim: loaded.title) }
+            else { Text("Исходная смена") }
+        }
+        .task(id: Request(owner: snapshot.profile, generation: snapshot.generation, id: id)) {
+            loaded = nil
+            guard let history, !snapshot.shifts.contains(where: { $0.id == id }) else { return }
+            let row = try? await history.shiftChoice(snapshot.profile, generation: snapshot.generation, id: id)
+            if !Task.isCancelled { loaded = row }
+        }
+    }
+}

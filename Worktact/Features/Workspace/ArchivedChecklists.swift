@@ -18,24 +18,15 @@ struct ArchivedChecklists: View {
         switch selection {
         case .runs:
             Section("Выполнения") {
-                if model.snapshot.runs.isEmpty {
-                    Text("Нет выполнений в выбранной группе.").foregroundStyle(Mono.muted)
-                }
-                ArchivedRows(rows: model.snapshot.runs) { run in
-                    Button {
-                        model.open(.run(run, creating: false))
-                    } label: {
-                        VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                            Text(verbatim: run.version.schema.title).font(Mono.action)
-                            Text(run.created, format: .dateTime.day().month().year().hour().minute().second())
-                                .font(Mono.detail).foregroundStyle(Mono.muted)
-                            ArchivedProgress(run: run)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
-                        .contentShape(Rectangle())
+                WorkspaceRunRows(model: model, group: .all) { run in
+                    VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                        Text(verbatim: run.version.schema.title).font(Mono.action)
+                        Text(run.created, format: .dateTime.day().month().year().hour().minute().second())
+                            .font(Mono.detail).foregroundStyle(Mono.muted)
+                        ArchivedProgress(run: run)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("workspace.archive.run")
+                    .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
             }
         case .templates:
@@ -113,8 +104,7 @@ struct ArchivedRun: View {
             if case .prompted = run.source { Text("Запущен по напоминанию") }
             else { Text("В начале смены") }
             LabeledContent("Смена") {
-                if let shift = snapshot.shifts.first(where: { $0.id == id }) { Text(verbatim: shift.title) }
-                else { Text("Исходная смена") }
+                WorkspaceShiftLabel(snapshot: snapshot, id: id)
             }
         case .scheduled(let slot, let day):
             LabeledContent("По расписанию") { ArchivedDay(day: day) }

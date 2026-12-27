@@ -3,7 +3,7 @@ import Observation
 
 enum WorkspaceSection: Hashable { case journal, forms, checklists }
 
-struct WorkspaceSheet: Identifiable {
+@MainActor @Observable final class WorkspaceSheet: Identifiable {
     enum Editor {
         case record(JournalRecord?, shift: UUID?, form: FormTemplate?)
         case item(JournalReference.Kind, JournalItem?)
@@ -13,10 +13,22 @@ struct WorkspaceSheet: Identifiable {
         case run(ChecklistRun, creating: Bool)
         case reminder(WorkspaceReminder.Rule?)
     }
-    let id = UUID()
-    let snapshot: WorkspaceSnapshot
+    nonisolated let id = UUID()
+    private let base: WorkspaceSnapshot
+    private(set) var snapshot: WorkspaceSnapshot
     let initial: Date
     let editor: Editor
+
+    init(snapshot: WorkspaceSnapshot, initial: Date, editor: Editor) {
+        self.base = snapshot
+        self.snapshot = snapshot
+        self.initial = initial
+        self.editor = editor
+    }
+
+    func select(_ row: WorkspaceShift) throws {
+        snapshot = try base.including(shift: row)
+    }
 }
 
 enum WorkspaceProblem: Equatable, Sendable {
@@ -59,6 +71,7 @@ final class WorkspaceModel {
     private var activeRead: UUID?
     private var filterFailure: WorkspaceProblem?
     private var filterZone: TimeZone
+    private var filterShift: WorkspaceShift?
 
     init(snapshot: WorkspaceSnapshot, gateway: any WorkspaceGateway, clock: any WorkClock) {
         self.snapshot = snapshot
@@ -135,7 +148,21 @@ final class WorkspaceModel {
             available = true
         }
         guard available else { notice = .stale; return }
-        sheet = WorkspaceSheet(snapshot: snapshot, initial: clock.now(), editor: editor)
+        do {
+            var source = snapshot
+            if case .filters = editor { source = try snapshot.including(shift: filterShift) }
+            sheet = WorkspaceSheet(snapshot: source, initial: clock.now(), editor: editor)
+        } catch { notice = WorkspaceProblem.explain(error) }
+    }
+
+    func openRun(_ run: ChecklistRun, from page: WorkspaceHistoryPage<ChecklistRun>) {
+        guard profileActive, sheet == nil, !saving else { return }
+        guard page.profile == snapshot.profile, page.generation == snapshot.generation, page.rows.contains(run)
+        else { notice = .stale; return }
+        do {
+            let source = try snapshot.including(run: run)
+            sheet = WorkspaceSheet(snapshot: source, initial: clock.now(), editor: .run(run, creating: false))
+        } catch { notice = WorkspaceProblem.explain(error) }
     }
 
     func newEntry(shift: UUID?, form: FormTemplate? = nil) {
@@ -187,7 +214,9 @@ final class WorkspaceModel {
                 revised.first = try next.dayInterval(on: first).start
                 revised.last = try next.dayInterval(on: last).start
             }
-            let query = try revised.query(in: snapshot, locale: pages.query.locale)
+            let source = try snapshot.including(shift: filterShift)
+            let query = try revised.query(in: source, locale: pages.query.locale)
+            if let id = filterShift?.id { filterShift = source.shifts.first { $0.id == id } }
             filters = revised
             filterZone = snapshot.zone
             pages = WorkspacePages(query: query, generation: snapshot.generation)
@@ -202,7 +231,16 @@ final class WorkspaceModel {
 
     func apply(_ proposed: WorkspaceFilters, locale: Locale) {
         do {
-            let query = try proposed.query(in: snapshot, locale: locale)
+            let selected: WorkspaceShift?
+            if proposed.shiftMode == .linked, let id = proposed.shift {
+                let presented = sheet?.snapshot
+                guard presented == nil || (presented?.generation == snapshot.generation && presented?.profile == snapshot.profile)
+                else { throw JournalIssue.stale }
+                selected = (presented ?? snapshot).shifts.first { $0.id == id }
+                    ?? (filterShift?.id == id ? filterShift : nil)
+            } else { selected = nil }
+            let query = try proposed.query(in: snapshot.including(shift: selected), locale: locale)
+            filterShift = selected
             pages = WorkspacePages(query: query, generation: snapshot.generation)
             filters = proposed
             filterZone = snapshot.zone
@@ -275,7 +313,10 @@ final class WorkspaceModel {
         saving = true
         defer { saving = false }
         do {
-            try change.validate(in: snapshot)
+            let source = sheet?.snapshot ?? snapshot
+            guard source.profile == snapshot.profile, source.generation == snapshot.generation
+            else { throw JournalIssue.stale }
+            try change.validate(in: source)
             let updated = try await gateway.save(change, profile: base.profile, generation: base.generation)
             guard updated.profile == base.profile, updated.generation > base.generation else {
                 throw JournalIssue.stale
