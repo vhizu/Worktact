@@ -110,4 +110,34 @@ assert progress.getvalue().splitlines() == [
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
     "UI testWorkspaceWorkflow passed"
 ]
+
+
+def check_shutdown():
+    from subprocess import CompletedProcess
+    from uuid import UUID
+    stop = runpy.run_path("scripts/stop-simulator.py")["stop"]
+    identifier = str(UUID(int=1))
+    target = {"udid": identifier, "state": "Shutdown"}
+    other = {"udid": "untrusted-line", "state": "Shutdown"}
+    success = CompletedProcess([], 0)
+    failed = CompletedProcess([], 149, stderr=b"untrusted-line")
+    with patch("subprocess.run", return_value=success) as run:
+        for invalid in ("", "all", "booted", "--help"):
+            assert stop(invalid) != 0
+        run.assert_not_called()
+        assert stop(identifier) == 0
+        run.assert_called_once_with(["xcrun", "simctl", "shutdown", identifier], capture_output=True)
+    for items, passed in [([other, target], True), ([other], False), ([target, target], False),
+                          ([{**target, "state": "Booted"}, other], False), ([{}], False)]:
+        listing = CompletedProcess([], 0, stdout=json.dumps(dict(devices=dict(runtime=items))).encode())
+        output = StringIO()
+        with patch("subprocess.run", side_effect=[failed, listing]), redirect_stdout(output):
+            assert (stop(identifier) == 0) == passed
+        assert "untrusted-line" not in output.getvalue() and identifier not in output.getvalue()
+    for reply in [failed, CompletedProcess([], 0, stdout=b"invalid")]:
+        with patch("subprocess.run", side_effect=[failed, reply]):
+            assert stop(identifier) != 0
+
+
+check_shutdown()
 print("Synthetic test count, redaction and runner retry checks passed")

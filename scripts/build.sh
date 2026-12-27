@@ -49,7 +49,7 @@ print(max(choices))')
         "${workers[@]}" -resultBundlePath out/Tests.xcresult test-without-building 2>&1 \
         | python3 -I -B scripts/test-progress.py || buildStatus=$?
       python3 scripts/test-summary.py out/Tests.xcresult || reportStatus=$?
-      xcrun simctl shutdown "$simulator"
+      python3 -I -B scripts/stop-simulator.py "$simulator"
       if [ "$attempt" = 1 ] && [ "$reportStatus" = 75 ] && [ "$buildStatus" != 0 ]; then
         echo "Fresh Pro simulator after accessibility startup failure, rerunning every unit and UI test"
         mv out/Tests.xcresult out/ProInitializationFailure.xcresult
@@ -77,7 +77,7 @@ print(max(choices))')
       -only-testing:WorktactUITests test-without-building 2>&1 \
       | python3 -I -B scripts/test-progress.py || buildStatus=$?
     python3 scripts/test-summary.py out/Compact.xcresult || reportStatus=$?
-    xcrun simctl shutdown "$compact"
+    python3 -I -B scripts/stop-simulator.py "$compact"
     if [ "$attempt" = 1 ] && [ "$reportStatus" = 75 ] && [ "$buildStatus" != 0 ]; then
       echo "One fresh simulator after accessibility startup failure, running the entire Compact suite"
       mv out/Compact.xcresult out/InitializationFailure.xcresult
