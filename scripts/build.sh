@@ -18,6 +18,7 @@ generate)
   ;;
 test)
   python3 -I -B scripts/test-summary-check.py
+  python3 -I -B scripts/evidence-check.py
   architecture=$(uname -m)
   runtime=$(xcrun simctl list runtimes available -j | python3 -c '
 import sys, json
