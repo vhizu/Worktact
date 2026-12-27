@@ -78,6 +78,30 @@ extension TrackingWriter {
                             shifts: facts, exceptions: exceptions, conflicts: conflicts, factConflicts: overlaps, asOf: now)
     }
 
+    /// A start warning can be due before a future shift enters the dashboard.
+    /// Query just the uncovered portion of the shifted window. End warnings
+    /// always fall inside their shift, so the regular overlap page covers them.
+    private func additionalStarts(_ policy: TrackingPolicy, horizon: WorkInterval) throws -> [PlannedPeriod] {
+        guard scheduleEnabled, let lead = policy.reminders.beforeStart, lead > 0,
+              let zone = TimeZone(identifier: policy.zone) else { return [] }
+        let clock = WorkCalendar(timeZone: zone)
+        let start = max(horizon.end, horizon.start.addingTimeInterval(Double(lead) - 1))
+        var end = horizon.end.addingTimeInterval(Double(lead))
+        guard start.timeIntervalSinceReferenceDate < 1e12, clock.localDay(containing: start) != nil else { return [] }
+        if clock.localDay(containing: end) == nil {
+            guard let last = LocalDay(year: 9999, month: 12, day: 31) else { throw PlanError.invalidRange }
+            end = try clock.dayInterval(on: last).end.addingTimeInterval(-0.001)
+        }
+        guard let tail = WorkInterval(start: start, end: end) else { return [] }
+        let source = try ScheduleDatabase.resolver(policy, range: tail, in: db)
+        var results: [PlannedPeriod] = []
+        for row in try source.resolve(in: tail).periods where tail.contains(row.span.start) {
+            try Task.checkCancellation()
+            if try ShiftDatabase.linked(row.id, in: db) == nil { results.append(row) }
+        }
+        return results
+    }
+
     func snapshot() throws -> TrackingSnapshot {
         guard let horizon = WorkInterval(start: now, end: now.addingTimeInterval(35 * 86400)) else {
             throw TrackingError.invalidWindow
@@ -122,7 +146,8 @@ extension TrackingWriter {
             }
             let planner = TrackingReminders(profile: id, options: policy.reminders, archived: false,
                                             scheduleEnabled: scheduleEnabled)
-            reminders += try planner.desired(in: horizon, plan: plans, shifts: entries)
+            let reminderPlans = try plans + additionalStarts(policy, horizon: horizon)
+            reminders += try planner.desired(in: horizon, plan: reminderPlans, shifts: entries)
             for item in plans {
                 if item.span.start > now { refresh = min(refresh, item.span.start) }
                 if item.span.end > now { refresh = min(refresh, item.span.end) }
@@ -139,7 +164,28 @@ extension TrackingWriter {
                 }
             }
         }
+        // Sparse previews can be years away. Check their actual intervals,
+        // including overnight tails, against all profiles. A conflicting plan
+        // is not necessarily the next visible shift of its own profile.
+        var conflicts = data.conflicts
+        let shown = Set(upcoming.map(\.id))
+        let targets = IntervalSet(upcoming.compactMap {
+            WorkInterval(start: max(horizon.end, $0.span.start), end: $0.span.end)
+        })
+        for span in targets.spans {
+            var cursor = span.start
+            while cursor < span.end {
+                try Task.checkCancellation()
+                let end = min(cursor.addingTimeInterval(28 * 86400), span.end)
+                guard let window = WorkInterval(start: cursor, end: end) else { throw TrackingError.invalidWindow }
+                if upcoming.contains(where: { $0.span.overlaps(window) && !conflicts.contains($0.id) }) {
+                    let more = try page(for: Set(profiles.keys), range: window)
+                    conflicts.formUnion(more.conflicts.intersection(shown))
+                }
+                cursor = end
+            }
+        }
         return TrackingSnapshot(policies: policies, shifts: Array(facts.values), periods: upcoming,
-                                conflicts: data.conflicts, reminders: reminders, asOf: now, refreshAt: refresh)
+                                conflicts: conflicts, reminders: reminders, asOf: now, refreshAt: refresh)
     }
 }

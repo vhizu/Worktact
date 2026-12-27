@@ -217,9 +217,80 @@ struct TrackingStoreTests {
         let first = TrackingCommand(policy: owner.policy, operation: operation)
         await #expect(throws: TrackingIssue.conflict) { try await db.perform(first, revision: saved.state.revision) }
         let accepted = TrackingCommand(policy: owner.policy, operation: operation, conflictsAccepted: true)
-        _ = try await db.perform(accepted, revision: saved.state.revision)
+        let approved = try await db.perform(accepted, revision: saved.state.revision)
+        #expect(approved.snapshot.conflicts.contains(extra.id))
         let page = try await db.page(for: [profile.id,peer.id], range: range)
         #expect(page.plan.periods.count == 2 && page.conflicts == review.conflicts)
+    }
+
+    @Test func distantConflictNoticesMatchCalendarAcrossProfiles() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(0)
+        let peer = WorkProfile(name: "B", zone: "UTC")
+        _ = try await db.commit(.save(profile), revision: 0)
+        _ = try await db.commit(.save(peer), revision: 1)
+        var prefs = Preferences()
+        prefs.modules = [.schedule]
+        var state = try await db.commit(.configure(prefs), revision: 2)
+        let midnight = Date(timeIntervalSinceReferenceDate: 35 * 86400)
+        let range = try #require(WorkInterval(start: midnight.addingTimeInterval(1800),
+                                               end: midnight.addingTimeInterval(30600)))
+        var ids = Set<OccurrenceKey>()
+        for id in [profile.id, peer.id] {
+            let editor = try await db.editor(for: id)
+            let key = OccurrenceKey(profile: id, origin: .extra(UUID()))
+            ids.insert(key)
+            let item = PlanChange(id: key, reason: "A", operation: .extra("A", 1, range))
+            let command = TrackingCommand(policy: editor.policy, operation: .exception(item),
+                                          conflictsAccepted: id == peer.id)
+            let saved = try await db.perform(command, revision: state.revision)
+            state = saved.state
+            #expect(saved.snapshot.conflicts == (ids.count == 1 ? [] : ids))
+        }
+        let page = try await db.page(for: [profile.id, peer.id], range: range)
+        let result = try await db.refreshTracking()
+        #expect(result.snapshot.conflicts == page.conflicts && page.conflicts == ids)
+    }
+
+    @Test func startsBeyondDashboardStillNotifyWithinHorizonAndRespectSkips() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(0)
+        _ = try await db.commit(.save(profile), revision: 0)
+        var prefs = Preferences()
+        prefs.modules = [.schedule]
+        _ = try await db.commit(.configure(prefs), revision: 1)
+        let source = try await db.editor(for: profile.id)
+        let wall = try WallPeriod(id: UUID(), start: #require(WallTime(hour: 0, minute: 30)),
+                                  end: #require(WallTime(hour: 2)), endDayOffset: 0)
+        let type = ShiftTypeSnapshot(typeID: UUID(), versionID: UUID(), name: "S", colorRGB: 1, periods: [wall])
+        let slot = DaySlot(id: UUID(), type: type)
+        let dates = try [35, 55, 70, 350].map { try #require(source.today.adding(days: $0)) }
+        let rule = PlanVersion(id: UUID(), effective: source.today,
+                               pattern: .manual(Dictionary(uniqueKeysWithValues: dates.map { ($0, [slot]) })))
+        var result = try await db.perform(TrackingCommand(policy: source.policy,
+                            operation: .schedule(.insert(rule), types: [type])), revision: 2)
+        let longLead = 35 * 86400
+        for (lead, expected) in [(Int.max, [Int]()), (3600, [longLead - 1800]),
+                                 (350 * 86400, [1800]), (longLead, [1800, 20 * 86400 + 1800])] {
+            let policy = try #require(result.snapshot.policies[profile.id])
+            let options = ReminderOptions(beforeStart: lead)
+            let command = TrackingCommand(policy: policy, operation: .settings(policy.breaks, options))
+            result = try await db.perform(command, revision: result.state.revision)
+            #expect(result.snapshot.reminders.map(\.fire.timeIntervalSinceReferenceDate) == expected.map { Double($0) })
+            #expect(result.snapshot.periods.count == 1)
+        }
+        let policy = try #require(result.snapshot.policies[profile.id])
+        let plan = try #require(result.snapshot.periods.first)
+        let skip = TrackingCommand(policy: policy, operation: .skip(plan))
+        let skipped = try await db.perform(skip, revision: result.state.revision)
+        #expect(skipped.snapshot.reminders == Array(result.snapshot.reminders.dropFirst()))
+        let reopened = try await store(0)
+        let refreshed = try await reopened.refreshTracking()
+        #expect(refreshed.snapshot.reminders == skipped.snapshot.reminders)
+        prefs.modules = []
+        _ = try await reopened.commit(.configure(prefs), revision: refreshed.state.revision)
+        let disabled = try await reopened.refreshTracking()
+        #expect(disabled.snapshot.reminders.isEmpty)
     }
 
     @Test func distantNextDayIncludesBothPartsOfASplitShift() async throws {
