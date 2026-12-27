@@ -1,0 +1,73 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+struct ModuleReminderStoreTests {
+    private struct Fixed: WorkClock {
+        let seconds: Double
+        func now() -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
+    }
+
+    @Test func payAndListShareOneCommittedRevisionAndReplayOnlyWhileEnabled() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let copy = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: copy)
+        }
+        let clock = Fixed(seconds: 0)
+        let store = LocalRepository(root: root, clock: clock)
+        let user = WorkProfile(name: "A", zone: "UTC")
+        _ = try await store.open()
+        let before = try await store.commit(.save(user), revision: 0)
+        var settings = before.preferences
+        settings.modules = [.workspace, .earnings]
+        let state = try await store.commit(.configure(settings), revision: before.revision)
+        let list = try ChecklistTemplate(profile: user.id, schema: ChecklistDraft(
+            title: "List", items: [.init(id: UUID(), title: "Step", required: false)]))
+        let saved = try await store.saveWorkspace(.checklist(previous: nil, value: list),
+            owner: user.id, generation: state.revision, staged: [:])
+        let rule = WorkspaceReminder.Rule(id: UUID(), profile: user.id, enabled: true,
+                                          destination: .checklist(list.id), timing: .afterStart(seconds: 300))
+        _ = try await store.saveWorkspace(.reminder(previous: nil, value: rule),
+            owner: user.id, generation: saved.state.revision, staged: [:])
+        let pay = try await store.payPage(user.id, request: .init())
+        let dueTime = try #require(WallTime(hour: 1))
+        let due = PayDueRule(id: UUID(), label: "Pay", date: .relative(to: .first, days: 0), reminder: dueTime)
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: user.zone, scheme: .monthly(startDay: 1), payments: [due])
+        let event = PayEvent(id: calendar.id, profile: user.id, recorded: clock.now(),
+                             entry: .calendar(calendar, credit: .end))
+        _ = try await store.savePay(event, expected: pay.revision)
+        let ready = try await store.refreshTracking()
+        let policy = try #require(ready.snapshot.policies[user.id])
+        let start = TrackingCommand(policy: policy, operation: .start(plan: nil, at: nil, until: nil))
+        let running = try await store.perform(start, revision: ready.state.revision)
+        let disabled = try await store.reminderPlan(running, respondingTo: nil)
+        #expect(disabled.batch.requests.isEmpty)
+        var preferences = policy.reminders
+        preferences.modules = ModuleReminderOptions(checklists: true, payments: true)
+        let optIn = TrackingCommand(policy: policy, operation: .settings(policy.breaks, preferences))
+        let updated = try await store.perform(optIn, revision: running.state.revision)
+        await #expect(throws: StoreFailure.stale) { try await store.reminderPlan(running, respondingTo: nil) }
+        let active = try await store.reminderPlan(updated, respondingTo: nil)
+        let work = try #require(active.batch.requests.first { $0.kind == .checklist })
+        let payment = try #require(active.batch.requests.first { $0.kind == .payment })
+        #expect(work.fire == Fixed(seconds: 300).now())
+        #expect(payment.fire == Fixed(seconds: 3600).now())
+        let data = try await store.export()
+        let target = LocalRepository(root: copy, clock: Fixed(seconds: 3700))
+        _ = try await target.open()
+        _ = try await target.restore(data, revision: 0)
+        let fresh = try await target.refreshTracking()
+        let shift = try #require(fresh.snapshot.shifts.first)
+        let listTap = try await target.reminderPlan(fresh, respondingTo: work.tap)
+        #expect(listTap.route == .checklist(.init(profile: user.id, template: list.id, source: .prompted(shift.id))))
+        let payTap = try await target.reminderPlan(fresh, respondingTo: payment.tap)
+        #expect(payTap.route == .payment(profile: user.id))
+        settings.modules = []
+        _ = try await target.commit(.configure(settings), revision: fresh.state.revision)
+        let final = try await target.refreshTracking()
+        let stale = try await target.reminderPlan(final, respondingTo: work.tap)
+        #expect(stale.route == nil && stale.batch.requests.isEmpty)
+    }
+}

@@ -1,10 +1,12 @@
 import SwiftUI
 import Combine
 import UIKit
+import UserNotifications
 
 @main
 struct WorktactApp: App {
     @State private var session: Session
+    private let notificationDelegate: ModuleReminderDelegate
 
     init() {
         var root = URL.applicationSupportDirectory.appending(path: "Worktact")
@@ -15,7 +17,11 @@ struct WorktactApp: App {
             root = root.appending(path: "SyntheticUITests").appending(path: scenario.uuidString)
         }
         #endif
-        _session = State(initialValue: Session(repository: LocalRepository(root: root)))
+        let model = Session(repository: LocalRepository(root: root))
+        _session = State(initialValue: model)
+        let delegate = ModuleReminderDelegate { [weak model] tap in model?.receive(tap) }
+        notificationDelegate = delegate
+        UNUserNotificationCenter.current().delegate = delegate
     }
 
     var body: some Scene {
@@ -43,6 +49,7 @@ struct RootView: View {
                 }.padding()
             }
         }
+        .modifier(ReminderAccess(session: session))
         .disabled(session.busy)
         .sheet(item: $session.editor) { profile in
             ProfileEditor(profile: profile, revision: session.state.revision)
@@ -71,8 +78,8 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             Task { await session.refreshWork() }
         }
-        .task(id: phase == .active ? session.tracking?.refreshAt : nil) {
-            guard phase == .active, let deadline = session.tracking?.refreshAt else { return }
+        .task(id: phase == .active ? session.refreshAt : nil) {
+            guard phase == .active, let deadline = session.refreshAt else { return }
             do {
                 try await Task.sleep(for: .seconds(max(0.1, deadline.timeIntervalSinceNow)))
                 while session.busy { try await Task.sleep(for: .milliseconds(200)) }

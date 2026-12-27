@@ -4,6 +4,7 @@ import Foundation
 /// short-lived drafts and hands the repository only the final choice.
 protocol WorkspaceStorage: Sendable {
     func workspace(_ owner: UUID) async throws -> WorkspaceSnapshot
+    func workspace(_ owner: UUID, launch: WorkspaceLaunch) async throws -> WorkspaceSnapshot
     func journal(_ query: JournalQuery, after: JournalQuery.Cursor?, generation: Int) async throws -> JournalQuery.Page
     func photo(_ owner: UUID, id: UUID) async throws -> Data?
     func saveWorkspace(_ change: WorkspaceChange, owner: UUID, generation: Int,

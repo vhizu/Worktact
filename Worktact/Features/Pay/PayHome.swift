@@ -5,6 +5,7 @@ struct PayHome: View {
     let generation: Int64
     let read: @Sendable (UUID, PayRequest) async throws -> PayPage
     let commit: @MainActor (PayEvent, PayRevision) async -> LocalizedStringKey?
+    var showProfiles = true
     @State private var request = PayRequest()
     @State private var screen: PayScreen?
     @State private var loading = false
@@ -27,7 +28,11 @@ struct PayHome: View {
                     LabeledContent("Профиль") { Text(verbatim: profile.name) }
                     Text("Архивный профиль доступен для просмотра.")
                 }
-            } else { ProfileMenu() }
+            } else if showProfiles {
+                ProfileMenu()
+            } else {
+                LabeledContent("Профиль") { Text(verbatim: profile.name) }
+            }
             if let screen, screen.page.profile == profile {
                 let page = screen.page
                 if page.window.calendar != nil { controls(page) }

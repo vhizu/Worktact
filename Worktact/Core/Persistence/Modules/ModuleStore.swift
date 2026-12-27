@@ -67,7 +67,7 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
     }
 
     private static func workspace(_ profile: WorkProfile, state: FoundationState, now: Date,
-                                  ledger: WorkspaceLedger) throws -> WorkspaceSnapshot {
+                                  ledger: WorkspaceLedger, launch: WorkspaceLaunch = .journal) throws -> WorkspaceSnapshot {
         let since = profile.archived ? Date.distantPast : now.addingTimeInterval(-90 * 86_400)
         let open = try ShiftDatabase.open(profile: profile.id, in: ledger.db)
         let running = open.filter { shift in
@@ -78,17 +78,41 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             SELECT * FROM actualShift WHERE profile=? AND status='finished'
             ORDER BY finish DESC, id DESC LIMIT 128
             """, arguments: [profile.id]).map { try ShiftDatabase.unpack($0, in: ledger.db) }
-        return try ledger.snapshot(profile: profile, shifts: (open + recent).map(choice),
+        var choices = open + recent
+        var included: ChecklistKey?
+        let linked: UUID?
+        switch launch {
+        case .note(let id), .form(_, let id): linked = id
+        case .run(let key):
+            guard key.profile == profile.id else { throw JournalIssue.wrongProfile }
+            included = key
+            switch key.source {
+            case .prompted(let id), .shift(let id): linked = id
+            default: linked = nil
+            }
+        case .journal: linked = nil
+        }
+        if let linked, !choices.contains(where: { $0.id == linked }) {
+            guard let row = try ShiftDatabase.fetch(linked, in: ledger.db), row.profile == profile.id else {
+                throw JournalIssue.missingLink
+            }
+            choices.append(row)
+        }
+        return try ledger.snapshot(profile: profile, shifts: choices.map(choice),
                                    suggested: running.count == 1 ? running.first?.id : nil,
-                                   since: since, published: state.revision)
+                                   since: since, including: included, published: state.revision)
     }
 
     func workspace(_ owner: UUID) throws -> WorkspaceSnapshot {
+        try workspace(owner, launch: .journal)
+    }
+
+    func workspace(_ owner: UUID, launch: WorkspaceLaunch) throws -> WorkspaceSnapshot {
         let now = clock.now()
         return try access().read { db in
             let state = try FoundationDatabase.read(db)
             let profile = try Self.owner(owner, in: state, module: .workspace, history: true)
-            return try Self.workspace(profile, state: state, now: now, ledger: WorkspaceLedger(db: db))
+            return try Self.workspace(profile, state: state, now: now, ledger: WorkspaceLedger(db: db), launch: launch)
         }
     }
 

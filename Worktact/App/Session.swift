@@ -2,7 +2,7 @@ import SwiftUI
 
 @Observable @MainActor
 final class Session {
-    private let repository: any FoundationRepository & TrackingRepository & PayStorage & WorkspaceStorage
+    private let repository: any FoundationRepository & TrackingRepository & PayStorage & WorkspaceStorage & ModuleReminderStorage
     var tracker: any TrackingRepository { repository }
     var modules: any PayStorage & WorkspaceStorage { repository }
     private(set) var storeIdentity = UUID()
@@ -22,7 +22,7 @@ final class Session {
     private(set) var backupIssue = false
     private(set) var successfulWrites = 0
 
-    init(repository: any FoundationRepository & TrackingRepository & PayStorage & WorkspaceStorage) {
+    init(repository: any FoundationRepository & TrackingRepository & PayStorage & WorkspaceStorage & ModuleReminderStorage) {
         self.repository = repository
         state = FoundationState()
     }
@@ -46,11 +46,64 @@ final class Session {
         }
     }
 
+    private var reminderVersion = UUID()
+    private var moduleRefresh: Date?
+    private(set) var reminderWarnings = [ModuleReminders.Warning]()
+    private(set) var pendingReminders = [ModuleReminderTap]()
+    var reminderDestination: ReminderDestination?
+
+    var refreshAt: Date? {
+        [tracking?.refreshAt, moduleRefresh].compactMap { $0 }.min()
+    }
+
+    func receive(_ tap: ModuleReminderTap) {
+        guard !pendingReminders.contains(tap) else { return }
+        pendingReminders.append(tap)
+    }
+
+    func discardReminder() {
+        if !pendingReminders.isEmpty { pendingReminders.removeFirst() }
+    }
+
+    func followReminder() async {
+        guard let tap = pendingReminders.first, loaded, !busy, reminderDestination == nil else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let current = try await tracker.refreshTracking()
+            adopt(current)
+            let plan = try await repository.reminderPlan(current, respondingTo: tap)
+            guard pendingReminders.first == tap else { return }
+            discardReminder()
+            guard let route = plan.route else {
+                failure = "Напоминание больше не актуально."
+                return
+            }
+            reminderDestination = ReminderDestination(route: route)
+        } catch {
+            failure = "Не удалось открыть напоминание. Повторите попытку."
+        }
+    }
+
     private func adopt(_ result: TrackingResult) {
         state = result.state
         tracking = result.snapshot
-        let desired = result.snapshot.reminders
-        Task { reminderIssue = await reminders.apply(desired) }
+        let version = UUID()
+        reminderVersion = version
+        moduleRefresh = nil
+        Task {
+            do {
+                let plan = try await repository.reminderPlan(result, respondingTo: nil)
+                guard version == reminderVersion, state.revision == result.state.revision else { return }
+                let requests = plan.batch.requests
+                reminderWarnings = plan.batch.warnings
+                moduleRefresh = requests.first?.tap.fire
+                let issue = await reminders.apply(result.snapshot.reminders, modules: requests)
+                if version == reminderVersion { reminderIssue = issue }
+            } catch {
+                if version == reminderVersion { reminderIssue = true }
+            }
+        }
     }
 
     func refreshWork() async {
@@ -103,12 +156,19 @@ final class Session {
     }
 
     func savePay(_ event: PayEvent, _ expected: PayRevision) async -> LocalizedStringKey? {
-        guard loaded, !busy, state.selected == expected.profile else { return PayEntryCopy.conflict }
+        guard let owner = state.selected else { return PayEntryCopy.conflict }
+        return await saveLinkedPay(event, expected, owner: owner)
+    }
+
+    func saveLinkedPay(_ event: PayEvent, _ expected: PayRevision, owner: UUID) async -> LocalizedStringKey? {
+        guard loaded, !busy, owner == expected.profile, event.profile == owner,
+              state.active.contains(where: { $0.id == owner }) else { return PayEntryCopy.conflict }
         busy = true
         defer { busy = false }
         do {
             state = try await repository.savePay(event, expected: expected)
             successfulWrites += 1
+            await reloadProjection()
             return nil
         } catch StoreFailure.tooLarge {
             return "Не хватает места в резервной копии. Изменения не сохранены."
@@ -128,6 +188,7 @@ final class Session {
         let saved = try await repository.saveWorkspace(change, owner: owner, generation: generation, staged: staged)
         state = saved.state
         successfulWrites += 1
+        await reloadProjection()
         return saved
     }
 
@@ -196,6 +257,8 @@ final class Session {
         do {
             state = try await repository.restore(snapshot.data, revision: snapshot.revision)
             storeIdentity = UUID()
+            pendingReminders.removeAll()
+            reminderDestination = nil
             successfulWrites += 1
             await reloadProjection()
             await refreshCopies()

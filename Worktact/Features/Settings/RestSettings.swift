@@ -120,6 +120,35 @@ struct RestSettings: View {
         }
     }
 
+    private func option(_ key: WritableKeyPath<ModuleReminderOptions, Bool>) -> Binding<Bool> {
+        Binding(get: { options.modules?[keyPath: key] ?? false }, set: { enabled in
+            var next = options.modules ?? ModuleReminderOptions()
+            next[keyPath: key] = enabled
+            options.modules = next == ModuleReminderOptions() ? nil : next
+        })
+    }
+
+    private enum TimingWarning { case missingEnd, gap, repeated }
+
+    private var warnings: Set<TimingWarning> {
+        Set(session.reminderWarnings.compactMap { warning in
+            switch warning {
+            case .work(let owner, _, _, let issue) where owner == policy.profile:
+                switch issue {
+                case .missingEnd: return .missingEnd
+                case .gap: return .gap
+                case .repeated: return .repeated
+                }
+            case .pay(let owner, _, let issue) where owner == policy.profile:
+                switch issue {
+                case .gap: return .gap
+                case .repeated: return .repeated
+                }
+            default: return nil
+            }
+        })
+    }
+
     @ViewBuilder private var notificationSettings: some View {
         Section {
             if session.state.preferences.modules.contains(.schedule) {
@@ -129,6 +158,23 @@ struct RestSettings: View {
             Toggle("Цель перерыва", isOn: $options.breakTargets)
             Toggle("Общий лимит", isOn: $options.restLimit)
             Toggle("Звук", isOn: $options.sound)
+            let modules = session.state.preferences.modules
+            if modules.contains(.earnings) {
+                Toggle("Даты выплат", isOn: option(\.payments))
+                    .accessibilityIdentifier("reminders.payments")
+            }
+            if modules.contains(.workspace) {
+                Toggle("Рабочие задачи", isOn: option(\.tasks))
+                    .accessibilityIdentifier("reminders.tasks")
+                Toggle("Незавершённые чек-листы", isOn: option(\.checklists))
+                    .accessibilityIdentifier("reminders.lists")
+            }
+            if modules.contains(.earnings) || modules.contains(.workspace) {
+                Toggle("Звук для задач и выплат", isOn: option(\.sound))
+                if warnings.contains(.missingEnd) { MonoWarning("Укажите конец смены для напоминаний перед завершением.") }
+                if warnings.contains(.gap) { MonoWarning("Часть напоминаний пропущена из-за перевода часов.") }
+                if warnings.contains(.repeated) { MonoWarning("При повторе местного времени будет одно напоминание.") }
+            }
             if !allowed {
                 if denied {
                     Button("Открыть настройки iPhone") {

@@ -1,18 +1,18 @@
 import Foundation
 import UserNotifications
 
-/// Only the nearest tracking requests occupy the local budget. Reconcile on
-/// activation and on edits. Notification content contains no profile details.
+/// One serialized reconciler owns tracking, workspace and pay notification slots.
 actor LocalReminders {
-    private struct Pending: Sendable {
-        var ours: [TrackingReminder] = []
-        var obsolete: [String] = []
-        var other = 0
+    private struct Inputs: Sendable {
+        let tracking: [TrackingReminder]
+        let modules: [ModuleReminderRequest]
     }
 
-    private var latest: [TrackingReminder]?
+    private var latest: Inputs?
     private var applying = false
+    private var waiting: [CheckedContinuation<Bool, Never>] = []
 
+    /// Invoke only from a deliberate user action in the permission UI.
     static func request() async throws -> Bool {
         try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
@@ -28,75 +28,85 @@ actor LocalReminders {
         }
     }
 
-    private static func inventory() async -> Pending {
+    private static func inventory() async -> [ModuleReminderDelta.Pending] {
         await withCheckedContinuation { continuation in
             UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
-                var pending = Pending()
-                for request in requests {
-                    let key = request.identifier
-                    guard key.hasPrefix(TrackingReminder.prefix) else { pending.other += 1; continue }
-                    guard let last = key.split(separator: ".").last,
-                          let kind = TrackingReminder.Kind(rawValue: String(last)),
-                          let trigger = request.trigger as? UNCalendarNotificationTrigger,
-                          let date = trigger.nextTriggerDate() else {
-                        pending.obsolete.append(key)
-                        continue
-                    }
-                    pending.ours.append(TrackingReminder(id: key, kind: kind, fire: date, sound: request.content.sound != nil))
+                let pending = requests.map { request in
+                    let trigger = request.trigger as? UNCalendarNotificationTrigger
+                    let fire = trigger?.repeats == false ? trigger?.nextTriggerDate() : nil
+                    let content = request.content
+                    let current = ModuleReminderDelta.Message(id: request.identifier).map {
+                        content.title == "Worktact" && content.body == body($0) && content.subtitle.isEmpty &&
+                            content.userInfo.isEmpty && content.attachments.isEmpty
+                    } ?? false
+                    return ModuleReminderDelta.Pending(id: request.identifier, fire: fire,
+                        sound: content.sound != nil, contentCurrent: current)
                 }
                 continuation.resume(returning: pending)
             }
         }
     }
 
-    func apply(_ requests: [TrackingReminder]) async -> Bool {
-        latest = requests
-        if applying { return false }
+    /// Always supply a complete, committed snapshot for every active profile.
+    /// Concurrent edits coalesce. Each waiter learns the final application status.
+    func apply(_ requests: [TrackingReminder], modules: [ModuleReminderRequest]) async -> Bool {
+        latest = Inputs(tracking: requests, modules: modules)
+        if applying { return await withCheckedContinuation { waiting.append($0) } }
         applying = true
-        defer { applying = false }
         var issue = false
         while let current = latest {
             latest = nil
             do { issue = try await Self.update(current) }
             catch { issue = true }
         }
+        applying = false
+        let complete = waiting
+        waiting.removeAll()
+        for waiter in complete { waiter.resume(returning: issue) }
         return issue
     }
 
-    private static func update(_ requests: [TrackingReminder]) async throws -> Bool {
-        let allowed = await allowed()
+    private static func update(_ input: Inputs) async throws -> Bool {
+        let permitted = await allowed()
         let pending = await inventory()
-        let budget = max(0, 60 - pending.other)
-        let now = Date()
-        let desired = requests.compactMap { value -> TrackingReminder? in
-            guard value.fire > now else { return nil }
-            let date = Date(timeIntervalSinceReferenceDate: value.fire.timeIntervalSinceReferenceDate.rounded(.up))
-            return TrackingReminder(id: value.id, kind: value.kind, fire: date, sound: value.sound)
-        }
-        let delta = try ReminderDelta(desired: desired, pending: pending.ours, capacity: budget, allowed: allowed)
+        let delta = try ModuleReminderDelta(tracking: input.tracking, modules: input.modules, pending: pending,
+                                            allowed: permitted, now: Date())
         let center = UNUserNotificationCenter.current()
-        let remove = Array(delta.remove) + pending.obsolete
-        if !remove.isEmpty { center.removePendingNotificationRequests(withIdentifiers: remove) }
-        var failed = !allowed && !desired.isEmpty
-        for value in delta.replace where value.fire > Date() {
+        if !delta.remove.isEmpty { center.removePendingNotificationRequests(withIdentifiers: Array(delta.remove)) }
+        var failed = delta.blocked
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        for value in delta.replace {
+            guard value.fire > Date() else {
+                center.removePendingNotificationRequests(withIdentifiers: [value.id])
+                continue
+            }
             let content = UNMutableNotificationContent()
             content.title = "Worktact"
-            content.body = switch value.kind {
-            case .start: String(localized: "Напоминание о начале смены")
-            case .end: String(localized: "Напоминание об окончании смены")
-            case .target: String(localized: "Проверьте время перерыва")
-            case .approachLimit: String(localized: "Осталось немного времени отдыха")
-            case .limit: String(localized: "Достигнут общий лимит отдыха")
-            }
+            content.body = body(value.message)
             if value.sound { content.sound = .default }
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = .gmt
             let parts = calendar.dateComponents([.calendar,.timeZone,.year,.month,.day,.hour,.minute,.second], from: value.fire)
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             let request = UNNotificationRequest(identifier: value.id, content: content, trigger: trigger)
             do { try await center.add(request) }
-            catch { failed = true }
+            catch {
+                // A failed same-ID replacement must not leave an obsolete schedule active.
+                center.removePendingNotificationRequests(withIdentifiers: [value.id])
+                failed = true
+            }
         }
         return failed
+    }
+
+    private static func body(_ message: ModuleReminderDelta.Message) -> String {
+        switch message {
+        case .workspace: String(localized: "Откройте рабочую задачу")
+        case .payment: String(localized: "Проверьте календарь выплат")
+        case .tracking(.start): String(localized: "Напоминание о начале смены")
+        case .tracking(.end): String(localized: "Напоминание об окончании смены")
+        case .tracking(.target): String(localized: "Проверьте время перерыва")
+        case .tracking(.approachLimit): String(localized: "Осталось немного времени отдыха")
+        case .tracking(.limit): String(localized: "Достигнут общий лимит отдыха")
+        }
     }
 }

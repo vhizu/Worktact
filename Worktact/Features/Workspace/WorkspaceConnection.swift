@@ -97,7 +97,7 @@ struct WorkspaceSurface: View {
                 connection = WorkspaceConnection(owner: owner, storage: storage, commit: commit)
             }
             do {
-                let value = try await connection.storage.workspace(owner)
+                let value = try await connection.storage.workspace(owner, launch: launch)
                 try Task.checkCancellation()
                 guard value.profile == owner, owner == connection.photos.profile else { throw JournalIssue.wrongProfile }
                 failed = false

@@ -1,6 +1,227 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Откройте рабочую задачу": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте рабочую задачу"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open your work task"
+          }
+        }
+      }
+    },
+    "Проверьте календарь выплат": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте календарь выплат"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your payment calendar"
+          }
+        }
+      }
+    },
+    "Открыть напоминание": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть напоминание"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open reminder"
+          }
+        }
+      }
+    },
+    "Скрыть": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        }
+      }
+    },
+    "Напоминание больше не актуально.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напоминание больше не актуально."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This reminder is no longer current."
+          }
+        }
+      }
+    },
+    "Не удалось открыть напоминание. Повторите попытку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть напоминание. Повторите попытку."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open the reminder. Try again."
+          }
+        }
+      }
+    },
+    "Даты выплат": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Даты выплат"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment dates"
+          }
+        }
+      }
+    },
+    "Рабочие задачи": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочие задачи"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work tasks"
+          }
+        }
+      }
+    },
+    "Незавершённые чек-листы": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Незавершённые чек-листы"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unfinished checklists"
+          }
+        }
+      }
+    },
+    "Звук для задач и выплат": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Звук для задач и выплат"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sound for tasks and payments"
+          }
+        }
+      }
+    },
+    "Укажите конец смены для напоминаний перед завершением.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите конец смены для напоминаний перед завершением."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a shift end time for reminders before the end of the shift."
+          }
+        }
+      }
+    },
+    "Часть напоминаний пропущена из-за перевода часов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть напоминаний пропущена из-за перевода часов."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some reminders were skipped because the clocks changed."
+          }
+        }
+      }
+    },
+    "При повторе местного времени будет одно напоминание.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При повторе местного времени будет одно напоминание."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If local time repeats, only one reminder is scheduled."
+          }
+        }
+      }
+    },
     "Профили — %lld, версии графика — %lld, смены — %lld, перерывы — %lld, финансовые операции — %lld, версии рабочих записей — %lld, фото — %lld. Текущие данные будут заменены. Сначала будет создана защитная копия.": {
       "extractionState": "manual",
       "localizations": {
