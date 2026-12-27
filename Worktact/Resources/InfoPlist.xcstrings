@@ -1,0 +1,23 @@
+{
+  "sourceLanguage": "ru",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделайте снимок, чтобы прикрепить его к записи, объекту или форме в Worktact."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a photo to attach to a journal entry, item or form in Worktact."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

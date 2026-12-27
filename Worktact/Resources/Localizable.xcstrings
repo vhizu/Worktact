@@ -1,6 +1,295 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Без поворота": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без поворота"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rotation"
+          }
+        }
+      }
+    },
+    "Вложение будет создано без геометки и данных камеры. Оригинал не изменится.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вложение будет создано без геометки и данных камеры. Оригинал не изменится."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachment will exclude location and camera details. Your original will stay unchanged."
+          }
+        }
+      }
+    },
+    "Выберите один снимок или сделайте новый. Перед добавлением его можно проверить и повернуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите один снимок или сделайте новый. Перед добавлением его можно проверить и повернуть."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a photo or take a new one. You can review and rotate it before attaching it."
+          }
+        }
+      }
+    },
+    "Выбрать из фототеки": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать из фототеки"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose from Photos"
+          }
+        }
+      }
+    },
+    "Доступ к камере запрещён. Разрешите его в настройках iOS или выберите снимок из фототеки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доступ к камере запрещён. Разрешите его в настройках iOS или выберите снимок из фототеки."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Camera access is denied. Allow access in iOS Settings or choose a photo from your library."
+          }
+        }
+      }
+    },
+    "Камера недоступна. Выберите снимок из фототеки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Камера недоступна. Выберите снимок из фототеки."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The camera is unavailable. Choose a photo from your library."
+          }
+        }
+      }
+    },
+    "Не удалось открыть выбор фото. Закройте другое окно и повторите попытку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть выбор фото. Закройте другое окно и повторите попытку."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo picker could not open. Close any other dialog and try again."
+          }
+        }
+      }
+    },
+    "Не удалось открыть снимок. Выберите доступную фотографию в формате JPEG, HEIF или PNG.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть снимок. Выберите доступную фотографию в формате JPEG, HEIF или PNG."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo could not be opened. Choose an available JPEG, HEIF or PNG image."
+          }
+        }
+      }
+    },
+    "Не удалось подготовить фотографию. Повторите попытку или выберите другой снимок.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось подготовить фотографию. Повторите попытку или выберите другой снимок."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo could not be prepared. Try again or choose a different photo."
+          }
+        }
+      }
+    },
+    "Повернуть вправо": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повернуть вправо"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate right"
+          }
+        }
+      }
+    },
+    "Поворот на 90 градусов": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поворот на 90 градусов"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotated 90 degrees"
+          }
+        }
+      }
+    },
+    "Поворот на 180 градусов": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поворот на 180 градусов"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotated 180 degrees"
+          }
+        }
+      }
+    },
+    "Поворот на 270 градусов": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поворот на 270 градусов"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotated 270 degrees"
+          }
+        }
+      }
+    },
+    "Подготовка снимка": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовка снимка"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing photo"
+          }
+        }
+      }
+    },
+    "Предпросмотр фотографии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предпросмотр фотографии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photo preview"
+          }
+        }
+      }
+    },
+    "Сделать снимок": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделать снимок"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take photo"
+          }
+        }
+      }
+    },
+    "Снимок слишком большой. Выберите изображение меньшего размера.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снимок слишком большой. Выберите изображение меньшего размера."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The photo is too large. Choose a smaller image."
+          }
+        }
+      }
+    },
     "Экспорт журнала": {
       "extractionState": "manual",
       "localizations": {
