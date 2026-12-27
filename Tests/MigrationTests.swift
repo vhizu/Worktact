@@ -170,6 +170,54 @@ struct MigrationTests {
         #expect(gap.start == nil && gap.end != nil)
     }
 
+    @Test func sixthMigrationRollsBackTriggersAndKeepsTheDisabledJournalUntilReactivation() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = LocalRepository(root: root)
+        _ = try await original.open()
+        let profile = WorkProfile(name: "Inventory", zone: "UTC")
+        let saved = try await original.commit(.save(profile), revision: 0)
+        var settings = saved.preferences
+        settings.modules.insert(.workspace)
+        let active = try await original.commit(.configure(settings), revision: saved.revision)
+        let id = UUID()
+        let note = JournalDraft(occurred: Date(timeIntervalSinceReferenceDate: 0), zone: "UTC", title: "Sample")
+        let written = try await original.saveWorkspace(.record(id: id, previous: nil, draft: note),
+            owner: profile.id, generation: active.revision, staged: [:])
+        var disabled = try await original.commit(.configure(saved.preferences), revision: written.snapshot.generation)
+        disabled.workspacePauses = nil
+        try inspect { db in
+            // Simulate an installation that predates the global pause history.
+            // The conflicting trigger must fail after the new table and first trigger were created.
+            let sql = """
+                DROP TABLE workspacePause;
+                DELETE FROM grdb_migrations WHERE identifier='workspace-pauses-v6';
+                CREATE TRIGGER workspace_pause_close BEFORE UPDATE ON configuration
+                BEGIN SELECT RAISE(ABORT,'synthetic conflict'); END;
+                """
+            try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        let retry = LocalRepository(root: root)
+        await #expect(throws: (any Error).self) { try await retry.open() }
+        try inspect { db in
+            let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
+            let partial = try integer(db, "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('workspacePause','workspace_pause_order')")
+            let records = try integer(db, "SELECT COUNT(*) FROM workspaceRevision")
+            #expect(count == 5 && partial == 0 && records == 1)
+            try #require(sqlite3_exec(db, "DROP TRIGGER workspace_pause_close", nil, nil, nil) == SQLITE_OK)
+        }
+        let migrated = try await retry.open()
+        #expect(migrated == disabled)
+        await #expect(throws: TrackingIssue.disabled) { try await retry.workspace(profile.id) }
+        let again = try await retry.commit(.configure(settings), revision: migrated.revision)
+        let gap = try #require(again.workspacePauses?.first)
+        #expect(again.workspacePauses?.count == 1 && gap.start == nil && gap.end != nil)
+        let reopened = LocalRepository(root: root)
+        let after = try await reopened.open()
+        #expect(after == again)
+        let page = try await reopened.journal(JournalQuery(profile: profile.id), after: nil, generation: after.revision)
+        #expect(page.records.map(\.id) == [id] && page.records.first?.draft == note)
+    }
+
     @Test func archiveCapacityRejectsWholeOperationBeforeOverrun() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let db = LocalRepository(root: root)
