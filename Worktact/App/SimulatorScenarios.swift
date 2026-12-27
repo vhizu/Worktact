@@ -8,9 +8,25 @@ enum SimulatorScenarios {
         guard args.contains("-SyntheticUITest"), initial == FoundationState(),
               let raw = UserDefaults.standard.string(forKey: "SyntheticScenario"), UUID(uuidString: raw) != nil,
               args.contains("-OverlappingSamples") || args.contains("-EmptyCalendar") || args.contains("-Editors")
+                || args.contains("-JournalScenario") || args.contains("-PayScenario")
         else { return }
-        let a = WorkProfile(name: "Sample A", zone: "UTC")
+        var a = WorkProfile(name: "Sample A", zone: "UTC")
+        if args.contains("-PayScenario") { a.currency = "RUB" }
         let saved = try await repository.commit(.save(a), revision: initial.revision)
+        if args.contains("-JournalScenario") || args.contains("-PayScenario") {
+            let journal = args.contains("-JournalScenario")
+            var preferences = saved.preferences
+            preferences.modules = journal ? [.workspace] : [.earnings]
+            _ = try await repository.commit(.configure(preferences), revision: saved.revision)
+            if journal {
+                let result = try await repository.refreshTracking()
+                guard let policy = result.snapshot.policies[a.id] else { throw StoreFailure.invalid }
+                let operation = TrackingOperation.start(plan: nil, at: Date.now.addingTimeInterval(-600), until: nil)
+                _ = try await repository.perform(TrackingCommand(policy: policy, operation: operation),
+                                                 revision: result.state.revision)
+            }
+            return
+        }
         if args.contains("-EmptyCalendar") || args.contains("-Editors") {
             var preferences = saved.preferences
             preferences.modules = args.contains("-Editors") ? [.earnings, .workspace] : [.schedule]

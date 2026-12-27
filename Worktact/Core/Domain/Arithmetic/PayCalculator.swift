@@ -62,8 +62,13 @@ struct PayCalculator: Sendable {
         for row in rules.additions {
             let result: PayLine.Result
             switch row.formula {
-            case let .premium(_, rate):
-                let duration = coverage.map { $0.eligible[row.id, default: 0] }
+            case let .premium(marks, rate):
+                let uncertain: Bool
+                switch rules.overlap {
+                case .stack: uncertain = !marks.isDisjoint(with: facts.unknownMarks)
+                case .reject, .highestFirst: uncertain = !facts.unknownMarks.isEmpty
+                }
+                let duration = uncertain ? nil : coverage.map { $0.eligible[row.id, default: 0] }
                 switch rate {
                 case let .hourly(amount):
                     result = try hourly(amount, milliseconds: duration)
@@ -126,6 +131,7 @@ struct PayCalculator: Sendable {
             factor = .units(count)
             value = try rules.rounding.line(amount.amount, times: Decimal(count))
         case .period(.full):
+            guard facts.creditFullPeriod else { return .calculated(money(.zero), using: .outsideCredit) }
             factor = .fullPeriod
             value = try rules.rounding.line(amount.amount)
         case let .period(.proportion(measure)):

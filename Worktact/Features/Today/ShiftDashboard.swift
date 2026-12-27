@@ -17,7 +17,7 @@ struct ShiftDashboard: View {
     @State private var draft: ShiftDraft?
 
     private var cards: [CardPlacement] {
-        session.state.preferences.availableCards.filter { $0.visible && $0.id != .income && $0.id != .entries }
+        session.state.preferences.availableCards.filter(\.visible)
     }
 
     private var upcomingVisible: Bool { cards.contains { $0.id == .upcoming } }
@@ -132,7 +132,7 @@ struct ShiftDashboard: View {
 
     @ViewBuilder private func dashboard(_ info: ShiftOverview, actual: WorkProfile, policy: TrackingPolicy) -> some View {
         let layout = cards
-        let split = layout.firstIndex { $0.id == .upcoming || $0.id == .mascot } ?? layout.endIndex
+        let split = layout.firstIndex { $0.id == .upcoming || $0.id == .mascot || $0.id == .entries } ?? layout.endIndex
         if let shift = info.selected, shift.profile != profile.id || !progressVisible {
             MonoRow(title: Text(verbatim: actual.name), symbol: actual.icon.rawValue,
                     detail: shift.rest.sessions.contains { $0.end == nil } ? Text("Перерыв") : Text("Смена идёт"))
@@ -203,7 +203,10 @@ struct ShiftDashboard: View {
             if let next = info.upcoming { ShiftUpcomingCard(next: next, snapshot: snapshot) }
         case .mascot:
             MonoCard { Label("Спокойного дня", systemImage: "sun.max") }
-        case .income, .entries: EmptyView()
+        case .income:
+            TodayIncome(profile: actual, running: info.selected != nil).id(actual.id)
+        case .entries:
+            TodayEntries(profile: actual, shift: info.selected?.id).id(actual.id)
         }
     }
 

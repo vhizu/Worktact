@@ -76,6 +76,15 @@ struct PayPeriodCalendar: Identifiable, Sendable, Equatable, Codable {
     func period(containing instant: Date) throws -> Period? {
         let calendar = try clock()
         guard let day = calendar.localDay(containing: instant) else { throw Problem.invalidDate }
+        guard let (first, last) = try boundaries(containing: day) else { return nil }
+        let coverage = try calendar.coverage(from: first, through: last)
+        guard let range = coverage.envelope, coverage.contains(instant) else {
+            throw Problem.invalidDate
+        }
+        return Period(calendar: id, first: first, last: last, range: range, coverage: coverage)
+    }
+
+    private func boundaries(containing day: LocalDay) throws -> (LocalDay, LocalDay)? {
         let first: LocalDay
         let last: LocalDay
         switch scheme {
@@ -98,11 +107,39 @@ struct PayPeriodCalendar: Identifiable, Sendable, Equatable, Codable {
             first = begin
             last = end
         }
-        let coverage = try calendar.coverage(from: first, through: last)
-        guard let range = coverage.envelope, coverage.contains(instant) else {
-            throw Problem.invalidDate
+        return (first, last)
+    }
+
+    /// Reverse the due rule to find an applicable period boundary. This
+    /// works even if the originating period lies far outside the horizon.
+    func hasDueDate(_ rule: PayDueRule, on day: LocalDay) throws -> Bool {
+        func isEdge(_ candidate: LocalDay, _ edge: PayDueRule.Edge) throws -> Bool {
+            // A reverse lookup can cross the representable years even for
+            // valid forward rules. Such a date has no originating period.
+            guard let (first, last) = try? boundaries(containing: candidate),
+                  candidate == (edge == .first ? first : last) else { return false }
+            // An entire civil day can be absent. A longer period may still
+            // exist even if its first or last nominal day was skipped.
+            if first == last { return try !clock().coverage(from: first, through: last).spans.isEmpty }
+            return true
         }
-        return Period(calendar: id, first: first, last: last, range: range, coverage: coverage)
+        switch rule.date {
+        case let .relative(edge, days):
+            guard (-3_660_000...3_660_000).contains(days) else { throw Problem.invalidPayment }
+            guard let candidate = day.adding(days: -days) else { return false }
+            return try isEdge(candidate, edge)
+        case let .month(edge, offset, number):
+            guard (-119_987...119_987).contains(offset), (1...31).contains(number) else { throw Problem.invalidPayment }
+            guard try Self.date(near: day, offset: 0, day: number) == day,
+                  let first = try? Self.date(near: day, offset: -offset, day: 1) else { return false }
+            var candidate = first
+            while candidate.month == first.month {
+                if try isEdge(candidate, edge) { return true }
+                guard let next = candidate.adding(days: 1) else { break }
+                candidate = next
+            }
+            return false
+        }
     }
 
     func dueDates(for period: Period) throws -> [PayDueRule.Occurrence] {

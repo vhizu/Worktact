@@ -1,0 +1,407 @@
+import XCTest
+
+/// The host supplies one isolated synthetic profile and the same database on relaunch.
+final class WorkspaceUITests: XCTestCase {
+    @MainActor
+    func testWorkspaceWorkflow() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let flow = WorkspaceJourney(app: app, test: self)
+        try openWorkspace(app, restarting: false)
+        let original = try scenario(app)
+        try flow.buildAndPreview()
+        flow.enterRecord(count: "0", code: "Q52", underTimer: true)
+        flow.reviseTemplate()
+        flow.enterRecord(count: "6", code: "808", underTimer: false)
+        flow.completeChecklist()
+        try openWorkspace(app, restarting: true)
+        let reopened = try scenario(app)
+        XCTAssertEqual(reopened, original)
+        flow.checkHistory()
+        flow.filterAndPrepareExport()
+        flow.repeatChecklist()
+    }
+
+    @MainActor
+    private func scenario(_ app: XCUIApplication) throws -> UUID {
+        let arguments = app.launchArguments
+        XCTAssertTrue(arguments.contains("-SyntheticUITest"))
+        let flag = try XCTUnwrap(arguments.firstIndex(of: "-SyntheticScenario"))
+        let value = try XCTUnwrap(arguments.dropFirst(flag + 1).first)
+        return try XCTUnwrap(UUID(uuidString: value))
+    }
+}
+
+@MainActor
+private final class WorkspaceJourney {
+    private let app: XCUIApplication
+    private unowned let test: WorkspaceUITests
+    private var countID = ""
+    private var codeID = ""
+
+    init(app: XCUIApplication, test: WorkspaceUITests) {
+        self.app = app
+        self.test = test
+    }
+
+    func buildAndPreview() throws {
+        visible(button("workspace.new"))
+        section("Шаблоны", towardTop: false)
+        tap(button("workspace.template.create"))
+        enter(input("forms.template.title", label: "Название шаблона"), "Meter")
+        addField("Code", number: false)
+        addField("Count", number: true)
+        let code = field("Code")
+        let count = field("Count")
+        reveal(code)
+        codeID = try identity(code)
+        reveal(count)
+        countID = try identity(count)
+        XCTAssertNotEqual(codeID, countID)
+        XCTAssertLessThan(code.frame.minY, count.frame.minY)
+        tap(button("forms.template.move." + countID))
+        tap(button("Выше"))
+        reveal(code)
+        XCTAssertTrue(count.exists)
+        XCTAssertLessThan(count.frame.minY, code.frame.minY)
+        capture("wsStructure")
+
+        tap(button("forms.template.preview"), towardTop: true)
+        visible(button("forms.preview.close"))
+        XCTAssertFalse(save.exists && save.isHittable)
+        let trial = answer(countID, "Count")
+        enter(trial, "997")
+        reveal(trial)
+        XCTAssertEqual(trial.value as? String, "997")
+        capture("wsTrial")
+        tap(button("forms.preview.close"))
+        tap(button("Закрыть без записи"))
+        XCTAssertTrue(button("forms.preview.close").waitForNonExistence(timeout: 8))
+        commitOuter()
+        reveal(button("workspace.template.fill"))
+        section("Журнал")
+        let empty = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == %@ OR label == %@", "workspace.journal.empty", "Записей нет"
+        )).firstMatch
+        reveal(empty, inspect: true)
+        XCTAssertEqual(rows.count, 0)
+        capture("wsEmpty")
+        section("Шаблоны")
+    }
+
+    private func addField(_ name: String, number: Bool) {
+        tap(button("forms.template.add"))
+        let title = input("forms.field.name", label: "Название поля")
+        visible(title)
+        XCTAssertFalse(save.isEnabled)
+        enter(title, name)
+        if number {
+            chooseNumber()
+            toggle(app.switches["Обязательное поле"].firstMatch)
+        }
+        tap(save)
+        XCTAssertTrue(title.waitForNonExistence(timeout: 8))
+        reveal(button("forms.template.add"), towardTop: true)
+    }
+
+    private func chooseNumber() {
+        tap(button("forms.field.type"))
+        tap(button("Число"))
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+    }
+
+    func enterRecord(count: String, code: String, underTimer: Bool) {
+        tap(button("workspace.template.fill"))
+        // The standalone response sheet appears above a journal draft.
+        reveal(button("forms.check"))
+        XCTAssertFalse(save.isEnabled)
+        let quantity = answer(countID, "Count")
+        reveal(quantity)
+        XCTAssertNotEqual(quantity.value as? String, "997")
+        enter(quantity, count)
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        let value = answer(codeID, "Code")
+        if underTimer {
+            reveal(value)
+            value.tap()
+            value.typeText("Q5")
+            XCTAssertEqual(value.value as? String, "Q5")
+            let keyboard = app.keyboards.firstMatch
+            let appeared = keyboard.exists
+            let before = value.frame
+            // A deliberate observation window spans two one-second timer updates.
+            // Do not refocus, scroll or reissue the first keystrokes in this window.
+            RunLoop.current.run(until: Date.now.addingTimeInterval(2.2))
+            XCTAssertEqual(value.value as? String, "Q5")
+            XCTAssertTrue(value.isHittable)
+            XCTAssertEqual(before.midY, value.frame.midY, accuracy: 8)
+            if appeared {
+                XCTAssertTrue(keyboard.exists)
+                XCTAssertLessThanOrEqual(value.frame.maxY, keyboard.frame.minY)
+            }
+            value.typeText("2")
+            XCTAssertEqual(value.value as? String, code)
+            capture("wsTyping")
+        } else {
+            enter(value, code)
+        }
+        tap(save)
+        let shift = button("workspace.record.shift")
+        visible(shift)
+        let selected = shift.label + " " + (shift.value as? String ?? "")
+        XCTAssertFalse(selected.contains("Вне смены"))
+        XCTAssertFalse(selected.contains("Исходная смена"))
+        XCTAssertFalse(selected.replacingOccurrences(of: "Смена", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        if underTimer { capture("wsBinding") }
+        reveal(button("workspace.record.form"))
+        commitOuter()
+    }
+
+    func reviseTemplate() {
+        tap(button("workspace.template.actions", label: "Действия с шаблоном"))
+        tap(button("workspace.template.edit", label: "Изменить шаблон"))
+        visible(cancel)
+        XCTAssertFalse(save.isEnabled)
+        // Reusing this ID with a numeric type must not reinterpret the text in v1.
+        tap(button("forms.template.field." + codeID))
+        visible(button("forms.field.type"))
+        chooseNumber()
+        tap(save)
+        XCTAssertTrue(button("forms.field.type").waitForNonExistence(timeout: 8))
+        let version = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@", "Изменения создадут новую версию"
+        )).firstMatch
+        reveal(version, towardTop: true, inspect: true)
+        capture("wsRevision")
+        commitOuter()
+    }
+
+    func completeChecklist() {
+        section("Чек-листы")
+        tap(button("workspace.checklist.create"))
+        enter(input("workspace.checklist.title", label: "Название чек-листа"), "Review")
+        tap(button("workspace.checklist.add"))
+        enter(input("workspace.checklist.item", label: "Название пункта"), "Seal")
+        toggle(app.switches["workspace.checklist.required"].firstMatch)
+        commitOuter()
+        startRun()
+        let item = app.switches["workspace.run.item"].firstMatch
+        toggle(item, towardTop: true)
+        tap(button("workspace.run.complete"))
+        reveal(button("workspace.run.reopen"))
+        XCTAssertFalse(item.isEnabled)
+        capture("wsDone")
+        commitOuter()
+    }
+
+    private func startRun() {
+        // A previous run and its template share the same visible title.
+        tap(button("workspace.checklist.actions"))
+        tap(button("workspace.run.start", label: "Начать вручную"))
+        visible(cancel)
+        let item = app.switches["workspace.run.item"].firstMatch
+        reveal(item)
+        XCTAssertTrue(item.isEnabled)
+        XCTAssertEqual(item.value as? String, "0")
+        let complete = button("workspace.run.complete")
+        reveal(complete, inspect: true)
+        XCTAssertFalse(complete.isEnabled)
+    }
+
+    func checkHistory() {
+        visible(button("workspace.new"))
+        reveal(row("808"))
+        let old = row("Q52")
+        tap(old)
+        visible(cancel)
+        tap(button("workspace.record.form"))
+        reveal(button("forms.check"))
+        XCTAssertFalse(save.isEnabled)
+        let number = answer(countID, "Count")
+        reveal(number)
+        XCTAssertEqual(number.value as? String, "0")
+        let code = answer(codeID, "Code")
+        reveal(code)
+        XCTAssertEqual(code.value as? String, "Q52")
+        capture("wsOld")
+        tap(cancel)
+        reveal(button("workspace.record.form"))
+        tap(cancel)
+        waitForOuterDismissal()
+    }
+
+    func filterAndPrepareExport() {
+        tap(button("workspace.filters"), towardTop: true)
+        enter(input("workspace.filter.text", label: "Поиск по журналу"), "Q52")
+        commitOuter()
+        let search = app.textFields["workspace.search"].firstMatch
+        reveal(search, towardTop: true)
+        XCTAssertEqual(search.value as? String, "Q52")
+        reveal(row("Q52"))
+        XCTAssertFalse(row("808").exists)
+        XCTAssertEqual(rows.count, 1)
+        capture("wsFilter")
+        tap(button("workspace.export"), towardTop: true)
+        let prepared = button("workspace.export.ready", label: "Сохранить CSV")
+        visible(prepared)
+        XCTAssertTrue(prepared.isEnabled)
+        capture("wsExport")
+        // Stop at the app's confirmation. Never open a system save or share destination.
+        tap(button("Отмена"))
+        XCTAssertTrue(prepared.waitForNonExistence(timeout: 8))
+        reveal(button("workspace.export"))
+    }
+
+    func repeatChecklist() {
+        section("Чек-листы")
+        tap(button("workspace.run.open"))
+        visible(cancel)
+        let item = app.switches["workspace.run.item"].firstMatch
+        reveal(item, inspect: true)
+        XCTAssertEqual(item.value as? String, "1")
+        XCTAssertFalse(item.isEnabled)
+        reveal(button("workspace.run.reopen"))
+        tap(cancel)
+        waitForOuterDismissal()
+        startRun()
+        capture("wsRepeat")
+        tap(cancel)
+        tap(button("Не сохранять"))
+        waitForOuterDismissal()
+        reveal(button("workspace.run.open"), towardTop: true)
+        XCTAssertEqual(app.buttons.matching(identifier: "workspace.run.open").count, 1)
+    }
+
+    private var save: XCUIElement { button("editor.save") }
+    private var cancel: XCUIElement { button("editor.cancel") }
+
+    private func button(_ id: String, label: String? = nil) -> XCUIElement {
+        guard let label else { return app.buttons[id].firstMatch }
+        return app.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR label == %@", id, label
+        )).firstMatch
+    }
+
+    private func input(_ id: String, label: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(
+            format: "(identifier == %@ OR label == %@) AND (elementType == %d OR elementType == %d)",
+            id, label, XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
+        )).firstMatch
+    }
+
+    private func answer(_ id: String, _ label: String) -> XCUIElement {
+        input("forms.input." + id, label: label)
+    }
+
+    private func field(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "forms.template.field.", name
+        )).firstMatch
+    }
+
+    private func identity(_ field: XCUIElement) throws -> String {
+        let id = String(field.identifier.dropFirst("forms.template.field.".count))
+        _ = try XCTUnwrap(UUID(uuidString: id))
+        return id
+    }
+
+    private var rows: XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "workspace.journal.row."))
+    }
+
+    private func row(_ value: String) -> XCUIElement {
+        rows.matching(NSPredicate(format: "label CONTAINS %@", value)).firstMatch
+    }
+
+    private func section(_ name: String, towardTop: Bool = true) {
+        let control = app.descendants(matching: .any).matching(identifier: "workspace.tabs").firstMatch
+        reveal(control, towardTop: towardTop, inspect: true)
+        if app.segmentedControls.firstMatch.exists {
+            tap(app.segmentedControls.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch)
+        } else {
+            // The large Dynamic Type layout presents the sections as a menu.
+            tap(button("workspace.tabs"))
+            tap(button(name))
+        }
+    }
+
+    private func enter(_ field: XCUIElement, _ text: String) {
+        reveal(field)
+        field.tap()
+        field.typeText(text)
+        XCTAssertEqual(field.value as? String, text)
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            let done = button("editor.keyboard.done", label: "Скрыть клавиатуру")
+            visible(done)
+            done.tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
+        }
+    }
+
+    private func toggle(_ item: XCUIElement, towardTop: Bool = false) {
+        reveal(item, towardTop: towardTop, centered: true)
+        XCTAssertEqual(item.value as? String, "0")
+        item.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(item.value as? String, "1")
+    }
+
+    private func commitOuter() {
+        tap(save)
+        waitForOuterDismissal()
+    }
+
+    private func waitForOuterDismissal() {
+        // The save button alone also disappears during an in-flight write.
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 15))
+    }
+
+    private func visible(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: 10), file: file, line: line)
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 8), file: file, line: line)
+    }
+
+    private func tap(_ element: XCUIElement, towardTop: Bool = false,
+                     file: StaticString = #filePath, line: UInt = #line) {
+        reveal(element, towardTop: towardTop, file: file, line: line)
+        XCTAssertTrue(element.wait(for: \.isEnabled, toEqual: true, timeout: 8), file: file, line: line)
+        element.tap()
+    }
+
+    private func reveal(_ element: XCUIElement, towardTop: Bool = false, inspect: Bool = false,
+                        centered: Bool = false,
+                        file: StaticString = #filePath, line: UInt = #line) {
+        if !inspect && !centered && element.exists && element.isHittable { return }
+        // Short drags keep adjacent large Dynamic Type rows in view on the SE.
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.34))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.68))
+        let bounds = app.frame
+        let middle = bounds.midY
+        let viewport = bounds.insetBy(dx: 0, dy: bounds.height * 0.14)
+        // Allow for menu presentation and asynchronous reads before dragging a list.
+        if !element.exists { _ = element.waitForExistence(timeout: 1) }
+        for _ in 0..<12 {
+            let present = element.exists
+            let frame = present ? element.frame : .zero
+            if present && !inspect && element.isHittable &&
+                (!centered || viewport.contains(CGPoint(x: frame.midX, y: frame.midY))) { return }
+            // A disabled action must be visible but cannot be required to take a tap.
+            if inspect && !frame.isEmpty && frame.intersection(viewport).height >= min(32, frame.height) {
+                return
+            }
+            let above = frame.isEmpty ? towardTop : frame.midY < middle
+            let start = above ? top : bottom
+            start.press(forDuration: 0.05, thenDragTo: above ? bottom : top,
+                        withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        XCTFail("check-reveal", file: file, line: line)
+    }
+
+    private func capture(_ name: String) {
+        let evidence = XCTAttachment(data: app.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+        evidence.name = "synthetic-" + name
+        evidence.lifetime = .keepAlways
+        test.add(evidence)
+    }
+}

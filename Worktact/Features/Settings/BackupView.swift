@@ -69,7 +69,7 @@ struct BackupActions: ViewModifier {
                 Button("Отмена", role: .cancel) {}
             } message: { snapshot in
                 let counts = snapshot.report.tracking
-                Text("Профили — \(snapshot.report.state.profiles.count), версии графика — \(counts.rules), смены — \(counts.shifts), перерывы — \(counts.breaks). Текущие данные будут заменены. Сначала будет создана защитная копия.")
+                Text("Профили — \(snapshot.report.state.profiles.count), версии графика — \(counts.rules), смены — \(counts.shifts), перерывы — \(counts.breaks), финансовые операции — \(counts.payDecisions), версии рабочих записей — \(counts.workspaceRevisions), фото — \(counts.photos). Текущие данные будут заменены. Сначала будет создана защитная копия.")
             }
     }
 }

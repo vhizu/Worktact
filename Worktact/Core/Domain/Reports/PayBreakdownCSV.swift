@@ -92,6 +92,7 @@ struct PayBreakdownCSV {
                 guard case .perUnit(let code) = references[unitID] else { throw Problem.mismatchedCalculation }
                 return [.text("units"), .integer(Int64(n)), .empty, .text(code)]
             case .fullPeriod: return [.text("period"), .integer(1), .empty, .text("period")]
+            case .outsideCredit: return [.text("period"), .integer(0), .empty, .text("period")]
             case .proportion(let share):
                 guard case .period(.proportion(let key)) = references[unitID] else { throw Problem.mismatchedCalculation }
                 return [.text("share"), .number(share.earned), .number(share.target), measure(key)]

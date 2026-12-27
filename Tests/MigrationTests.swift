@@ -33,7 +33,9 @@ struct MigrationTests {
         #expect(initial == FoundationState())
         try inspect { db in
             let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
-            #expect(count == 3)
+            #expect(count == 4)
+            let modules = try integer(db, "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('payDecision','workspaceRevision','workspacePhoto')")
+            #expect(modules == 3)
             let diagnostic = Diagnostics(version: "1.0", build: "42", backupIssue: false)
             #expect(diagnostic.report.contains("\nschema=\(count)\n"))
             let installed = try integer(db, "SELECT count(*) FROM sqlite_master WHERE name='actualShift'")
@@ -49,6 +51,14 @@ struct MigrationTests {
         let saved = try await original.commit(.save(profile), revision: 0)
         try inspect { db in
             let sql = """
+                DROP TABLE workspacePhotoLink;
+                DROP TABLE workspacePhoto;
+                DROP TABLE workspaceIdentity;
+                DROP TABLE workspaceHead;
+                DROP TABLE workspaceRevision;
+                DROP TABLE payPosting;
+                DROP TABLE payWindow;
+                DROP TABLE payDecision;
                 DROP TABLE trackingEvent;
                 DROP TABLE breakSession;
                 DROP TABLE actualShift;
@@ -58,7 +68,7 @@ struct MigrationTests {
                 DROP TABLE trackingPolicy;
                 DROP TABLE archiveSize;
                 DROP TABLE archiveTotal;
-                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3');
+                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3','pay-workspace-v4');
                 CREATE TABLE actualShift(test INTEGER);
                 INSERT INTO actualShift VALUES(42);
                 """
@@ -77,6 +87,48 @@ struct MigrationTests {
         #expect(migrated == saved)
         let projection = try await retry.refreshTracking()
         #expect(projection.state == saved && projection.snapshot.shifts.isEmpty)
+    }
+
+    @Test func fourthMigrationRollsBackAndRetriesWithoutChangingExistingProfilesOrShifts() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let original = LocalRepository(root: root)
+        _ = try await original.open()
+        let profile = WorkProfile(name: "A", zone: "UTC")
+        let saved = try await original.commit(.save(profile), revision: 0)
+        let snapshot = try await original.refreshTracking()
+        let policy = try #require(snapshot.snapshot.policies[profile.id])
+        let command = TrackingCommand(policy: policy, operation: .start(plan: nil, at: nil, until: nil))
+        let active = try await original.perform(command, revision: saved.revision)
+        try inspect { db in
+            let sql = """
+                DROP TABLE workspacePhotoLink;
+                DROP TABLE workspacePhoto;
+                DROP TABLE workspaceIdentity;
+                DROP TABLE workspaceHead;
+                DROP TABLE workspaceRevision;
+                DROP TABLE payPosting;
+                DROP TABLE payWindow;
+                DROP TABLE payDecision;
+                DELETE FROM grdb_migrations WHERE identifier='pay-workspace-v4';
+                CREATE TABLE workspacePhoto(test INTEGER);
+                INSERT INTO workspacePhoto VALUES(24);
+                """
+            try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        let retry = LocalRepository(root: root)
+        await #expect(throws: (any Error).self) { try await retry.open() }
+        try inspect { db in
+            let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
+            let partial = try integer(db, "SELECT COUNT(*) FROM sqlite_master WHERE name='payDecision'")
+            let marker = try integer(db, "SELECT test FROM workspacePhoto")
+            #expect(count == 3 && partial == 0 && marker == 24)
+            try #require(sqlite3_exec(db, "DROP TABLE workspacePhoto", nil, nil, nil) == SQLITE_OK)
+        }
+        let migrated = try await retry.open()
+        let current = try await retry.refreshTracking()
+        #expect(migrated == active.state)
+        #expect(current.snapshot.shifts == active.snapshot.shifts)
+        #expect(current.snapshot.shifts.count == 1)
     }
 
     @Test func archiveCapacityRejectsWholeOperationBeforeOverrun() async throws {

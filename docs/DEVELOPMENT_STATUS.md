@@ -1,8 +1,14 @@
 # Development checkpoint
 
-Foundation PASS. Core in progress. Initial privacy controls at 51f90a7.
+Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
-## Core checkpoint
+## Current work
+
+- [Build 21](https://github.com/vhizu/Worktact/actions/runs/52128815508), d61fa67fc791f9b98ec47b310ff42461517535a8. Independent technical and UI assessments passed Core on this exact revision. Pro 270/270 and Compact 8/8, no skips, 94 verified screenshots. UI-C08 passed for both languages across 30 Today states. A device runner was unavailable on the first attempt. The device-only retry passed on the same commit. Verified unsigned arm64 IPA SHA-256 0966d3ddd708932995abfece759473d320d7172246fa1b775519bff89fcc0229. Physical installation, VoiceOver, Reduce Motion and real notification delivery remain open.
+- Finance and Workspace in progress. Independent review closed WSC-01 through WSC-03, WSF-01 and MBA-01 through MBA-03, including marker casing, failed reads, replacements and orphan files. This revision reconciles tracked shifts with earnings and adds schema 4, stream format 3, protected attachment files and atomic module writes. Windows Swift passed 344 domain checks and 41 SQLite adapter checks. The adapter does not exercise Apple SDK frameworks or GRDB itself.
+- Verify the new native scenario set on both iPhones. Require all tests, zero skips and 75 synthetic screenshots per size. Repeat technical and visual review on the same commit. Continue notification routing and occurrence recovery, attachment round trips on Apple SDKs and full financial and template review. Integration and release gates remain open.
+
+## Previous Core checkpoints
 
 - [Build 20](https://github.com/vhizu/Worktact/actions/runs/52121921226) 584641f passed technical review. Pro 270/270, Compact 8/8, no skips. Device built, unsigned IPA SHA-256 e4c8e1f817884e2404e1f87a83f2b541d240de38819fb72e921c98a7ab809a48. Independent review of 94 images closed the selector, rest isolation, month rollover, time totals, keyboard and contrast issues. UI-C08 failed on both devices. The navigation background obscured the large Today title in 18 images.
 - Verify the inline title before and after scrolling on both sizes and in both languages. A new visual check compares light and dark pixel coverage at the center of each fixed navigation bar. On the previous four welcome images coverage was zero, compared to 301 and 458 square points when the title was visible. Also check short completed intervals and selection labels when two shifts have the same name and start. Keep all 270 and 8 native tests, 47 images each and independent review on the same commit.

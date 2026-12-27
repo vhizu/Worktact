@@ -42,7 +42,7 @@ struct WorkArchive: Sendable {
 
     init(data: Data) throws {
         guard data.count <= ArchiveBuffer.maximumBytes else { throw StoreFailure.tooLarge }
-        guard data.starts(with: ArchiveFrames.marker) else {
+        guard data.starts(with: ArchiveFrames.marker) || data.starts(with: ArchiveFrames.extended) else {
             state = try FoundationArchive.decode(data)
             rows = nil
             return
@@ -60,10 +60,12 @@ struct WorkArchive: Sendable {
     mutating func next() throws -> TrackingRecord? {
         try Task.checkCancellation()
         guard let data = try rows?.next() else { return nil }
-        return try ArchiveJSON.decode(TrackingRecord.self, from: data)
+        let record = try ArchiveJSON.decode(TrackingRecord.self, from: data)
+        if case .module = record, rows?.includesModules != true { throw StoreFailure.unsupported }
+        return record
     }
 
-    static func encode(_ state: FoundationState,
+    static func encode(_ state: FoundationState, modules: Bool = false,
                        records: ((TrackingRecord) throws -> Void) throws -> Void) throws -> Data {
         let base = try FoundationArchive.encode(state)
         var empty = true
@@ -80,11 +82,12 @@ struct WorkArchive: Sendable {
                 try append(ArchiveFrames.prefix(for: data))
                 try append(data)
             }
-            try append(ArchiveFrames.marker)
+            try append(modules ? ArchiveFrames.extended : ArchiveFrames.marker)
             try frame(base)
             let encoder = JSONEncoder()
             try records { record in
                 try Task.checkCancellation()
+                if case .module = record, !modules { throw StoreFailure.unsupported }
                 try frame(encoder.encode(record))
                 empty = false
             }

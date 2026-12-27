@@ -195,6 +195,7 @@ struct FormTemplateSheet: View {
             .accessibilityIdentifier("forms.template.field.\(field.id)")
             if draft.fields.count > 1 && !ordering.isEditing {
                 FormMoveMenu(id: field.id, items: $draft.fields)
+                    .accessibilityIdentifier("forms.template.move.\(field.id)")
                     .accessibilityHint(Text(verbatim: field.label))
             }
         }

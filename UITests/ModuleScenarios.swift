@@ -1,0 +1,40 @@
+import XCTest
+
+/// A fresh simulator store per test. Relaunch must preserve its URL, the
+/// launch flags, and all writes made through the app.
+@MainActor private func openModule(_ app: XCUIApplication, work: Bool, restarting: Bool) throws {
+    if restarting {
+        XCTAssertTrue(app.launchArguments.contains("-SyntheticUITest"))
+        let flag = try XCTUnwrap(app.launchArguments.firstIndex(of: "-SyntheticScenario"))
+        _ = try XCTUnwrap(app.launchArguments.dropFirst(flag + 1).first.flatMap { UUID(uuidString: $0) })
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 20), "check-terminated")
+    } else {
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString,
+                               work ? "-JournalScenario" : "-PayScenario",
+                               "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    }
+    app.launch()
+    XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "check-foreground")
+    let tab = app.tabBars.buttons[work ? "Работа" : "Заработок"].firstMatch
+    XCTAssertTrue(tab.waitForExistence(timeout: 25), "check-profile")
+    if work {
+        XCTAssertTrue(app.buttons["shift.break.start"].firstMatch.waitForExistence(timeout: 15), "check-work-active")
+    }
+    tab.tap()
+    let key = work ? "workspace.new" : "pay.rules"
+    let loaded = app.buttons[key].firstMatch
+    XCTAssertTrue(loaded.waitForExistence(timeout: 25), "check-module-open")
+}
+
+extension FinanceUITests {
+    @MainActor func openPayHome(_ app: XCUIApplication, restarting: Bool) throws {
+        try openModule(app, work: false, restarting: restarting)
+    }
+}
+
+extension WorkspaceUITests {
+    @MainActor func openWorkspace(_ app: XCUIApplication, restarting: Bool) throws {
+        try openModule(app, work: true, restarting: restarting)
+    }
+}

@@ -37,6 +37,14 @@ struct PayClock: Sendable {
     static func project(in period: WorkInterval, timeline: PayTimeline, work: [Work],
                         eligibility: [PayMark: IntervalSet]) throws -> [Portion] {
         try validateMarks(eligibility)
+        let intervals = try paidTime(work)
+        return try timeline.slices(in: period).map { slice in
+            let paid = intervals.clipped(to: slice.interval)
+            return try Portion(slice: slice, segments: segments(paid, version: slice.version, eligibility: eligibility))
+        }
+    }
+
+    static func paidTime(_ work: [Work]) throws -> IntervalSet {
         var paid: [WorkInterval] = []
         var last: Date?
         for item in work.sorted(by: { $0.interval.start < $1.interval.start }) {
@@ -51,19 +59,20 @@ struct PayClock: Sendable {
                 previous = pause.interval.end
                 if !pause.paid { excluded.append(pause.interval) }
             }
-            if let span = item.interval.intersection(period) {
-                paid += IntervalSet([span]).excluding(IntervalSet(excluded)).spans
-            }
+            paid += IntervalSet([item.interval]).excluding(IntervalSet(excluded)).spans
         }
-        let intervals = IntervalSet(paid)
-        return try timeline.slices(in: period).map { slice in
-            var segments: [PaySegment] = []
-            for span in intervals.clipped(to: slice.interval).spans {
-                try Task.checkCancellation()
-                segments += try project(span, version: slice.version, eligibility: eligibility)
-            }
-            return Portion(slice: slice, segments: segments)
+        return IntervalSet(paid)
+    }
+
+    static func segments(_ paid: IntervalSet, version: PayTimeline.Version?,
+                         eligibility: [PayMark: IntervalSet]) throws -> [PaySegment] {
+        try validateMarks(eligibility)
+        var segments: [PaySegment] = []
+        for span in paid.spans {
+            try Task.checkCancellation()
+            segments += try project(span, version: version, eligibility: eligibility)
         }
+        return segments
     }
 
     private static func validateMarks(_ input: [PayMark: IntervalSet]) throws {

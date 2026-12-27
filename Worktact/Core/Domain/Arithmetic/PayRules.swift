@@ -25,6 +25,12 @@ struct PayFacts: Sendable {
     var units: [String: [UUID]] = [:]
     var shares: [PayMeasure: PayShare] = [:]
     var quantities: [String: PayNumber] = [:]
+    /// The individual calculator normally receives a whole period. A sliced
+    /// calculation designates exactly one version and one instant of credit.
+    var creditFullPeriod = true
+    /// Paid time may already be known while the eligibility of a premium
+    /// is still pending. Preserve the known base and other independent lines.
+    var unknownMarks = Set<PayMark>()
 }
 
 enum PayPeriodBasis: Sendable, Codable, Equatable {
@@ -91,7 +97,7 @@ enum PayMissing: Equatable, Sendable {
 }
 
 enum PayFactor: Equatable, Sendable {
-    case milliseconds(Int64), units(Int), fullPeriod, proportion(PayShare)
+    case milliseconds(Int64), units(Int), fullPeriod, outsideCredit, proportion(PayShare)
     case quantity(PayNumber), subtotal(PayMoney)
 }
 

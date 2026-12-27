@@ -9,17 +9,18 @@ struct WorktactShell: View {
         let modules = session.state.preferences.modules
         TabView(selection: $page) {
             Tab("Сегодня", systemImage: "clock", value: Page.today) {
-                NavigationStack { TodayView() }
+                NavigationStack { TodayView() }.id(session.storeIdentity)
             }
             ForEach(Module.allCases.filter(modules.contains), id: \.self) { module in
                 Tab(value: Page.module(module)) {
                     NavigationStack {
-                        if module == .schedule, let profile = session.state.current {
-                            ScheduleHome(profile: profile).id(profile.id)
+                        if let profile = session.state.current {
+                            destination(module, profile: profile).id(profile.id)
                         } else {
                             ModuleSetup(module: module)
                         }
                     }
+                    .id(session.storeIdentity)
                 } label: {
                     Label(module.title, systemImage: module.symbol)
                 }
@@ -30,6 +31,22 @@ struct WorktactShell: View {
         }
         .onChange(of: modules) { _, enabled in
             if case let .module(module) = page, !enabled.contains(module) { page = .today }
+        }
+    }
+
+    @ViewBuilder private func destination(_ module: Module, profile: WorkProfile) -> some View {
+        let generation = session.state.revision
+        let storage = session.modules
+        switch module {
+        case .schedule:
+            ScheduleHome(profile: profile)
+        case .earnings:
+            PayHome(profile: profile, generation: Int64(generation),
+                    read: { try await storage.payPage($0, request: $1) },
+                    commit: session.savePay)
+        case .workspace:
+            WorkspaceSurface(owner: profile.id, generation: generation, storage: storage,
+                             commit: session.saveWorkspace)
         }
     }
 }

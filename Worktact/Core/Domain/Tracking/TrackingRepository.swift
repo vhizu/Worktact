@@ -13,6 +13,9 @@ struct TrackingCounts: Equatable, Sendable {
     var shifts = 0
     var breaks = 0
     var events = 0
+    var payDecisions = 0
+    var workspaceRevisions = 0
+    var photos = 0
 }
 
 struct TrackingResult: Sendable {

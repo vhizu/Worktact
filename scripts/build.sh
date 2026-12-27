@@ -101,6 +101,7 @@ evidence)
   ;;
 device)
   node scripts/tracking-schema-test.mjs
+  node scripts/module-schema-test.mjs
   xcodebuild "${common[@]}" -configuration LocalIPA -destination 'generic/platform=iOS' \
     -quiet CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO build
   mkdir out/Payload

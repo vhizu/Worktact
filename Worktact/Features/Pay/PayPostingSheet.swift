@@ -1,0 +1,334 @@
+import SwiftUI
+
+struct PayReceiptSheet: View {
+    let profileName: String
+    let zone: String
+    let currency: PayCurrency
+    let periods: [PayPeriodOption]
+    let save: @MainActor (PaySettlement.Payment, Date, String) async -> LocalizedStringKey?
+
+    var body: some View {
+        PayPostingEditor(mode: .receipt, scope: PayPostingScope(
+            profileName: profileName, zone: zone, currency: currency, periods: periods
+        )) { result in
+            guard case let .receipt(payment, date, purpose, _) = result else {
+                return PayPostingIssue.invalidMode.message
+            }
+            return await save(payment, date, purpose)
+        }
+    }
+}
+
+struct PayAdjustmentSheet: View {
+    let profileName: String
+    let zone: String
+    let currency: PayCurrency
+    let periods: [PayPeriodOption]
+    let save: @MainActor (PaySettlement.Adjustment, Date) async -> LocalizedStringKey?
+
+    var body: some View {
+        PayPostingEditor(mode: .adjustment, scope: PayPostingScope(
+            profileName: profileName, zone: zone, currency: currency, periods: periods
+        )) { result in
+            guard case let .adjustment(adjustment, date) = result else {
+                return PayPostingIssue.invalidMode.message
+            }
+            return await save(adjustment, date)
+        }
+    }
+}
+
+private enum PostingFocus: Hashable {
+    case amount, note, allocation(UUID)
+}
+
+private struct PayPostingEditor: View {
+    let mode: PayPostingDraft.Mode
+    let scope: PayPostingScope
+    let save: @MainActor (PayPostingDraft.Review) async -> LocalizedStringKey?
+    @State private var initialScope: PayPostingScope
+    @State private var initial: PayPostingDraft
+    @State private var draft: PayPostingDraft
+    @State private var reviewed: PayPostingDraft.Review?
+    @FocusState private var focus: PostingFocus?
+
+    init(mode: PayPostingDraft.Mode, scope: PayPostingScope,
+         save: @escaping @MainActor (PayPostingDraft.Review) async -> LocalizedStringKey?) {
+        self.mode = mode
+        self.scope = scope
+        self.save = save
+        let blank = PayPostingDraft(mode: mode)
+        _initialScope = State(initialValue: scope)
+        _initial = State(initialValue: blank)
+        _draft = State(initialValue: blank)
+    }
+
+    private var isReceipt: Bool { draft.mode == .receipt }
+    private var conflict: Bool { mode != draft.mode || scope != initialScope }
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            editor
+                .task(id: focus) { @MainActor in
+                    guard let target = focus else { return }
+                    do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                    guard target == focus, !Task.isCancelled else { return }
+                    scroll.scrollTo(target, anchor: .center)
+                }
+        }
+    }
+
+    private var editor: some View {
+        let result = Result { try draft.review(in: initialScope, now: .now) }
+        let value = try? result.get()
+        let valid = !conflict && value != nil && reviewed == value
+        return MonoEditorSheet(isReceipt ? "Полученная выплата" : "Разовая корректировка",
+                               hasChanges: draft != initial, isValid: valid,
+                               keyboardDone: { focus = nil }, save: commit) {
+            Section {
+                MonoRow(title: Text(verbatim: initialScope.profileName), symbol: "briefcase",
+                        detail: Text(verbatim: initialScope.currency.code + " · " + initialScope.zone))
+                if conflict { MonoWarning(PayEntryCopy.conflict) }
+                if !initialScope.validOptions { MonoWarning(PayPostingIssue.periods.message) }
+                if isReceipt {
+                    Text("Укажите полученную сумму, в том числе аванс. Распределённая часть уменьшает остаток к выплате и не меняет начисления.")
+                        .font(Mono.detail)
+                } else {
+                    Text("Корректировка применяется только к выбранному периоду. Факты работы и выплаты сохраняются.")
+                        .font(Mono.detail)
+                }
+            }
+            operation
+            PostingTimeFields(when: $draft.when, zone: initialScope.zone, isReceipt: isReceipt)
+            if isReceipt && initialScope.validOptions { distribution }
+            switch result {
+            case .success(let preview):
+                PayPostingReview(result: preview, scope: initialScope, reviewed: $reviewed)
+            case .failure(let error):
+                Section("Проверка") { MonoNotice(.info, PayEntryCopy.message(error)) }
+            }
+        }
+        .onChange(of: draft) { reviewed = nil }
+        .onChange(of: conflict) { reviewed = nil }
+    }
+
+    private var operation: some View {
+        let title: LocalizedStringKey = isReceipt ? "Выплата" : "Корректировка"
+        return Section(title) {
+            if !isReceipt {
+                if initialScope.validOptions && !initialScope.periods.isEmpty {
+                    PayTargetPicker(selection: $draft.target, periods: initialScope.periods)
+                } else if initialScope.periods.isEmpty {
+                    MonoWarning("Для корректировки нужен сохранённый расчётный период.")
+                }
+                Picker("Вид корректировки", selection: $draft.direction) {
+                    Text("Выберите").tag(PaySettlement.Adjustment.Direction?.none)
+                    ForEach(PaySettlement.Adjustment.Direction.options, id: \.self) { direction in
+                        Text(direction.caption).tag(Optional(direction))
+                    }
+                }
+                .pickerStyle(.navigationLink)
+                .accessibilityIdentifier("adjustment.direction")
+            }
+            PayAmountField(title: "Сумма", text: $draft.amount)
+                .focused($focus, equals: .amount)
+                .id(PostingFocus.amount)
+                .accessibilityIdentifier("posting.amount")
+            MonoField(isReceipt ? "Назначение выплаты" : "Основание корректировки", text: $draft.note,
+                      issue: draft.note.isEmpty || draft.note.hasPayReason ? nil :
+                        (isReceipt ? PayPostingIssue.purpose.message : PayPostingIssue.reason.message))
+                .focused($focus, equals: .note)
+                .id(PostingFocus.note)
+                .accessibilityIdentifier("posting.note")
+        }
+    }
+
+    private var distribution: some View {
+        Section {
+            if initialScope.periods.isEmpty {
+                Text("Периодов пока нет. Сумма останется без распределения.")
+            } else {
+                ForEach($draft.allocations) { $row in
+                    let id = row.id
+                    PayTargetPicker(selection: $row.period, periods: initialScope.periods)
+                    PayAmountField(title: "Сумма за период", text: $row.amount)
+                        .focused($focus, equals: .allocation(id))
+                        .id(PostingFocus.allocation(id))
+                    if let selected = row.period, draft.allocations.contains(where: {
+                        $0.id != id && $0.period == selected
+                    }) {
+                        MonoWarning(PayPostingIssue.duplicatedPeriod.message)
+                    }
+                    Button("Убрать часть", role: .destructive) {
+                        draft.allocations.removeAll { $0.id == id }
+                    }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: Mono.minimumTarget)
+                }
+                if draft.allocations.count < initialScope.periods.count {
+                    Button("Добавить период", systemImage: "plus") {
+                        draft.allocations.append(.init())
+                    }
+                    .accessibilityIdentifier("receipt.allocate")
+                    .frame(minHeight: Mono.minimumTarget)
+                }
+            }
+        } header: {
+            Text("Распределение по периодам")
+        } footer: {
+            Text("В остатке каждого периода учитывается только отнесённая к нему часть выплаты.")
+        }
+    }
+
+    private func commit() async -> LocalizedStringKey? {
+        guard !conflict else { return PayEntryCopy.conflict }
+        do {
+            let latest = try draft.review(in: initialScope, now: .now)
+            guard reviewed == latest else { return "Сверьте операцию перед сохранением." }
+            return await save(latest)
+        } catch { return PayEntryCopy.message(error) }
+    }
+}
+
+private struct PostingTimeFields: View {
+    @Binding var when: PayPostingTime
+    let zone: String
+    let isReceipt: Bool
+
+    var body: some View {
+        let title: LocalizedStringKey = isReceipt ? "Дата получения" : "Дата корректировки"
+        Section(title) {
+            if !TimeZone.supportsWorkIdentifier(zone) {
+                MonoWarning(PayPostingIssue.zone.message)
+            } else if when.day == nil && when.time == nil {
+                Button("Указать текущую дату и время", systemImage: "clock") {
+                    let now = Date.now
+                    if let clock = try? PayPostingTime.clock(zone) {
+                        when.day = clock.localDay(containing: now)
+                        when.time = clock.wallTime(at: now)
+                    }
+                }
+                .frame(minHeight: Mono.minimumTarget)
+                .accessibilityIdentifier("posting.now")
+                Text("После выбора можно изменить дату и время.").font(Mono.detail)
+            } else {
+                PayDayField(title: "Дата", day: $when.day, zone: zone)
+                PayWallField(title: "Время", time: $when.time, zone: zone)
+                if let tz = TimeZone(identifier: zone), let options = try? when.choices(in: zone),
+                   let second = options.secondOccurrence {
+                    MonoWarning(PayPostingIssue.fold.message)
+                    Picker("Смещение от UTC", selection: $when.occurrence) {
+                        Text("Выберите").tag(PayPostingTime.Occurrence?.none)
+                        PayEventText(instant: options.date, zone: tz).tag(Optional(PayPostingTime.Occurrence.earlier))
+                        PayEventText(instant: second, zone: tz).tag(Optional(PayPostingTime.Occurrence.later))
+                    }.pickerStyle(.inline)
+                } else if let issue {
+                    MonoWarning(issue)
+                }
+            }
+        }
+    }
+
+    private var issue: LocalizedStringKey? {
+        do {
+            _ = try when.instant(in: zone, now: .now)
+            return nil
+        } catch { return PayEntryCopy.message(error) }
+    }
+}
+
+private struct PayAmountField: View {
+    let title: LocalizedStringKey
+    @Binding var text: String
+
+    var body: some View {
+        let valid = text.isEmpty || (try? PayPostingDraft.positive(text)) != nil
+        MonoField(title, text: $text, issue: valid ? nil : PayPostingIssue.amount.message)
+            .keyboardType(.decimalPad)
+    }
+}
+
+private struct PayTargetPicker: View {
+    @Binding var selection: UUID?
+    let periods: [PayPeriodOption]
+
+    var body: some View {
+        Picker("Расчётный период", selection: $selection) {
+            Text("Выберите").tag(UUID?.none)
+            ForEach(periods) { choice in
+                Text(verbatim: choice.title).tag(Optional(choice.id))
+            }
+        }
+        .pickerStyle(.navigationLink)
+        .accessibilityIdentifier("posting.period")
+    }
+}
+
+extension PaySettlement.Adjustment.Direction {
+    static var options: [Self] { [.increaseGross, .reduceGross, .increaseDeduction, .refundDeduction] }
+
+    var caption: LocalizedStringKey {
+        switch self {
+        case .increaseGross: "Увеличить начисление"
+        case .reduceGross: "Уменьшить начисление"
+        case .increaseDeduction: "Увеличить удержание"
+        case .refundDeduction: "Вернуть удержание"
+        }
+    }
+
+    var consequence: LocalizedStringKey {
+        switch self {
+        case .increaseGross, .refundDeduction: "При полном расчёте сумма на руки увеличится."
+        case .reduceGross, .increaseDeduction: "При полном расчёте сумма на руки уменьшится."
+        }
+    }
+}
+
+private struct PayPostingReview: View {
+    let result: PayPostingDraft.Review
+    let scope: PayPostingScope
+    @Binding var reviewed: PayPostingDraft.Review?
+
+    var body: some View {
+        Section("Проверка перед сохранением") {
+            Text(verbatim: scope.profileName).font(Mono.action)
+            switch result {
+            case let .receipt(payment, date, purpose, rest):
+                amount(payment.amount, at: date)
+                PayReviewLine("Назначение выплаты") { Text(verbatim: purpose) }
+                ForEach(scope.periods.filter { payment.allocations[$0.id] != nil }) { option in
+                    if let portion = payment.allocations[option.id] {
+                        PayReviewLine(verbatim: option.title) {
+                            PayOperationAmount(money: PayMoney(amount: portion, currency: scope.currency))
+                        }
+                    }
+                }
+                PayReviewLine("Не распределено") {
+                    PayOperationAmount(money: PayMoney(amount: rest, currency: scope.currency))
+                }
+                    .accessibilityIdentifier("posting.unallocated")
+                if rest.decimal > 0 {
+                    MonoWarning("Эта часть выплаты не уменьшит остаток ни одного периода.")
+                }
+            case let .adjustment(row, date):
+                if let option = scope.periods.first(where: { $0.id == row.period }) {
+                    PayReviewLine("Расчётный период") { Text(verbatim: option.title).font(Mono.action) }
+                }
+                PayReviewLine("Вид корректировки") { Text(row.direction.caption) }
+                amount(row.amount, at: date)
+                Text(row.direction.consequence)
+                PayReviewLine("Основание корректировки") { Text(verbatim: row.reason) }
+            }
+            Toggle("Подтверждаю данные операции", isOn: Binding(
+                get: { reviewed == result }, set: { reviewed = $0 ? result : nil }
+            )).accessibilityIdentifier("posting.confirm")
+        }
+    }
+
+    @ViewBuilder private func amount(_ money: PayMoney, at date: Date) -> some View {
+        PayReviewLine("Сумма") { PayOperationAmount(money: money).font(Mono.figure) }
+        if let zone = TimeZone(identifier: scope.zone) {
+            PayEventText(instant: date, zone: zone)
+        }
+    }
+}

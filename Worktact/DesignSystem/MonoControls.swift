@@ -47,11 +47,14 @@ struct MonoField: View {
     private let label: LocalizedStringKey
     @Binding private var text: String
     private let issue: LocalizedStringKey?
+    private let inputID: String?
 
-    init(_ label: LocalizedStringKey, text: Binding<String>, issue: LocalizedStringKey? = nil) {
+    init(_ label: LocalizedStringKey, text: Binding<String>, issue: LocalizedStringKey? = nil,
+         inputID: String? = nil) {
         self.label = label
         _text = text
         self.issue = issue
+        self.inputID = inputID
     }
 
     var body: some View {
@@ -60,11 +63,13 @@ struct MonoField: View {
                 .font(Mono.detail)
                 .foregroundStyle(Mono.muted)
                 .accessibilityHidden(true)
-            TextField("", text: $text, axis: .vertical)
+            let field = TextField("", text: $text, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...5)
                 .frame(minHeight: Mono.minimumTarget)
                 .accessibilityLabel(Text(label))
+            if let inputID { field.accessibilityIdentifier(inputID) }
+            else { field }
             if let issue {
                 MonoNotice(.error, issue)
             }

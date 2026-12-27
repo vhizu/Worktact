@@ -41,3 +41,13 @@ Night eligibility follows the local clock at each actual instant. Both occurrenc
 ## Export
 
 `CSVRows` emits comma-separated UTF-8 with CRLF record boundaries. Text and headers are quoted, internal quotes doubled, NUL replaced with the replacement character and a leading apostrophe added for formula-like text. Numeric cells require validated numbers. Use a CSV reader configured for comma delimiters and double quotes. This format is for reports. Use the native archive to preserve original strings exactly.
+
+## Period reconciliation
+
+PayBook is an append-only stream for one profile. A period is identified by calendar version, local start and currency. Assign one persistent bucket ID when posting the first receipt allocation, adjustment or input for this period. Replay the original ordered events including retired versions. Retrying an identical live event is safe. Repeating an event in an archive, changing its owner or attaching two IDs to the same period fails validation.
+
+PayWorkSource accepts one plan and at most one actual decision per occurrence key. A cancelled or closed occurrence suppresses the whole original plan even after an early finish or a correction. Active work contributes elapsed time and its remaining expected interval. Unlinked future work starts no earlier than the calculation instant. The estimate assumes no further unpaid breaks. Conflicting forecast intervals block the combined figure while preserving the actual result. The caller supplies complete occurrence links and resolves forgotten or unbounded breaks before passing a valid interval.
+
+The calendar owner must choose either the beginning or the end for full-period amounts. Only the rule covering that boundary credits those components. For end credit use the last instant inside the period and post only on reaching its exclusive end. This avoids multiplying a salary across shifts, pages or versions. Fixed units have explicit identities. Production, proportions, eligibility and thresholds belong to a specific period and rate version. The optional paid-time threshold accumulates after removing unpaid rest, resets at the version or period boundary and never counts gaps. A missing future quantity, share or unit count stays unknown while that portion of the period is open.
+
+PayProjection aggregates each version before rounding. The remaining gross is the combined gross less earned gross. This keeps the displayed figures consistent when independently rounding the remainder would introduce a cent. Receipts never alter earnings. The hourly average uses corrected gross and paid time, with no value for zero duration. A work interval before any applicable rate blocks a definitive total. Report each currency separately.

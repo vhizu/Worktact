@@ -1,0 +1,298 @@
+import SwiftUI
+
+struct WorkspaceRecordSheet: View {
+    private struct Capture: Identifiable {
+        let id = UUID()
+        let source: FormEntrySource
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    let snapshot: WorkspaceSnapshot
+    let attachments: WorkspaceAttachments?
+    let save: WorkspaceSave
+    @State private var initial: WorkspaceRecordDraft
+    @State private var draft: WorkspaceRecordDraft
+    @State private var selectedTemplate: FormTemplate?
+    @State private var opened = false
+    @State private var capture: Capture?
+    @State private var picking = false
+    @State private var deleting = false
+    @State private var askDelete = false
+    @State private var askRemoveForm = false
+    @State private var acknowledged: JournalDraft?
+    @State private var deleteFailure: LocalizedStringKey?
+
+    init(
+        snapshot: WorkspaceSnapshot, previous: JournalRecord?, shift: UUID?,
+        initialForm: FormTemplate?, now: Date, attachments: WorkspaceAttachments?,
+        save: @escaping WorkspaceSave
+    ) {
+        let initial = WorkspaceRecordDraft(previous: previous, zone: snapshot.zone, shift: shift, now: now)
+        _initial = State(initialValue: initial)
+        self.snapshot = snapshot
+        self.attachments = attachments
+        self.save = save
+        _draft = State(initialValue: initial)
+        _selectedTemplate = State(initialValue: initialForm)
+    }
+
+    private var changed: Bool { draft != initial || selectedTemplate != nil }
+    private var editing: Bool { draft.original != nil }
+    private var title: LocalizedStringKey { editing ? "Запись журнала" : "Новая запись" }
+    private var pendingForm: Bool { selectedTemplate != nil && draft.value.form == nil }
+    private var valid: Bool { !pendingForm && (try? draft.change(in: snapshot)) != nil }
+    private var confirmed: Bool { acknowledged != nil && (try? draft.proposed()) == acknowledged }
+
+    var body: some View {
+        MonoEditorSheet(title, hasChanges: changed,
+                        isValid: valid && (!editing || confirmed) && !picking && !deleting,
+                        keyboardDone: { workspaceDismissKeyboard() }, save: commit) {
+            context
+            Section {
+                MonoField("Заголовок", text: $draft.value.title,
+                          issue: draft.value.title.isEmpty || draft.value.title.isFormLabel ? nil : FormInputIssue.title.message)
+                    .accessibilityIdentifier("workspace.record.title")
+                TextField("Текст записи", text: $draft.value.text, axis: .vertical)
+                    .lineLimit(3...12)
+                    .accessibilityIdentifier("workspace.record.text")
+                if draft.value.text.utf8.contains(0) { MonoWarning("Проверьте текст записи.") }
+                WorkspaceReferencePicker(snapshot: snapshot, kind: .category,
+                                         original: draft.original?.draft.category, selection: $draft.value.category)
+            }
+            form
+            object
+            downtime
+            WorkspaceFiles(owner: .record(draft.id), adapter: attachments, files: $draft.value.files, picking: $picking)
+            verification
+        }
+        .disabled(picking || deleting)
+        .interactiveDismissDisabled(changed || picking || deleting)
+        .sheet(item: $capture) { target in
+            FormEntrySheet(profileName: snapshot.profileName, zone: draft.zone, source: target.source,
+                           locale: locale, photos: attachments?.forms, save: acceptForm)
+        }
+        .task {
+            guard !opened, let selectedTemplate else { return }
+            opened = true
+            await Task.yield()
+            if !Task.isCancelled { capture = Capture(source: .new(selectedTemplate.current)) }
+        }
+    }
+
+    private var context: some View {
+        Section {
+            LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
+            Picker("Смена", selection: $draft.value.shift) {
+                Text("Вне смены").tag(nil as UUID?)
+                if let old = draft.original?.draft.shift, !snapshot.shifts.contains(where: { $0.id == old }) {
+                    Text("Исходная смена").tag(Optional(old))
+                }
+                ForEach(snapshot.shifts) { row in Text(verbatim: row.title).tag(Optional(row.id)) }
+            }
+                .accessibilityIdentifier("workspace.record.shift")
+            WorkspaceInstantControl(date: $draft.value.occurred, invalid: $draft.invalidDate, zone: draft.zone)
+        }
+    }
+
+    private var form: some View {
+        Section("Форма") {
+            if let entry = draft.value.form {
+                Button {
+                    capture = Capture(source: .editing(entry))
+                } label: {
+                    MonoRow(title: Text(verbatim: entry.version.schema.title), symbol: "list.bullet.rectangle",
+                            detail: Text("Открыть значения формы"))
+                }
+                    .accessibilityIdentifier("workspace.record.form")
+                LabeledContent("Версия формы") { Text(entry.version.number, format: .number) }
+                if draft.original?.draft.form == nil {
+                    Button("Убрать форму", role: .destructive) { askRemoveForm = true }
+                }
+            } else if let selectedTemplate {
+                Button {
+                    capture = Capture(source: .new(selectedTemplate.current))
+                } label: {
+                    MonoRow(title: Text(verbatim: selectedTemplate.current.schema.title),
+                            symbol: "square.and.pencil", detail: Text("Заполнить форму"))
+                }
+                Button("Продолжить без формы") { self.selectedTemplate = nil }
+            } else if snapshot.forms.contains(where: { !$0.archived }) {
+                Menu("Добавить форму", systemImage: "plus") {
+                    ForEach(snapshot.forms.filter { !$0.archived }) { form in
+                        Button {
+                            opened = true
+                            selectedTemplate = form
+                            capture = Capture(source: .new(form.current))
+                        } label: { Text(verbatim: form.current.schema.title) }
+                    }
+                }
+            } else {
+                Text("Активных шаблонов нет. Можно сохранить обычную запись.").font(Mono.detail)
+            }
+            if draft.value.form != nil || pendingForm {
+                MonoNotice(.info, "Значения формы входят в черновик. Для записи в журнал сохраните его целиком.")
+            }
+        }
+        .confirmationDialog("Убрать форму и её значения?", isPresented: $askRemoveForm, titleVisibility: .visible) {
+            Button("Убрать форму", role: .destructive) {
+                draft.value.form = nil
+                selectedTemplate = nil
+            }
+            Button("Отмена", role: .cancel) {}
+        }
+    }
+
+    private var object: some View {
+        Section {
+            Picker("Объект", selection: $draft.objectMode) {
+                Text("Без объекта").tag(WorkspaceRecordDraft.ObjectMode.none)
+                Text("Из справочника").tag(WorkspaceRecordDraft.ObjectMode.selected)
+                Text("Свободный ввод").tag(WorkspaceRecordDraft.ObjectMode.free)
+            }
+            if draft.objectMode == .selected {
+                WorkspaceReferencePicker(snapshot: snapshot, kind: .object,
+                                         original: draft.original?.draft.object?.reference, selection: $draft.object)
+                if draft.object == nil { MonoWarning("Выберите объект.") }
+            } else if draft.objectMode == .free {
+                MonoField("Название объекта", text: $draft.freeName,
+                          issue: draft.freeName.isFormLabel ? nil : FormInputIssue.title.message)
+            }
+        }
+    }
+
+    private var downtime: some View {
+        Section {
+            Picker("Простой", selection: $draft.downtimeMode) {
+                Text("Нет").tag(WorkspaceRecordDraft.DowntimeMode.none)
+                Text("Начало и конец").tag(WorkspaceRecordDraft.DowntimeMode.end)
+                Text("Начало и длительность").tag(WorkspaceRecordDraft.DowntimeMode.duration)
+            }
+            if draft.downtimeMode != .none {
+                Text("Начало простоя").font(Mono.action)
+                WorkspaceInstantControl(date: $draft.start, invalid: $draft.invalidStart, zone: draft.zone)
+                if draft.downtimeMode == .end {
+                    Text("Конец простоя").font(Mono.action)
+                    WorkspaceInstantControl(date: $draft.end, invalid: $draft.invalidEnd, zone: draft.zone)
+                    if draft.end <= draft.start { MonoWarning("Конец простоя должен быть позже начала.") }
+                } else {
+                    MonoField("Минуты или ЧЧ:ММ:СС", text: $draft.duration)
+                        .keyboardType(.numbersAndPunctuation)
+                    if ((try? DurationInput.parse(draft.duration)) ?? 0) <= 0 {
+                        MonoWarning("Укажите положительную длительность.")
+                    }
+                }
+            }
+        }
+    }
+
+    private var verification: some View {
+        Section {
+            if changed && !valid && !pendingForm && (try? draft.proposed()) == draft.original?.draft && editing {
+                Text("Итоговые данные совпадают с сохранёнными.").font(Mono.detail)
+            } else if changed && !valid && !pendingForm {
+                MonoWarning("Проверьте связи и заполнение. Укажите заголовок, текст, форму, простой или фотографию.")
+            }
+            if editing && valid {
+                Toggle("Подтверждаю изменение записи", isOn: Binding(
+                    get: { confirmed }, set: { acknowledged = $0 ? (try? draft.proposed()) : nil }
+                ))
+                MonoNotice(.info, "Прежняя версия останется в истории.")
+            }
+            if editing {
+                Button("Удалить запись", role: .destructive) { askDelete = true }
+                    .disabled(changed)
+                if let deleteFailure { MonoNotice(.error, deleteFailure) }
+            }
+        }
+        .confirmationDialog("Удалить запись из журнала?", isPresented: $askDelete, titleVisibility: .visible) {
+            Button("Удалить запись", role: .destructive) { delete() }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Запись исчезнет из журнала. Связанные справочники и прежние версии сохранятся.")
+        }
+    }
+
+    private func acceptForm(_ source: FormEntrySource, answers: [FormAnswer]) async -> LocalizedStringKey? {
+        let before = draft
+        do {
+            let edited = try await before.applying(source, answers: answers, in: snapshot)
+            try Task.checkCancellation()
+            guard before == draft else { return WorkspaceProblem.stale.message }
+            draft = edited
+            selectedTemplate = nil
+            return nil
+        } catch { return WorkspaceProblem.explain(error).message }
+    }
+
+    private func commit() async -> LocalizedStringKey? {
+        guard !pendingForm, !picking, !deleting, !editing || confirmed else { return WorkspaceProblem.invalid.message }
+        do { return await save(try draft.change(in: snapshot)) }
+        catch { return WorkspaceProblem.explain(error).message }
+    }
+
+    private func delete() {
+        guard let previous = draft.original, !changed, !deleting else { return }
+        deleting = true
+        Task { @MainActor in
+            deleteFailure = await save(.delete(previous))
+            deleting = false
+            if deleteFailure == nil { dismiss() }
+        }
+    }
+}
+
+private struct WorkspaceInstantControl: View {
+    @Binding var date: Date
+    @Binding var invalid: Bool
+    let zone: TimeZone
+    @State private var field = FormField(label: "◷", kind: .dateTime, required: true)
+
+    var body: some View {
+        FormTemporalControl(field: field, input: Binding(
+            get: { WorkspaceInstant.input(date: date, zone: zone, invalid: invalid) },
+            set: { input in
+                guard let value = WorkspaceInstant.resolve(input, prior: date, zone: zone) else {
+                    invalid = true
+                    return
+                }
+                date = value
+                invalid = false
+            }
+        ), zone: zone)
+        if invalid { MonoWarning(FormInputIssue.clock.message) }
+    }
+}
+
+private struct WorkspaceReferencePicker: View {
+    enum Choice: Hashable { case none, original, current(UUID) }
+    let snapshot: WorkspaceSnapshot
+    let kind: JournalReference.Kind
+    let original: JournalReference?
+    @Binding var selection: JournalReference?
+
+    private var title: LocalizedStringKey { kind == .category ? "Категория" : "Объект" }
+
+    var body: some View {
+        Picker(title, selection: Binding(get: {
+            guard let selection else { return Choice.none }
+            return selection == original ? .original : .current(selection.id)
+        }, set: { value in
+            switch value {
+            case .none: selection = nil
+            case .original: selection = original
+            case .current(let id):
+                selection = snapshot.catalog.first { $0.id == id && $0.kind == kind && !$0.archived }?.reference
+            }
+        })) {
+            Text("Не указано").tag(Choice.none)
+            if let original {
+                Label { Text(verbatim: original.title) } icon: { Image(systemName: "clock.arrow.circlepath") }
+                    .tag(Choice.original)
+            }
+            ForEach(snapshot.catalog.filter { $0.kind == kind && !$0.archived && $0.reference != original }) { item in
+                Text(verbatim: item.detail.title).tag(Choice.current(item.id))
+            }
+        }
+    }
+}

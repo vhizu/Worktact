@@ -10,6 +10,7 @@ enum TrackingRecord: Codable, Equatable, Sendable {
     case exception(ExceptionRecord)
     case shift(ActualShift)
     case event(TrackingEvent)
+    case module(ModuleRecord)
 
     var owner: UUID {
         switch self {
@@ -19,6 +20,7 @@ enum TrackingRecord: Codable, Equatable, Sendable {
         case .exception(let item): item.change.id.profile
         case .shift(let item): item.profile
         case .event(let item): item.profile
+        case .module(let item): item.profile
         }
     }
 }
@@ -34,6 +36,9 @@ extension TrackingCounts {
             shifts += 1
             breaks += item.rest.sessions.count
         case .event: events += 1
+        case .module(.pay): payDecisions += 1
+        case .module(.workspace): workspaceRevisions += 1
+        case .module(.photo): photos += 1
         }
     }
 }
@@ -89,6 +94,7 @@ enum TrackingArchive {
     static func apply(_ record: TrackingRecord, profiles: [UUID: String], in db: Database) throws {
         guard let zone = profiles[record.owner] else { throw StoreFailure.invalid }
         switch record {
+        case .module: throw StoreFailure.invalid
         case .policy(let item): try ScheduleDatabase.save(item, in: db, importing: true)
         case .type(let item): try ScheduleDatabase.insert(item, in: db, importing: true)
         case .rule(let item): try ScheduleDatabase.insert(item, in: db)

@@ -99,6 +99,7 @@ struct PayOverlapFields: View {
                 Text("Сообщить о конфликте").tag(Optional(PayVersionDraft.Overlap.reject))
                 Text("По приоритету").tag(Optional(PayVersionDraft.Overlap.priority))
             }
+                .accessibilityIdentifier("pay.overlap")
             switch draft.overlap {
             case .priority:
                 Text("В пересечении действует только первая подходящая надбавка. Порядок расчёта остальных сумм не меняется.")

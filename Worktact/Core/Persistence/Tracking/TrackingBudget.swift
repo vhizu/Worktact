@@ -37,6 +37,9 @@ enum TrackingBudget {
         case .exception(let row): key = "x/" + row.change.id.storageKey
         case .shift(let row): key = "s/" + row.id.uuidString
         case .event(let row): key = "e/" + row.id.uuidString
+        case .module(.pay(let row)): key = "pay/" + row.id.uuidString
+        case .module(.workspace(let row)): key = "journal/" + row.id.uuidString
+        case .module(.photo(let row)): key = "photo/" + row.id.uuidString
         }
         let size = try JSONEncoder().encode(measured).count + margin
         guard size <= ArchiveFrames.frameLimit else { throw StoreFailure.tooLarge }

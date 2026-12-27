@@ -1,0 +1,133 @@
+import Foundation
+import Testing
+@testable import Worktact
+
+struct ModuleStoreTests {
+    private struct Fixed: WorkClock {
+        let hour: Int
+        func now() -> Date { Date(timeIntervalSinceReferenceDate: Double(hour) * 3600) }
+    }
+
+    private let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    private let other = URL.temporaryDirectory.appending(path: UUID().uuidString)
+
+    private func store() async throws -> (LocalRepository, WorkProfile, FoundationState) {
+        let source = LocalRepository(root: root, clock: Fixed(hour: 0))
+        let initial = try await source.open()
+        var owner = WorkProfile(name: "Alpha", zone: "UTC")
+        owner.currency = "RUB"
+        let before = try await source.commit(.save(owner), revision: initial.revision)
+        var options = before.preferences
+        options.modules = [.workspace, .earnings]
+        let ready = try await source.commit(.configure(options), revision: before.revision)
+        return (source, try #require(ready.current), ready)
+    }
+
+    private func price(_ source: LocalRepository, _ owner: WorkProfile) async throws -> FoundationState {
+        let page = try await source.payPage(owner.id, request: PayRequest())
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: owner.zone, scheme: .monthly(startDay: 1), payments: [])
+        let start = PayEvent(id: calendar.id, profile: owner.id, recorded: page.now, entry: .calendar(calendar, credit: .end))
+        _ = try await source.savePay(start, expected: page.revision)
+        await #expect(throws: StoreFailure.stale) { try await source.savePay(start, expected: page.revision) }
+        let selected = try await source.payPage(owner.id, request: PayRequest())
+        let currency = try PayCurrency("RUB")
+        let line = PayComponent<PayBase>(id: UUID(), formula: .hourly(PayMoney(amount: try PayNumber("350"), currency: currency)))
+        let premium = PayComponent<PayAddition>(id: UUID(), formula: .premium(requiring: [.night],
+            rate: .percent(try PayNumber("20"), hourlyBase: line.id)))
+        let rules = try PayRules(currency: currency, rounding: .init(scale: 2, mode: .nearestEven),
+                                 overlap: .reject, bases: [line], additions: [premium], deductions: [])
+        let version = PayTimeline.Version(id: UUID(), effective: page.now, rules: rules, zone: owner.zone,
+            night: try NightBand(start: #require(WallTime(hour: 22)), end: #require(WallTime(hour: 6))), specialDays: [],
+            labels: [.init(component: line.id, text: "Rate"), .init(component: premium.id, text: "Night")])
+        let change = PayTimeline.Change(id: UUID(), recorded: page.now, retiring: nil, replacement: version, historicalReason: nil)
+        let event = PayEvent(id: change.id, profile: owner.id, recorded: page.now, entry: .change(change))
+        return try await source.savePay(event, expected: selected.revision)
+    }
+
+    @Test func nightAndJournalSurviveModuleChangesRestartAndFullReplacement() async throws {
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: other)
+        }
+        let (setup, owner, _) = try await store()
+        let priced = try await price(setup, owner)
+        let now = Fixed(hour: 32)
+        let source = LocalRepository(root: root, clock: now)
+        let initial = try await source.open()
+        #expect(initial == priced)
+        let fresh = try await source.refreshTracking()
+        let before = try await source.workspace(owner.id)
+        let policy = try #require(fresh.snapshot.policies[owner.id])
+        let command = TrackingCommand(policy: policy, operation: .start(plan: nil, at: Fixed(hour: 20).now(), until: nil))
+        let running = try await source.perform(command, revision: fresh.state.revision)
+        let work = try await source.workspace(owner.id)
+        let shift = try #require(work.suggestedShift)
+        #expect(work.generation == running.state.revision)
+        let draft = JournalDraft(occurred: now.now(), zone: "UTC", shift: shift, title: "Alpha")
+        let commandID = UUID()
+        let change = WorkspaceChange.record(id: commandID, previous: nil, draft: draft)
+        await #expect(throws: JournalIssue.stale) {
+            try await source.saveWorkspace(change, owner: owner.id, generation: before.generation, staged: [:])
+        }
+        let saved = try await source.saveWorkspace(change, owner: owner.id, generation: work.generation, staged: [:])
+        let query = JournalQuery(profile: owner.id)
+        let page = try await source.journal(query, after: nil, generation: saved.snapshot.generation)
+        #expect(page.records.map(\.id) == [commandID])
+        var options = saved.state.preferences
+        options.modules = []
+        let off = try await source.commit(.configure(options), revision: saved.state.revision)
+        await #expect(throws: TrackingIssue.disabled) { try await source.workspace(owner.id) }
+        await #expect(throws: TrackingIssue.disabled) { try await source.payPage(owner.id, request: PayRequest()) }
+        let data = try await source.export()
+        #expect(data.starts(with: ArchiveFrames.extended))
+        let target = LocalRepository(root: other, clock: now)
+        _ = try await target.open()
+        let preview = try await target.report(data)
+        #expect(preview.state == off)
+        #expect(preview.tracking.shifts == 1 && preview.tracking.payDecisions == 2 && preview.tracking.workspaceRevisions == 1)
+        let restored = try await target.restore(data, revision: 0)
+        let again = try await target.restore(data, revision: restored.revision)
+        #expect(again == restored)
+        let enabled = try await target.commit(.configure(saved.state.preferences), revision: again.revision)
+        let restart = LocalRepository(root: other, clock: now)
+        _ = try await restart.open()
+        let earnings = try await restart.payPage(owner.id, request: PayRequest())
+        #expect(earnings.book.history.count == 2)
+        #expect(try earnings.projection().actual.settlement.gross?.amount.decimal == 4760)
+        let entries = try await restart.journal(query, after: nil, generation: enabled.revision)
+        #expect(entries == page)
+        let retained = try await restart.workspace(owner.id)
+        #expect(retained.suggestedShift == shift)
+    }
+
+    @Test func payAndWorkspaceChangesInvalidateEachOtherAndOldRestoreConsent() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, state) = try await store()
+        let initial = try await source.export()
+        let pay = try await source.payPage(owner.id, request: PayRequest())
+        let old = try await source.workspace(owner.id)
+        let first = JournalDraft(occurred: pay.now, zone: owner.zone, title: "A")
+        let changed = try await source.saveWorkspace(.record(id: UUID(), previous: nil, draft: first),
+            owner: owner.id, generation: old.generation, staged: [:])
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: owner.zone, scheme: .monthly(startDay: 3), payments: [])
+        let event = PayEvent(id: calendar.id, profile: owner.id, recorded: pay.now, entry: .calendar(calendar, credit: .end))
+        await #expect(throws: StoreFailure.stale) { try await source.savePay(event, expected: pay.revision) }
+        await #expect(throws: StoreFailure.stale) { try await source.restore(initial, revision: state.revision) }
+        let priced = try await price(source, owner)
+        await #expect(throws: JournalIssue.stale) {
+            try await source.journal(JournalQuery(profile: owner.id), after: nil, generation: changed.snapshot.generation)
+        }
+        let clean = try await source.restore(initial, revision: priced.revision)
+        let empty = try await source.payPage(owner.id, request: PayRequest())
+        #expect(empty.book.history.isEmpty)
+        let snapshots = try await source.snapshots()
+        let safety = try #require(snapshots.first(where: { $0.kind == .safety }))
+        let saved = try await source.data(for: safety)
+        let report = try await source.report(saved)
+        #expect(report.tracking.payDecisions == 2 && report.tracking.workspaceRevisions == 1)
+        _ = try await source.restore(saved, revision: clean.revision)
+        let restored = try await source.workspace(owner.id)
+        let rows = try await source.journal(JournalQuery(profile: owner.id), after: nil, generation: restored.generation)
+        #expect(rows.records.first?.draft == first)
+    }
+}

@@ -2,8 +2,10 @@ import SwiftUI
 
 @Observable @MainActor
 final class Session {
-    private let repository: any FoundationRepository & TrackingRepository
+    private let repository: any FoundationRepository & TrackingRepository & PayStorage & WorkspaceStorage
     var tracker: any TrackingRepository { repository }
+    var modules: any PayStorage & WorkspaceStorage { repository }
+    private(set) var storeIdentity = UUID()
     private(set) var tracking: TrackingSnapshot?
     private(set) var reminderIssue = false
     private let reminders = LocalReminders()
@@ -20,7 +22,7 @@ final class Session {
     private(set) var backupIssue = false
     private(set) var successfulWrites = 0
 
-    init(repository: any FoundationRepository & TrackingRepository) {
+    init(repository: any FoundationRepository & TrackingRepository & PayStorage & WorkspaceStorage) {
         self.repository = repository
         state = FoundationState()
     }
@@ -100,6 +102,35 @@ final class Session {
         } catch { return trackingMessage(error) }
     }
 
+    func savePay(_ event: PayEvent, _ expected: PayRevision) async -> LocalizedStringKey? {
+        guard loaded, !busy, state.selected == expected.profile else { return PayEntryCopy.conflict }
+        busy = true
+        defer { busy = false }
+        do {
+            state = try await repository.savePay(event, expected: expected)
+            successfulWrites += 1
+            return nil
+        } catch StoreFailure.tooLarge {
+            return "Не хватает места в резервной копии. Изменения не сохранены."
+        } catch StoreFailure.stale {
+            return PayEntryCopy.conflict
+        } catch {
+            return "Не удалось сохранить расчёт. Проверьте данные и повторите попытку."
+        }
+    }
+
+    func saveWorkspace(_ change: WorkspaceChange, _ owner: UUID, _ generation: Int,
+                       _ staged: [UUID: Data]) async throws -> WorkspaceSaved {
+        guard loaded, !busy, state.active.contains(where: { $0.id == owner }),
+              state.revision == generation else { throw JournalIssue.stale }
+        busy = true
+        defer { busy = false }
+        let saved = try await repository.saveWorkspace(change, owner: owner, generation: generation, staged: staged)
+        state = saved.state
+        successfulWrites += 1
+        return saved
+    }
+
     func send(_ change: FoundationChange) {
         let revision = state.revision
         Task { if let message = await save(change, revision: revision) { failure = message } }
@@ -164,6 +195,7 @@ final class Session {
         defer { busy = false }
         do {
             state = try await repository.restore(snapshot.data, revision: snapshot.revision)
+            storeIdentity = UUID()
             successfulWrites += 1
             await reloadProjection()
             await refreshCopies()

@@ -18,15 +18,19 @@ expected = {
     'MinimumOSVersion': '26.0',
     'UIDeviceFamily': [1],
     'UISupportedInterfaceOrientations': ['UIInterfaceOrientationPortrait'],
+    'NSCameraUsageDescription': 'Сделайте снимок, чтобы прикрепить его к записи, объекту или форме в Worktact.',
 }
 wrong = [field for field, value in expected.items() if info.get(field) != value]
 if wrong:
     sys.exit('Unexpected device metadata fields: ' + ', '.join(wrong))
+if any(key.endswith('UsageDescription') and key != 'NSCameraUsageDescription' for key in info):
+    sys.exit('Unexpected permission prompt')
 bad = re.compile(rb'(?i)-----BEGIN|github_pat_|gh[pousr]_[0-9a-z]{15}|[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z]{2,}|/Us' +
                  rb'ers/(?!runner/)|[A-Z]:\\Us' + rb'ers\\', re.S)
 allowed = {
     'Info.plist', 'Worktact', 'PkgInfo',
     'ru.lproj/Localizable.strings', 'en.lproj/Localizable.strings',
+    'ru.lproj/InfoPlist.strings', 'en.lproj/InfoPlist.strings',
     'GRDB_GRDB.bundle/Info.plist', 'GRDB_GRDB.bundle/PrivacyInfo.xcprivacy'
 }
 found = set()
@@ -48,7 +52,13 @@ if found != allowed:
     sys.exit('Incomplete device bundle')
 catalog = Path(__file__).resolve().parents[1] / 'Worktact/Resources/Localizable.xcstrings'
 strings = json.loads(catalog.read_text(encoding='utf-8'))['strings']
+camera = json.loads(catalog.with_name('InfoPlist.xcstrings').read_text(encoding='utf-8'))['strings']
+if set(camera) != {'NSCameraUsageDescription'}:
+    sys.exit('Unexpected permission localization')
 for language in ('en', 'ru'):
+    prompts = plistlib.loads((app / (language + '.lproj') / 'InfoPlist.strings').read_bytes())
+    if prompts != {key: item['localizations'][language]['stringUnit']['value'] for key, item in camera.items()}:
+        sys.exit('Unexpected camera localization')
     compiled = plistlib.loads((app / (language + '.lproj') / 'Localizable.strings').read_bytes())
     translated = {key: item['localizations'][language]['stringUnit']['value'] for key, item in strings.items()}
     if compiled != translated:

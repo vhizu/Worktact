@@ -105,18 +105,21 @@ private struct PayCheckSummary: View {
                 Text("Ожидаемая сумма на руки").font(Mono.detail)
                 if let net = estimate.net {
                     Text(verbatim: money(net)).font(Mono.display).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("pay.estimate.net")
                 } else {
                     MonoWarning("Неполные данные")
                 }
             }.accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pay.estimate.net")
             LabeledContent("Оплачиваемое время") { duration(result.paidMilliseconds) }
             total("Основная оплата", estimate.base)
+                .accessibilityIdentifier("pay.estimate.base")
             ForEach(estimate.lines.filter { $0.group == .base }, id: \.id) { line in detail(line) }
             ForEach(estimate.lines.filter { $0.group == .addition }, id: \.id) { line in detail(line) }
             total("Начислено до удержаний", estimate.gross)
+                .accessibilityIdentifier("pay.estimate.gross")
             ForEach(estimate.lines.filter { $0.group == .deduction }, id: \.id) { line in detail(line) }
             total("Удержано", estimate.deducted)
+                .accessibilityIdentifier("pay.estimate.deducted")
             Text("Это оценка по вашим правилам. Фактическая выплата может отличаться.")
                 .font(Mono.detail).foregroundStyle(Mono.muted)
         }
@@ -130,6 +133,27 @@ private struct PayCheckSummary: View {
     }
 
     private func detail(_ line: PayLine) -> some View {
+        PayLineDetail(version: version, line: line)
+    }
+
+    private func duration(_ ms: Int64) -> some View {
+        Text(Duration.milliseconds(ms), format: .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+    }
+}
+
+struct PayLineDetail: View {
+    let version: PayTimeline.Version
+    let line: PayLine
+
+    private func label(_ id: UUID) -> String {
+        version.labels.first(where: { $0.component == id })?.text ?? ""
+    }
+
+    private func money(_ value: PayMoney) -> String {
+        PayEditorCopy.money(value, scale: version.rules.rounding.scale)
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
             switch line.group {
             case .base: Text("Основная оплата")
@@ -177,6 +201,7 @@ private struct PayCheckSummary: View {
         case .milliseconds(let ms): duration(ms)
         case .units(let count): LabeledContent("Единицы", value: String(count))
         case .fullPeriod: Text("Один раз за период")
+        case .outsideCredit: Text("Вне даты начисления")
         case .proportion(let share):
             LabeledContent("Доля", value: shareText(share, id: id))
         case .quantity(let value): LabeledContent("Выработка", value: value.decimal.description)

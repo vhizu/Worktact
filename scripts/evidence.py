@@ -15,7 +15,12 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'active', 'break', 'finish', 'completed', 'summary', 'builder', 'review', 'calendar',
            'multiple', 'targetA', 'restTarget', 'readyB', 'afterB', 'selected', 'returnedA', 'history', 'correction',
            'custom', 'split', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
-           'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail', 'cycleMonth')
+           'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail', 'cycleMonth',
+           'financeNight', 'financeUnpaid', 'financeDiscard', 'financeFixed', 'financePiece', 'financeCombined',
+           'financeDeduction', 'financeVersions', 'financeConflict', 'financeResolved', 'financePeriod',
+           'financeHourly', 'financeReceipt', 'financeSalary', 'financeEffective', 'financeRestored', 'financeHistory',
+           'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsRevision', 'wsDone', 'wsOld',
+           'wsFilter', 'wsExport', 'wsRepeat')
 exported = set()
 for test in json.loads((base / 'manifest.json').read_text()):
     for item in test['attachments']:

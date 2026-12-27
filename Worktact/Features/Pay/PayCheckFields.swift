@@ -11,11 +11,35 @@ private struct PayWindowFields: View {
 }
 
 struct PayCheckFields: View {
+    @Environment(\.timeZone) private var zone
     @Binding var sample: PayCheckSample
     let keys: [PayCheckField]
 
+    private var overnight: PayCheckWindow? {
+        let clock = WorkCalendar(timeZone: zone)
+        guard let today = clock.localDay(containing: sample.work.start),
+              let tomorrow = today.adding(days: 1), let evening = WallTime(hour: 20),
+              let morning = WallTime(hour: 8),
+              let start = try? clock.resolve(evening, on: today),
+              let end = try? clock.resolve(morning, on: tomorrow),
+              start.date < end.date else { return nil }
+        return PayCheckWindow(start: start.date, end: end.date)
+    }
+
     var body: some View {
         DisclosureGroup("Работа и перерывы") {
+            if let overnight {
+                Button("Пример с 20:00 до 08:00") {
+                    sample.work = overnight
+                    if !sample.customPeriod { sample.period = overnight }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("pay.sample.overnight")
+                if !sample.breaks.isEmpty || sample.customPeriod {
+                    Text("Пример заменяет только время работы. Проверьте границы периода и перерывы.")
+                        .font(Mono.detail)
+                }
+            }
             PayWindowFields(window: $sample.work)
             ForEach($sample.breaks) { $rest in
                 let id = rest.id
@@ -26,6 +50,7 @@ struct PayCheckFields: View {
                     Text("Оплачивается").tag(Optional(true))
                     Text("Не оплачивается").tag(Optional(false))
                 }
+                .accessibilityIdentifier("pay.sample.breakPaid")
                 Button("Удалить перерыв", role: .destructive) { sample.breaks.removeAll { $0.id == id } }
                     .buttonStyle(.borderless)
             }
@@ -35,6 +60,7 @@ struct PayCheckFields: View {
                 sample.breaks.append(.init(window: .init(start: start, end: min(sample.work.end, start.addingTimeInterval(1800)))))
             }.buttonStyle(.borderless).disabled(sample.work.interval == nil)
         }
+        .accessibilityIdentifier("pay.sample.work")
         DisclosureGroup("Расчётный период примера") {
             Toggle("Задать границы отдельно", isOn: $sample.customPeriod)
             if sample.customPeriod {

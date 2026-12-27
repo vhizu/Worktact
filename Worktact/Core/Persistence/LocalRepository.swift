@@ -12,6 +12,18 @@ actor LocalRepository: FoundationRepository {
     }
 
     private var files: SnapshotFiles { SnapshotFiles(directory: root.appending(path: "Snapshots")) }
+    var attachments: WorkspaceFiles { WorkspaceFiles(directory: root.appending(path: "Attachments")) }
+
+    /// Called on this actor outside write transactions. If cleanup is interrupted
+    /// the persistent markers remain for the next open. Never report a committed
+    /// transaction as failed merely because deferred cleanup needs another pass.
+    func withAttachments<T>(_ operation: (Database, WorkspaceFiles) throws -> T) throws -> T {
+        let storage = attachments
+        let queue = try access()
+        try queue.read { try storage.reconcile(in: $0) }
+        defer { try? queue.read { try storage.reconcile(in: $0) } }
+        return try queue.write { try operation($0, storage) }
+    }
 
     func access() throws -> DatabaseQueue {
         guard let queue else { throw StoreFailure.invalid }
@@ -23,6 +35,8 @@ actor LocalRepository: FoundationRepository {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             let candidate = try DatabaseQueue(path: root.appending(path: "work.sqlite").path)
             try FoundationDatabase.prepare(candidate)
+            let storage = attachments
+            try candidate.read { try storage.reconcile(in: $0) }
             queue = candidate
         }
         return try access().read { try FoundationDatabase.read($0) }
@@ -49,7 +63,8 @@ actor LocalRepository: FoundationRepository {
 
     func export() throws -> Data {
         if queue == nil { _ = try open() }
-        return try access().read { try WorkArchive.export(in: $0) }
+        let storage = attachments
+        return try access().read { try WorkArchive.export(in: $0, files: storage) }
     }
 
     func snapshots() throws -> [LocalSnapshot] { try files.list() }
@@ -73,7 +88,8 @@ actor LocalRepository: FoundationRepository {
         try FoundationDatabase.prepare(staging)
         let now = clock.now()
         return try staging.write { db in
-            let report = try archive.replace(in: db, revision: archive.state.revision)
+            let storage = WorkspaceFiles(directory: folder.appending(path: "Attachments"))
+            let report = try archive.replace(in: db, revision: archive.state.revision, files: storage)
             // Exercise the same catch-up and dashboard reads as a real launch.
             // Their writes stay in the disposable database, outside the archive.
             _ = try TrackingWriter(state: report.state, now: now, in: db)
@@ -86,14 +102,14 @@ actor LocalRepository: FoundationRepository {
         let replacement = try WorkArchive(data: data)
         _ = try report(data)
         let snapshots = files
-        return try access().write { db in
+        return try withAttachments { db, storage in
             let original = try FoundationDatabase.read(db)
             guard original.revision == revision else { throw StoreFailure.stale }
             var next = replacement.state
             next.revision = original.revision
-            if next == original, try replacement.matchesTracking(in: db) { return original }
-            try snapshots.protect(WorkArchive.export(in: db))
-            return try replacement.replace(in: db, revision: original.revision + 1).state
+            if next == original, try replacement.matchesTracking(in: db, files: storage) { return original }
+            try snapshots.protect(WorkArchive.export(in: db, files: storage))
+            return try replacement.replace(in: db, revision: original.revision + 1, files: storage).state
         }
     }
 }

@@ -5,9 +5,9 @@ import Testing
 struct ProfileTests {
     @Test func diagnosticsNeverEchoUntrustedStrings() {
         let report = Diagnostics(version: "Example Work", build: "A/B", backupIssue: true)
-        #expect(report.report == "Worktact\nversion=unknown\nbuild=unknown\nschema=3\nbackupWarning=true")
+        #expect(report.report == "Worktact\nversion=unknown\nbuild=unknown\nschema=4\nbackupWarning=true")
         let valid = Diagnostics(version: "1.0", build: "42", backupIssue: false)
-        #expect(valid.report == "Worktact\nversion=1.0\nbuild=42\nschema=3\nbackupWarning=false")
+        #expect(valid.report == "Worktact\nversion=1.0\nbuild=42\nschema=4\nbackupWarning=false")
     }
 
     @Test func preferredProfileIsIndependentOfSelection() throws {
