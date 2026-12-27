@@ -3,8 +3,7 @@ import SwiftUI
 struct WorkspaceJournalSections: View {
     @Environment(\.locale) private var locale
     @Bindable var model: WorkspaceModel
-    let export: WorkspaceExport?
-    @State private var exporting = false
+    @Binding var pending: UUID?
     @State private var showArchived = false
     @FocusState private var searching: Bool
 
@@ -35,14 +34,15 @@ struct WorkspaceJournalSections: View {
                     model.apply(WorkspaceFilters(today: model.clock.now()), locale: locale)
                 }
             }
-            if let export {
-                if exporting { MonoLoading(title: "Подготовка экспорта") }
-                else {
-                    Button("Экспортировать найденные записи", systemImage: "square.and.arrow.up") {
-                        exportCurrent(export)
-                    }
-                    .disabled(model.search != model.filters.text || model.pages.page == nil)
+            if pending != nil {
+                MonoLoading(title: "Подготовка экспорта")
+                Button("Отмена", role: .cancel) { pending = nil }
+            } else {
+                Button("Экспортировать найденные записи", systemImage: "square.and.arrow.up") {
+                    pending = model.pages.request
                 }
+                .disabled(!model.profileActive || model.search != model.filters.text || model.pages.page == nil)
+                .accessibilityIdentifier("workspace.export")
             }
             catalog
         }
@@ -144,23 +144,6 @@ struct WorkspaceJournalSections: View {
         model.submit(locale: locale)
     }
 
-    private func exportCurrent(_ callback: WorkspaceExport) {
-        let request = model.pages
-        exporting = true
-        Task { @MainActor in
-            defer { exporting = false }
-            guard model.profileActive, callback.profile == request.query.profile,
-                  model.snapshot.profile == callback.profile,
-                  model.pages.request == request.request else { return }
-            do { try await callback.prepare(request.query, request.generation) }
-            catch is CancellationError { return }
-            catch {
-                if model.profileActive && model.pages.request == request.request {
-                    model.notice = WorkspaceProblem.explain(error)
-                }
-            }
-        }
-    }
 }
 
 private struct WorkspaceJournalRow: View {

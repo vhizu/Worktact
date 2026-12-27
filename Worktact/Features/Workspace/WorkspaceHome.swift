@@ -10,13 +10,14 @@ struct WorkspaceHome: View {
     private let snapshot: WorkspaceSnapshot
     private let attachments: WorkspaceAttachments?
     private let launch: WorkspaceLaunch
-    private let export: WorkspaceExport?
+    @State private var pending: UUID?
+    @State private var document: JournalExportFile?
     private let chooseProfile: (@MainActor () -> Void)?
 
     init(
         snapshot: WorkspaceSnapshot, gateway: any WorkspaceGateway,
         attachments: WorkspaceAttachments? = nil, launch: WorkspaceLaunch = .journal,
-        clock: any WorkClock = SystemWorkClock(), export: WorkspaceExport? = nil,
+        clock: any WorkClock = SystemWorkClock(),
         chooseProfile: (@MainActor () -> Void)? = nil
     ) {
         _model = State(initialValue: WorkspaceModel(snapshot: snapshot, gateway: gateway, clock: clock))
@@ -24,7 +25,6 @@ struct WorkspaceHome: View {
         self.snapshot = snapshot
         self.attachments = attachments
         self.launch = launch
-        self.export = export
         self.chooseProfile = chooseProfile
     }
 
@@ -55,14 +55,14 @@ struct WorkspaceHome: View {
             }
             switch model.section {
             case .journal:
-                WorkspaceJournalSections(model: model, export:
-                    snapshot.profile == model.snapshot.profile && export?.profile == snapshot.profile &&
-                    model.profileActive ? export : nil)
+                WorkspaceJournalSections(model: model, pending: $pending)
             case .forms: WorkspaceFormSections(model: model)
             case .checklists: WorkspaceChecklistSections(model: model)
             }
         }
         .navigationTitle("Работа")
+        .modifier(WorkspaceExport(model: model, owner: snapshot.profile, gateway: gateway,
+                                  pending: $pending, document: $document))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Собрать пробную форму", systemImage: "list.bullet.rectangle") { trial = model.snapshot }

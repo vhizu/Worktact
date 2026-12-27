@@ -12,10 +12,6 @@ struct WorkspaceAttachments {
 }
 
 typealias WorkspaceSave = @MainActor (WorkspaceChange) async -> LocalizedStringKey?
-struct WorkspaceExport {
-    let profile: UUID
-    let prepare: @MainActor (JournalQuery, Int) async throws -> Void
-}
 
 extension WorkspaceProblem {
     var message: LocalizedStringKey {

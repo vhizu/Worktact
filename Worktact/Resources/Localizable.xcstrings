@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Экспорт журнала": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспорт журнала"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export journal"
+          }
+        }
+      }
+    },
+    "Сохранить CSV": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить CSV"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save CSV"
+          }
+        }
+      }
+    },
+    "Файл содержит найденные записи, значения полей и идентификаторы вложений. Фотографии в него не входят. Выберите надёжное место для хранения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл содержит найденные записи, значения полей и идентификаторы вложений. Фотографии в него не входят. Выберите надёжное место для хранения."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file includes matching entries, field values and attachment IDs. Photos are excluded. Choose a secure location."
+          }
+        }
+      }
+    },
     "Статистика заработка": {
       "extractionState": "manual",
       "localizations": {
