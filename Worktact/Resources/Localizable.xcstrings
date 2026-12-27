@@ -1,6 +1,2063 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Указать сегодня": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Указать сегодня"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use today"
+          }
+        }
+      }
+    },
+    "Указать сейчас": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Указать сейчас"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use current time"
+          }
+        }
+      }
+    },
+    "Недоступная дата": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недоступная дата"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable date"
+          }
+        }
+      }
+    },
+    "Профиль или параметры расчёта изменились. Черновик сохранён на экране. Сверьте данные перед повторным открытием.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Профиль или параметры расчёта изменились. Черновик сохранён на экране. Сверьте данные перед повторным открытием."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The profile or pay settings changed. Your draft is still on screen. Review it before reopening."
+          }
+        }
+      }
+    },
+    "В этом часовом поясе нет выбранной даты. Укажите другой день.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом часовом поясе нет выбранной даты. Укажите другой день."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This date does not exist in this time zone. Choose another day."
+          }
+        }
+      }
+    },
+    "Местные часы пропускают это время. Выберите другое время.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Местные часы пропускают это время. Выберите другое время."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local clock skips this time. Choose another time."
+          }
+        }
+      }
+    },
+    "Проверьте названия и даты выплат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте названия и даты выплат."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the payment names and dates."
+          }
+        }
+      }
+    },
+    "Проверьте даты, часовой пояс и смещения выплат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте даты, часовой пояс и смещения выплат."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the dates, time zone, and payment offsets."
+          }
+        }
+      }
+    },
+    "Выберите способ задания периода.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите способ задания периода."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a pay period schedule."
+          }
+        }
+      }
+    },
+    "Выберите число начала периода.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите число начала периода."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a start day for the period."
+          }
+        }
+      }
+    },
+    "Укажите дату начала одного из периодов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите дату начала одного из периодов."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the first day of any period."
+          }
+        }
+      }
+    },
+    "Укажите положительное число дней. Конец периода должен быть в пределах календаря.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите положительное число дней. Конец периода должен быть в пределах календаря."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a positive number of days. The period must end within the supported calendar range."
+          }
+        }
+      }
+    },
+    "Укажите обе даты. Конец периода не может быть раньше начала.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите обе даты. Конец периода не может быть раньше начала."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter both dates. The end date cannot be earlier than the start date."
+          }
+        }
+      }
+    },
+    "Выберите существующую дату для предпросмотра.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите существующую дату для предпросмотра."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a valid preview date."
+          }
+        }
+      }
+    },
+    "Выберите момент начисления полной суммы за период.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите момент начисления полной суммы за период."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose when to credit the full amount for a period."
+          }
+        }
+      }
+    },
+    "Введите название выплаты в одну строку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите название выплаты в одну строку."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a payment name on a single line."
+          }
+        }
+      }
+    },
+    "Выберите способ определения даты выплаты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите способ определения даты выплаты."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose how to set the payment date."
+          }
+        }
+      }
+    },
+    "Выберите первый или последний день периода для отсчёта.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите первый или последний день периода для отсчёта."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count from the first or last day of the period."
+          }
+        }
+      }
+    },
+    "Укажите целое число дней от −3 660 000 до 3 660 000.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите целое число дней от −3 660 000 до 3 660 000."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a whole number of days from −3,660,000 to 3,660,000."
+          }
+        }
+      }
+    },
+    "Укажите целое число месяцев от −119 987 до 119 987.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите целое число месяцев от −119 987 до 119 987."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a whole number of months from −119,987 to 119,987."
+          }
+        }
+      }
+    },
+    "Выберите число месяца для выплаты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите число месяца для выплаты."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a day of the month for payment."
+          }
+        }
+      }
+    },
+    "Укажите время напоминания или выключите его.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите время напоминания или выключите его."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set a reminder time or turn off the reminder."
+          }
+        }
+      }
+    },
+    "Проверьте часовой пояс работы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте часовой пояс работы."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the work time zone."
+          }
+        }
+      }
+    },
+    "Проверьте список периодов. Их названия и идентификаторы должны различаться.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте список периодов. Их названия и идентификаторы должны различаться."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the list of periods. Each title and ID must be unique."
+          }
+        }
+      }
+    },
+    "Укажите сумму больше нуля. До 18 цифр в целой части без лишних нулей в начале и пробелов. До 8 знаков после запятой или точки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите сумму больше нуля. До 18 цифр в целой части без лишних нулей в начале и пробелов. До 8 знаков после запятой или точки."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an amount above zero. Use up to 18 whole digits without extra leading zeros or spaces, and up to 8 digits after the decimal point or comma."
+          }
+        }
+      }
+    },
+    "Укажите дату операции.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите дату операции."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the transaction date."
+          }
+        }
+      }
+    },
+    "Укажите время операции.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите время операции."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the transaction time."
+          }
+        }
+      }
+    },
+    "Это время встречается дважды. Выберите нужное смещение от UTC.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это время встречается дважды. Выберите нужное смещение от UTC."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This time occurs twice. Select the correct UTC offset."
+          }
+        }
+      }
+    },
+    "Фактическая дата и время не могут быть в будущем.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фактическая дата и время не могут быть в будущем."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The transaction date and time cannot be in the future."
+          }
+        }
+      }
+    },
+    "Укажите назначение полученной суммы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите назначение полученной суммы."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the purpose of the payment."
+          }
+        }
+      }
+    },
+    "Укажите основание корректировки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите основание корректировки."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the reason for the adjustment."
+          }
+        }
+      }
+    },
+    "Для каждой части выберите период и укажите сумму больше нуля.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для каждой части выберите период и укажите сумму больше нуля."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a period and enter a positive amount for each allocation."
+          }
+        }
+      }
+    },
+    "Период выбран дважды. Объедините суммы за него.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Период выбран дважды. Объедините суммы за него."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You selected the same period twice. Combine its amounts."
+          }
+        }
+      }
+    },
+    "Распределено больше, чем получено. Исправьте суммы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распределено больше, чем получено. Исправьте суммы."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The allocated amount exceeds the payment. Check your amounts."
+          }
+        }
+      }
+    },
+    "Выберите вид корректировки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите вид корректировки."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an adjustment type."
+          }
+        }
+      }
+    },
+    "Выберите период корректировки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите период корректировки."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a period for the adjustment."
+          }
+        }
+      }
+    },
+    "Неверный вид операции. Проверьте черновик.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неверный вид операции. Проверьте черновик."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid transaction type. Check your draft."
+          }
+        }
+      }
+    },
+    "Расчётный период": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расчётный период"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay period"
+          }
+        }
+      }
+    },
+    "Часовой пояс работы изменился. Проверьте новые даты и время напоминаний.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часовой пояс работы изменился. Проверьте новые даты и время напоминаний."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The work time zone changed. Check the new dates and reminder times."
+          }
+        }
+      }
+    },
+    "Предыдущий часовой пояс": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущий часовой пояс"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous time zone"
+          }
+        }
+      }
+    },
+    "Добавить дату выплаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить дату выплаты"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add payment date"
+          }
+        }
+      }
+    },
+    "Добавьте даты аванса и зарплаты, если они известны. Напоминание не создаёт выплату.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте даты аванса и зарплаты, если они известны. Напоминание не создаёт выплату."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add advance and salary dates if known. A reminder does not record a payment."
+          }
+        }
+      }
+    },
+    "Предпросмотр периода": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предпросмотр периода"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Period preview"
+          }
+        }
+      }
+    },
+    "Период на дату": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Период на дату"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Period containing"
+          }
+        }
+      }
+    },
+    "Смена этой даты влияет только на предпросмотр.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смена этой даты влияет только на предпросмотр."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing this date only affects the preview."
+          }
+        }
+      }
+    },
+    "Условия периода не изменились.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Условия периода не изменились."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pay period settings are unchanged."
+          }
+        }
+      }
+    },
+    "Будет сохранена новая версия периода. Ранее записанные выплаты сохранят свои связи.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Будет сохранена новая версия периода. Ранее записанные выплаты сохранят свои связи."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new version of the period will be saved. Previously recorded payments will keep their existing links."
+          }
+        }
+      }
+    },
+    "Подтверждаю условия периода": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтверждаю условия периода"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I confirm the pay period settings"
+          }
+        }
+      }
+    },
+    "Проверяем даты": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяем даты"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking dates"
+          }
+        }
+      }
+    },
+    "Убрать дату выплаты из черновика?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать дату выплаты из черновика?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this payment date from the draft?"
+          }
+        }
+      }
+    },
+    "Убрать": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "Границы периода": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Границы периода"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Period boundaries"
+          }
+        }
+      }
+    },
+    "Повторение": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторение"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schedule"
+          }
+        }
+      }
+    },
+    "Каждый месяц": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каждый месяц"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monthly"
+          }
+        }
+      }
+    },
+    "Через заданное число дней": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Через заданное число дней"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every set number of days"
+          }
+        }
+      }
+    },
+    "Разовый период": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разовый период"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-time period"
+          }
+        }
+      }
+    },
+    "День начала": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "День начала"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start day"
+          }
+        }
+      }
+    },
+    "Первый день периода": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первый день периода"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First day of the period"
+          }
+        }
+      }
+    },
+    "Длительность в днях": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Длительность в днях"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length in days"
+          }
+        }
+      }
+    },
+    "Периоды повторяются в обе стороны от этой даты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Периоды повторяются в обе стороны от этой даты."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Periods repeat both before and after this date."
+          }
+        }
+      }
+    },
+    "Последний день периода": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Последний день периода"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last day of the period"
+          }
+        }
+      }
+    },
+    "Включены обе даты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включены обе даты."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Both dates are included."
+          }
+        }
+      }
+    },
+    "Полная сумма за период": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полная сумма за период"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full amount per period"
+          }
+        }
+      }
+    },
+    "Момент начисления": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Момент начисления"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Credit date"
+          }
+        }
+      }
+    },
+    "В начале периода": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В начале периода"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the start of the period"
+          }
+        }
+      }
+    },
+    "При завершении периода": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При завершении периода"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "At the end of the period"
+          }
+        }
+      }
+    },
+    "Полный оклад и фиксированные суммы за весь период учитываются один раз в выбранный момент.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полный оклад и фиксированные суммы за весь период учитываются один раз в выбранный момент."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The full salary and fixed amounts for the entire period are credited once at the selected time."
+          }
+        }
+      }
+    },
+    "Применяется версия правил, действующая в момент начала периода.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применяется версия правил, действующая в момент начала периода."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rules in effect at the start of the period apply."
+          }
+        }
+      }
+    },
+    "Применяется версия правил, действующая непосредственно перед завершением периода.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применяется версия правил, действующая непосредственно перед завершением периода."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The rules in effect immediately before the period ends apply."
+          }
+        }
+      }
+    },
+    "Проверьте даты и подтвердите условия периода.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте даты и подтвердите условия периода."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the dates and confirm the pay period settings."
+          }
+        }
+      }
+    },
+    "Если такого числа нет, используется последний день месяца.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если такого числа нет, используется последний день месяца."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorter months use the last day of the month."
+          }
+        }
+      }
+    },
+    "Дата выплаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дата выплаты"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment date"
+          }
+        }
+      }
+    },
+    "Название выплаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название выплаты"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment name"
+          }
+        }
+      }
+    },
+    "Как выбрать дату": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как выбрать дату"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set date by"
+          }
+        }
+      }
+    },
+    "Смещение в днях": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смещение в днях"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day offset"
+          }
+        }
+      }
+    },
+    "Число месяца": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Число месяца"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day of the month"
+          }
+        }
+      }
+    },
+    "Отсчёт": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отсчёт"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count from"
+          }
+        }
+      }
+    },
+    "От начала периода": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "От начала периода"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start of the period"
+          }
+        }
+      }
+    },
+    "От последнего дня периода": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "От последнего дня периода"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last day of the period"
+          }
+        }
+      }
+    },
+    "0 означает выбранный день. Укажите отрицательное число для более ранней даты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0 означает выбранный день. Укажите отрицательное число для более ранней даты."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter 0 for the selected day. Use a negative number for an earlier date."
+          }
+        }
+      }
+    },
+    "Смещение в месяцах": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смещение в месяцах"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Month offset"
+          }
+        }
+      }
+    },
+    "0 означает месяц выбранного дня. Укажите отрицательное число для более раннего месяца.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0 означает месяц выбранного дня. Укажите отрицательное число для более раннего месяца."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter 0 for the month of the selected day. Use a negative number for an earlier month."
+          }
+        }
+      }
+    },
+    "Напомнить в день выплаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напомнить в день выплаты"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind me on the payment date"
+          }
+        }
+      }
+    },
+    "Время напоминания": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время напоминания"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder time"
+          }
+        }
+      }
+    },
+    "Убрать дату выплаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать дату выплаты"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove payment date"
+          }
+        }
+      }
+    },
+    "Начисление полной суммы": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начисление полной суммы"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full amount credited"
+          }
+        }
+      }
+    },
+    "Напоминание": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Напоминание"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reminder"
+          }
+        }
+      }
+    },
+    "Время повторяется. Для напоминания используется первое вхождение.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время повторяется. Для напоминания используется первое вхождение."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This time occurs twice. The reminder uses the first occurrence."
+          }
+        }
+      }
+    },
+    "Второе вхождение": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Второе вхождение"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Second occurrence"
+          }
+        }
+      }
+    },
+    "Предпросмотр не включает уведомления. Доставка зависит от разрешений и настроек напоминаний.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предпросмотр не включает уведомления. Доставка зависит от разрешений и настроек напоминаний."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The preview does not schedule notifications. Delivery depends on permissions and reminder settings."
+          }
+        }
+      }
+    },
+    "Полученная выплата": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полученная выплата"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment received"
+          }
+        }
+      }
+    },
+    "Разовая корректировка": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разовая корректировка"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One-time adjustment"
+          }
+        }
+      }
+    },
+    "Укажите полученную сумму, в том числе аванс. Распределённая часть уменьшает остаток к выплате и не меняет начисления.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите полученную сумму, в том числе аванс. Распределённая часть уменьшает остаток к выплате и не меняет начисления."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the amount received, including any advance. Allocations reduce the amount still due without changing earnings."
+          }
+        }
+      }
+    },
+    "Корректировка применяется только к выбранному периоду. Факты работы и выплаты сохраняются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Корректировка применяется только к выбранному периоду. Факты работы и выплаты сохраняются."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The adjustment applies only to the selected period. Work and payment records stay unchanged."
+          }
+        }
+      }
+    },
+    "Выплата": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выплата"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment"
+          }
+        }
+      }
+    },
+    "Корректировка": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Корректировка"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjustment"
+          }
+        }
+      }
+    },
+    "Для корректировки нужен сохранённый расчётный период.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для корректировки нужен сохранённый расчётный период."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A saved pay period is required for an adjustment."
+          }
+        }
+      }
+    },
+    "Вид корректировки": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид корректировки"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjustment type"
+          }
+        }
+      }
+    },
+    "Назначение выплаты": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назначение выплаты"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Payment purpose"
+          }
+        }
+      }
+    },
+    "Основание корректировки": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Основание корректировки"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reason for adjustment"
+          }
+        }
+      }
+    },
+    "Периодов пока нет. Сумма останется без распределения.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Периодов пока нет. Сумма останется без распределения."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are no periods yet. The amount will remain unallocated."
+          }
+        }
+      }
+    },
+    "Сумма за период": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сумма за период"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amount for this period"
+          }
+        }
+      }
+    },
+    "Убрать часть": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать часть"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove allocation"
+          }
+        }
+      }
+    },
+    "Добавить период": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить период"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add period"
+          }
+        }
+      }
+    },
+    "Распределение по периодам": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распределение по периодам"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allocate to periods"
+          }
+        }
+      }
+    },
+    "В остатке каждого периода учитывается только отнесённая к нему часть выплаты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В остатке каждого периода учитывается только отнесённая к нему часть выплаты."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the amount allocated to each period affects its outstanding balance."
+          }
+        }
+      }
+    },
+    "Сверьте операцию перед сохранением.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сверьте операцию перед сохранением."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review the transaction before saving."
+          }
+        }
+      }
+    },
+    "Дата получения": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дата получения"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date received"
+          }
+        }
+      }
+    },
+    "Дата корректировки": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дата корректировки"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adjustment date"
+          }
+        }
+      }
+    },
+    "После выбора можно изменить дату и время.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После выбора можно изменить дату и время."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can edit the date and time after choosing them."
+          }
+        }
+      }
+    },
+    "Смещение от UTC": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смещение от UTC"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UTC offset"
+          }
+        }
+      }
+    },
+    "Увеличить начисление": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увеличить начисление"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase earnings"
+          }
+        }
+      }
+    },
+    "Уменьшить начисление": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уменьшить начисление"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce earnings"
+          }
+        }
+      }
+    },
+    "Увеличить удержание": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увеличить удержание"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase deduction"
+          }
+        }
+      }
+    },
+    "Вернуть удержание": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть удержание"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refund deduction"
+          }
+        }
+      }
+    },
+    "При полном расчёте сумма на руки увеличится.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При полном расчёте сумма на руки увеличится."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This increases take-home pay when the calculation is complete."
+          }
+        }
+      }
+    },
+    "При полном расчёте сумма на руки уменьшится.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При полном расчёте сумма на руки уменьшится."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This reduces take-home pay when the calculation is complete."
+          }
+        }
+      }
+    },
+    "Проверка перед сохранением": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка перед сохранением"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review before saving"
+          }
+        }
+      }
+    },
+    "Не распределено": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не распределено"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unallocated"
+          }
+        }
+      }
+    },
+    "Эта часть выплаты не уменьшит остаток ни одного периода.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта часть выплаты не уменьшит остаток ни одного периода."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This part of the payment will not reduce the amount due for any period."
+          }
+        }
+      }
+    },
+    "Подтверждаю данные операции": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтверждаю данные операции"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I confirm the transaction details"
+          }
+        }
+      }
+    },
     "За границами версии часы не учитываются. Сохранённый интервал можно оставить. Новый интервал должен помещаться в версию.": {
       "extractionState": "manual",
       "localizations": {
