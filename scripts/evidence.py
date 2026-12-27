@@ -24,7 +24,8 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'financeFutureReplacement', 'financeFutureWithdrawal', 'financeNewForecast',
            'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsRevision', 'wsDone', 'wsOld',
            'wsFilter', 'wsExport', 'wsRepeat', 'wsArchive', 'wsArchivedEntry', 'wsIncompatible',
-           'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred')
+           'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred',
+           'wsFieldText', 'wsFieldPhoto', 'wsFieldDate', 'wsFieldTime', 'wsFieldInstant', 'wsFieldChoice', 'wsFieldDrag')
 exported = set()
 if len(set(screens)) != len(screens):
     raise ValueError('Duplicate evidence name')

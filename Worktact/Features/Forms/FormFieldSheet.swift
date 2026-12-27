@@ -132,8 +132,10 @@ struct FormFieldSheet: View {
                     TextField("Название варианта", text: $option.label)
                         .textFieldStyle(.roundedBorder)
                         .frame(minHeight: Mono.minimumTarget)
+                        .accessibilityIdentifier("forms.choice.name.\(option.id)")
                     if !ordering.isEditing {
                         FormMoveMenu(id: option.id, items: $draft.choices) { deletingChoice = option.id }
+                            .accessibilityIdentifier("forms.choice.move.\(option.id)")
                             .accessibilityHint(Text(verbatim: option.label))
                     }
                 }

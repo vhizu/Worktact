@@ -50,18 +50,21 @@ struct FormTemporalControl: View {
                 accept(clock.replacing(.date, with: $0))
             }), displayedComponents: [.date])
                 .datePickerStyle(.compact)
+                .accessibilityIdentifier("forms.clock.date.\(field.id)")
         }
         if field.kind != .date {
             DatePicker("Время", selection: Binding(get: { clock.face }, set: {
                 accept(clock.replacing(.time, with: $0))
             }), displayedComponents: [.hourAndMinute])
                 .datePickerStyle(.compact)
+                .accessibilityIdentifier("forms.clock.time.\(field.id)")
             Stepper(value: Binding(
                 get: { clock.seconds },
                 set: { accept(clock.replacing(.time, with: clock.face, seconds: $0)) }
             ), in: 0...59) {
                 LabeledContent("Секунды") { Text(clock.seconds, format: .number) }
             }
+            .accessibilityIdentifier("forms.clock.seconds.\(field.id)")
         }
         if case .dateTime(_, let identifier) = clock.value {
             let offset = clock.zone.secondsFromGMT(for: clock.instant)
