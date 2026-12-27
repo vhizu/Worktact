@@ -4,6 +4,13 @@ Foundation PASS. Core in progress. Initial privacy controls at 51f90a7.
 
 ## Core checkpoint
 
+- Core Gate remains open at 1ca8b0c. Build 13 Pro reached its runner limit. [Build 14](https://github.com/vhizu/Worktact/actions/runs/52022011374) Pro passed 192 of 193 and produced 33 of 34 screenshots. Independent Pro review verified UI-C01 through UI-C03 and the consent heading. Failure between multiple and selected, plus UI-C07 on fractional boundaries. Repeat after e22758a and 90ed369. Verify both selections, isolated break state, summary, calendar dates and Compact large text. Require 256 and 8 native tests and 40 named screenshots per size on the next candidate.
+- [Build 15](https://github.com/vhizu/Worktact/actions/runs/52025551927) device passed on 2de396f. Seven files, unsigned arm64, 1554 localized values, SHA-256 5eac68a981c9f78cf19d7088c8dd526d6220e079c295f13bd7e5aae6f1729e37. Independent isolated replays closed FI-03/04 and MQ-E5. Native editor review pending.
+- 20eca81 and 403efdc closed CAL-HIST-01. Independent checks included 51,390 date comparisons in 443 time zones and dense patterns intersecting on day 4086. b2d3d6b and 3e7de82 use exact date and night coverage for pay. MQ-C1 closed on 3e7de82 with 32,459 independent comparisons. The repeated minute now pays both base and premium.
+- Isolated checklist logic bd2e8b6 rechecked for required items, version identity and stable occurrence keys. e4fb197 adds reminder projection. 1ca8b0c addresses WRM-01/02. Repeat independent checks of precise boundaries and daily warnings. No persistence or system delivery for these modules. Windows Swift 219 tests in 35 suites passed. Connect dependent modules only after Core acceptance.
+
+### Earlier checkpoints, superseded where updated above
+
 - Local candidate passed 200/200 Windows domain tests in 33 suites. The separate SQLite adapter passed 23/23 through 50ebd26. Independent recheck of 50ebd26 closed FI-03 and FI-04, including 924 repeated and 930 missing clock times. This revision separates multiline audit explanations from single-line codes and labels for MQ-E5. Independent history replay pending.
 
 - Core Gate still open. Build 12 Compact passed 5 of 7 with 23 of 31 captures. Draft exit and the second day of the split schedule were incomplete. Check the keyboard, the selection after scrolling and both next-day intervals. Build 13 Compact failed on initialization. Build 14 device verification succeeded, simulator results pending. Next candidate requires 237 tests on Pro, 8 on Compact, 38 synthetic captures on each. No paid services or external capabilities.
