@@ -188,6 +188,7 @@ final class FinanceUITests: XCTestCase {
         ui.capture("financeResolved")
         ui.money("pay.estimate.base", "120.00")
         ui.money("pay.estimate.gross", "156.00")
+        ui.confirmVersion()
         ui.commit(events: 1)
     }
 
@@ -236,7 +237,10 @@ final class FinanceUITests: XCTestCase {
         ui.choose("pay.component.basis", "Один раз за период")
         ui.money("pay.estimate.net", "3000.00")
         ui.capture("financeSalary")
-        ui.confirmVersion()
+        ui.money("pay.future.before", "0")
+        ui.money("pay.future.after", "3000")
+        ui.capture("financeNewForecast")
+        ui.confirmVersion(up: true)
         ui.capture("financeEffective")
         ui.commit(events: 4)
         ui.checkSettlement(forecast: "3000", up: true)
@@ -417,9 +421,9 @@ private struct FinanceFlow {
         choose("pay.rounding.scale", "2")
     }
 
-    func confirmVersion(blocked: Bool = false) {
+    func confirmVersion(blocked: Bool = false, up: Bool = false) {
         let effective = item("pay.effective")
-        reveal(effective)
+        reveal(effective, up: up)
         XCTAssertTrue(effective.isEnabled)
         XCTAssertFalse(save.isEnabled)
         turnOn("pay.confirmEffective")

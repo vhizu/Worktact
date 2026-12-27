@@ -109,6 +109,82 @@ private extension PayFutureReview {
 }
 
 struct PayFutureTests {
+    @Test func newRateSplitsFutureWorkWithoutChangingPriorAllocations() async throws {
+        var f = try FutureFixture()
+        let first = try f.rate(0, "100")
+        f.facts = [.init(id: UUID(), link: nil, stage: .closed(.init(interval: span(1, 3), breaks: [])))]
+        f.plans = [.init(link: "A", interval: span(8, 20))]
+        try f.postings()
+        let initial = f.book
+        let addition = try edit(first, to: "300", at: 12)
+        let page = try f.page()
+        let review = try await PayFutureReview.adding(addition, to: page, read: f.reader)
+        let part = try #require(review.impacts.first)
+        #expect(review.impacts.count == 1)
+        #expect(try part.before?.net == cash("1420"))
+        #expect(try part.after?.net == cash("3020"))
+        #expect(try part.earnedAfter.balance == cash("170"))
+        #expect(part.earnedBefore == part.earnedAfter && part.adjustments == 1)
+        let event = try await review.checkedEvent(page: page, current: addition, read: f.reader)
+        #expect(initial == f.book)
+        try f.book.append(event)
+        #expect(try !f.book.append(event))
+        #expect(f.book.timeline.active == [first, addition])
+        #expect(try f.page().projection().combined?.settlement == part.after)
+        #expect(f.book.receipts == initial.receipts && f.book.adjustments == initial.adjustments)
+    }
+
+    @Test func firstRatePreviewWorksBeforeCurrencyAndCalendarConfiguration() async throws {
+        for configured in [true, false] {
+            let f = try FutureFixture(periods: configured)
+            var source = f
+            let version = try source.rate(8, "3000", kind: .salary)
+            let page = try f.page()
+            let review = try await PayFutureReview.adding(version, to: page, read: f.reader)
+            #expect(review.impacts.count == (configured ? 1 : 0))
+            if configured {
+                let impact = try #require(review.impacts.first)
+                #expect(impact.before?.net == nil)
+                #expect(try impact.after?.net == cash("3000"))
+            }
+            let event = try await review.checkedEvent(page: page, current: version, read: f.reader)
+            var copy = f.book
+            try copy.append(event)
+            #expect(f.book.timeline.active.isEmpty && copy.timeline.active == [version])
+        }
+    }
+
+    @Test func newVersionCannotUseStaleOrUnrelatedForecast() async throws {
+        var f = try FutureFixture()
+        let first = try f.rate(0, "100")
+        let version = try edit(first, to: "200", at: 32)
+        f.plans = [.init(link: "B", interval: span(30, 36))]
+        let page = try f.page()
+        let review = try await PayFutureReview.adding(version, to: page, read: f.reader)
+        let part = try #require(review.impacts.first)
+        #expect(try part.before?.gross == cash("600"))
+        #expect(try part.after?.gross == cash("1000"))
+        await #expect(throws: PayFutureIssue.stale) {
+            try await review.checkedEvent(page: page, current: edit(first, to: "400", at: 32), read: f.reader)
+        }
+        var changed = f
+        changed.plans = []
+        await #expect(throws: PayFutureIssue.stale) {
+            try await review.checkedEvent(page: page, current: version, read: changed.reader)
+        }
+        changed = f
+        changed.revision += 1
+        await #expect(throws: PayFutureIssue.stale) {
+            try await review.checkedEvent(page: page, current: version, read: changed.reader)
+        }
+        changed = f
+        changed.now = hour(32)
+        await #expect(throws: PayFutureIssue.elapsed) {
+            try await review.checkedEvent(page: page, current: version, read: changed.reader)
+        }
+        #expect(f.book.timeline.active == [first])
+    }
+
     @Test func editThenWithdrawOneVersionWithoutRewritingFactsOrLaterRules() async throws {
         var f = try FutureFixture()
         let first = try f.rate(0, "100")

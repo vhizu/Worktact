@@ -324,13 +324,8 @@ private struct PayPresentation: View {
             PayFutureWithdrawal(context: PayFutureContext(page: page, target: target, read: read, save: save))
         case .rules:
             PayRulesEditor(profileName: profile.name, zone: profile.zone, currencyCode: profile.currency,
-                           source: page.book.timeline.active.last) { version in
-                let now = Date()
-                guard version.effective > now else { return PayDraftIssue.effective.message }
-                let change = PayTimeline.Change(id: UUID(), recorded: now, retiring: nil,
-                                                replacement: version, historicalReason: nil)
-                return await save(PayEvent(id: change.id, profile: profile.id, recorded: now, entry: .change(change)))
-            }
+                           source: page.book.timeline.active.last,
+                           addition: PayAdditionContext(page: page, read: read, save: save))
         case .period:
             PayPeriodSheet(profileName: profile.name, zone: profile.zone, source: window.calendar,
                            credit: window.calendar.flatMap { page.book.credits[$0.id] },

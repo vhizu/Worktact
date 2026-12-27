@@ -75,6 +75,19 @@ struct PayFutureReview: Sendable {
 
     @concurrent private static func evaluate(page input: PayPage, change: PayFutureChange, id: UUID,
                                              read: PayCorrectionRead) async throws -> Self {
+        let page = try await refreshed(input, read: read)
+        let (event, after) = try change.candidate(page: page, id: id)
+        let active = page.book.timeline.active
+        let previous = active.last { $0.effective < change.target.effective }
+        let next = active.first { $0.effective > change.target.effective }
+        let scope = try PayCorrectionPeriods(page: page, future: change, end: next?.effective)
+        let impacts = try await comparePeriods(page: page, after: after, retiring: change.target.id,
+                                                previous: previous, scope: scope, read: read)
+        return Self(id: id, change: change, revision: page.revision, asOf: page.now,
+                    previous: previous, next: next, impacts: impacts, proposed: event)
+    }
+
+    private static func refreshed(_ input: PayPage, read: PayCorrectionRead) async throws -> PayPage {
         let shown = input.window.period
         var day: LocalDay?
         if let shown, let calendar = input.window.calendar {
@@ -82,12 +95,13 @@ struct PayFutureReview: Sendable {
             day = clock.localDay(containing: shown.range.start)
             guard day != nil else { throw PayFutureIssue.stale }
         }
-        let page = try await load(input, read: read, day: day, period: shown, at: nil)
-        let (event, after) = try change.candidate(page: page, id: id)
-        let active = page.book.timeline.active
-        let previous = active.last { $0.effective < change.target.effective }
-        let next = active.first { $0.effective > change.target.effective }
-        let scope = try PayCorrectionPeriods(page: page, future: change, end: next?.effective)
+        return try await load(input, read: read, day: day, period: shown, at: nil)
+    }
+
+    private static func comparePeriods(page: PayPage, after: PayBook, retiring: UUID?,
+                                       previous: PayTimeline.Version?, scope: PayCorrectionPeriods,
+                                       read: PayCorrectionRead) async throws -> [Impact] {
+        let shown = page.window.period
         let counts = Dictionary(grouping: page.book.adjustments, by: \.period).mapValues(\.count)
         var impacts = [Impact]()
         for item in scope.items {
@@ -109,17 +123,16 @@ struct PayFutureReview: Sendable {
                 let currency = try PayCurrency(code)
                 let bucket = page.book.registered(item.period, currency: currency)
                     ?? PayBucket(id: UUID(), calendar: item.period.calendar, first: item.period.first, currency: currency)
-                let impact = try compare(page: loaded, item: item, change: change, previous: previous, after: after,
+                let impact = try compare(page: loaded, item: item, retiring: retiring, previous: previous, after: after,
                                          bucket: bucket, adjustments: counts[bucket.id, default: 0])
                 impacts.append(impact)
             }
         }
         try Task.checkCancellation()
-        return Self(id: id, change: change, revision: page.revision, asOf: page.now,
-                    previous: previous, next: next, impacts: impacts, proposed: event)
+        return impacts
     }
 
-    private static func compare(page: PayPage, item: PayCorrectionPeriods.Item, change: PayFutureChange,
+    private static func compare(page: PayPage, item: PayCorrectionPeriods.Item, retiring: UUID?,
                                 previous: PayTimeline.Version?, after: PayBook, bucket: PayBucket,
                                 adjustments: Int) throws -> Impact {
         func project(_ book: PayBook) throws -> PayProjection {
@@ -142,8 +155,8 @@ struct PayFutureReview: Sendable {
             }
         }
         var retired = [PayInputs.Input]()
-        if !coverage(page.book, change.target.id).isEmpty {
-            retired = page.book.factors(for: bucket, version: change.target.id)?.value.fields ?? []
+        if let retiring, !coverage(page.book, retiring).isEmpty {
+            retired = page.book.factors(for: bucket, version: retiring)?.value.fields ?? []
         }
         var inherited = [PayInputs.Input]()
         if let previous, coverage(page.book, previous.id) != coverage(after, previous.id) {
@@ -175,5 +188,52 @@ struct PayFutureReview: Sendable {
         }
         try Task.checkCancellation()
         return fresh.proposed
+    }
+}
+
+extension PayFutureReview {
+    /// Add a version after the timeline's current tail without retiring it.
+    /// The editor compares actual work against the same forecast twice,
+    /// first before confirmation, then immediately before posting.
+    struct Addition: Sendable {
+        let version: PayTimeline.Version
+        let revision: PayRevision
+        let asOf: Date
+        let impacts: [Impact]
+        fileprivate let event: PayEvent
+
+        @concurrent func checkedEvent(page: PayPage, current: PayTimeline.Version,
+                                      read: PayCorrectionRead) async throws -> PayEvent {
+            guard version == current, page.revision == revision else { throw PayFutureIssue.stale }
+            let fresh = try await PayFutureReview.adding(current, to: page, read: read, eventID: event.id)
+            guard fresh.asOf >= asOf, fresh.impacts.count == impacts.count,
+                  zip(impacts, fresh.impacts).allSatisfy({ $0.matches($1) }),
+                  !page.book.timeline.active.contains(where: { $0.effective > asOf && $0.effective <= fresh.asOf })
+            else { throw PayFutureIssue.stale }
+            for calendar in page.book.calendars {
+                guard try calendar.period(containing: asOf) == calendar.period(containing: fresh.asOf)
+                else { throw PayFutureIssue.stale }
+            }
+            try Task.checkCancellation()
+            return fresh.event
+        }
+    }
+
+    @concurrent static func adding(_ version: PayTimeline.Version, to input: PayPage,
+                                   read: PayCorrectionRead, eventID: UUID = UUID()) async throws -> Addition {
+        let page = try await refreshed(input, read: read)
+        guard version.effective > page.now else { throw PayFutureIssue.elapsed }
+        let previous = page.book.timeline.active.last
+        guard previous.map({ $0.effective < version.effective }) ?? true else { throw PayFutureIssue.order }
+        guard page.profile.zone == version.zone else { throw PayFutureIssue.stale }
+        let decision = PayTimeline.Change(id: eventID, recorded: page.now, retiring: nil,
+                                          replacement: version, historicalReason: nil)
+        let event = PayEvent(id: eventID, profile: page.profile.id, recorded: page.now, entry: .change(decision))
+        var after = page.book
+        guard try after.append(event) else { throw PayFutureIssue.stale }
+        let scope = try PayCorrectionPeriods(page: page, addition: version.effective)
+        let impacts = try await comparePeriods(page: page, after: after, retiring: nil,
+                                               previous: previous, scope: scope, read: read)
+        return Addition(version: version, revision: page.revision, asOf: page.now, impacts: impacts, event: event)
     }
 }

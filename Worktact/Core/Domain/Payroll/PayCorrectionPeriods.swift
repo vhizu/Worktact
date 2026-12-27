@@ -16,6 +16,10 @@ struct PayCorrectionPeriods {
         try self.init(page: page, start: start, end: end, boundaries: [])
     }
 
+    init(page: PayPage, addition: Date) throws {
+        try self.init(page: page, start: addition, end: nil, boundaries: [addition])
+    }
+
     /// A future version may be planned before the first calendar exists.
     /// Include both changed boundaries even if neither period has a posting.
     init(page: PayPage, future: PayFutureChange, end: Date?) throws {

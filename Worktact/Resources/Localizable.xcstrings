@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Данные предыдущей версии применяются в новых границах. Проверьте выработку, единицы и условия доплат.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные предыдущей версии применяются в новых границах. Проверьте выработку, единицы и условия доплат."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The previous version’s inputs apply to the revised dates. Check output, units and premium conditions."
+          }
+        }
+      }
+    },
     "Скрыть заработок на экране «Сегодня»": {
       "extractionState": "manual",
       "localizations": {

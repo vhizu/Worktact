@@ -100,7 +100,7 @@ struct PayFutureDetails: View {
     }
 }
 
-private struct PayFuturePeriod: View {
+struct PayFuturePeriod: View {
     let impact: PayFutureReview.Impact
 
     var body: some View {

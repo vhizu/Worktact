@@ -8,7 +8,15 @@ struct PayRulesEditor: View {
     private let liveCurrency: String?
     private let future: PayFutureContext?
     @State private var verification = PayFutureCheck()
-    let save: (@MainActor (PayTimeline.Version) async -> LocalizedStringKey?)?
+    private let addition: PayAdditionContext?
+    @State private var comparison: PayFutureReview.Addition?
+    @State private var comparisonIssue: LocalizedStringKey?
+    @State private var retry = UUID()
+
+    private struct ComparisonID: Equatable {
+        let version: PayTimeline.Version?
+        let retry: UUID
+    }
     @State private var initial: PayVersionDraft
     @State private var initialSource: PayTimeline.Version?
     @State private var initialCurrency: String?
@@ -22,12 +30,12 @@ struct PayRulesEditor: View {
 
     init(profileName: String, zone: String, currencyCode: String?, source: PayTimeline.Version?,
          future: PayFutureContext? = nil,
-         save: (@MainActor (PayTimeline.Version) async -> LocalizedStringKey?)? = nil) {
+         addition: PayAdditionContext? = nil) {
         self.profileName = profileName
         self.source = source
         liveZone = zone
         liveCurrency = currencyCode
-        self.save = save
+        self.addition = addition
         self.future = future
         let value = PayVersionDraft(zone: zone, currencyCode: currencyCode, source: source, now: .now,
                                     replacingFuture: future != nil)
@@ -68,8 +76,9 @@ struct PayRulesEditor: View {
             && (!draft.currencyChanged || draft.currencyConfirmed)
             && (!draft.zoneChanged || draft.zoneConfirmed)
         let edited = draft != initial || sample != PayCheckSample(start: initial.effective)
-        let previewOnly = save == nil && future == nil
+        let previewOnly = addition == nil && future == nil
         let valid = ready && (future.map { verification.permits($0.change(version)) } ?? true)
+            && (addition == nil || (comparison != nil && comparison?.version == version))
         return MonoEditorSheet("Правила оплаты", hasChanges: edited, isValid: valid, previewOnly: previewOnly,
                                keyboardDone: dismissKeyboard, save: commit) {
             Section {
@@ -121,7 +130,7 @@ struct PayRulesEditor: View {
                         MonoWarning(validationMessage)
                     }
                 }
-                if !previewOnly { applicability }
+                if !previewOnly { applicability(version) }
                 if let future, let version {
                     PayFutureVerification(context: future, change: future.change(version), ready: ready, check: $verification)
                 }
@@ -131,6 +140,23 @@ struct PayRulesEditor: View {
         .environment(\.calendar, calendar)
         .onChange(of: draft) {
             if future != nil { verification = PayFutureCheck() }
+        }
+        .onChange(of: version) {
+            if addition != nil { draft.confirmed = false }
+        }
+        .task(id: ComparisonID(version: version, retry: retry)) {
+            guard let addition else { return }
+            comparison = nil
+            comparisonIssue = nil
+            guard let version else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+                let review = try await PayFutureReview.adding(version, to: addition.page, read: addition.read)
+                try Task.checkCancellation()
+                comparison = review
+            } catch {
+                if !Task.isCancelled { comparisonIssue = PayFutureContext.message(error) }
+            }
         }
         .task(id: request) {
             guard let request else { return }
@@ -155,8 +181,17 @@ struct PayRulesEditor: View {
                 if result != nil { verification = PayFutureCheck() }
                 return result
             }
-            guard let save else { return conflictMessage }
-            return await save(version)
+            guard let addition, let comparison else { return conflictMessage }
+            do {
+                let event = try await comparison.checkedEvent(page: addition.page, current: version, read: addition.read)
+                try Task.checkCancellation()
+                guard version.effective > .now else { return PayDraftIssue.effective.message }
+                return await addition.save(event)
+            } catch {
+                draft.confirmed = false
+                retry = UUID()
+                return PayFutureContext.message(error)
+            }
         } catch {
             return PayEditorCopy.issue(error)
         }
@@ -306,7 +341,7 @@ struct PayRulesEditor: View {
         }
     }
 
-    private var applicability: some View {
+    @ViewBuilder private func applicability(_ version: PayTimeline.Version?) -> some View {
         Section("Новая версия") {
             if let source = initialSource {
                 LabeledContent("Исходная версия") {
@@ -319,8 +354,23 @@ struct PayRulesEditor: View {
             Text("Прошлые начисления сохранятся. Для их пересмотра нужна отдельная историческая корректировка.")
             Text("При смене правил внутри интервала время разделяется в момент начала действия. Проверьте распределение фиксированных сумм и единиц за период.")
             if !draft.isFuture(.now) { MonoWarning(PayDraftIssue.effective.message) }
+        }
+        if addition != nil, let version {
+            Section("Сравнение прогнозов") {
+                if let comparison, comparison.version == version {
+                    PayAdditionReport(comparison: comparison, zone: zone)
+                } else if let comparisonIssue {
+                    MonoWarning(comparisonIssue)
+                    Button("Повторить") { retry = UUID() }
+                } else {
+                    ProgressView("Сверяем периоды и начисления")
+                }
+            }
+        }
+        Section {
             Toggle("Подтверждаю начало действия", isOn: $draft.confirmed)
                 .accessibilityIdentifier("pay.confirmEffective")
+                .disabled(addition != nil && (comparison == nil || comparison?.version != version))
         }
     }
 }
