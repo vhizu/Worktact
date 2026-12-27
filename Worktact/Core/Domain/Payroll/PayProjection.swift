@@ -23,7 +23,13 @@ struct PayWorkSource: Sendable {
     let plans: [Plan]
     let facts: [Fact]
 
-    func work(at now: Date) throws -> (actual: [PayClock.Work], future: [PayClock.Work]) {
+    enum Origin: Hashable, Sendable {
+        case fact(UUID)
+        case plan(String)
+    }
+
+    func work(at now: Date, observe: (Origin, PayClock.Work, Bool) throws -> Void = { _, _, _ in }) throws
+      -> (actual: [PayClock.Work], future: [PayClock.Work]) {
         var actual: [PayClock.Work] = []
         var future: [PayClock.Work] = []
         var identities = Set<UUID>()
@@ -39,25 +45,33 @@ struct PayWorkSource: Sendable {
             case .cancelled: continue
             case .closed(let work):
                 guard work.interval.end <= now else { throw PayBook.Issue.invalidTime }
+                try observe(.fact(fact.id), work, false)
                 actual.append(work)
             case let .active(start, end, breaks):
                 guard start <= now, end.map({ $0 > now }) ?? true else { throw PayBook.Issue.invalidTime }
                 if let done = WorkInterval(start: start, end: now) {
-                    actual.append(.init(interval: done, breaks: breaks))
+                    let work = PayClock.Work(interval: done, breaks: breaks)
+                    try observe(.fact(fact.id), work, false)
+                    actual.append(work)
                 } else if !breaks.isEmpty || start != now {
                     throw PayBook.Issue.invalidTime
                 }
                 if let end, let remainder = WorkInterval(start: now, end: end) {
-                    future.append(.init(interval: remainder, breaks: []))
+                    let work = PayClock.Work(interval: remainder, breaks: [])
+                    try observe(.fact(fact.id), work, true)
+                    future.append(work)
                 }
             }
         }
         for plan in plans {
+            try Task.checkCancellation()
             guard !plan.link.isEmpty, planned.insert(plan.link).inserted else { throw PayBook.Issue.duplicate }
             guard !linked.contains(plan.link),
                   let remainder = WorkInterval(start: max(now, plan.interval.start), end: plan.interval.end)
             else { continue }
-            future.append(.init(interval: remainder, breaks: []))
+            let work = PayClock.Work(interval: remainder, breaks: [])
+            try observe(.plan(plan.link), work, true)
+            future.append(work)
         }
         return (actual, future)
     }
@@ -92,6 +106,8 @@ struct PayProjection: Sendable {
     enum ForecastIssue: Equatable, Sendable {
         case clock(PayClock.Issue)
         case calculation(PayError)
+        case calendar(WorkCalendar.ResolutionError)
+        case schedule(PlanError)
     }
 
     let forecastIssue: ForecastIssue?
@@ -143,6 +159,14 @@ struct PayProjection: Sendable {
         } catch let issue as PayError {
             combined = nil
             forecastIssue = .calculation(issue)
+            remainingGross = nil
+        } catch let issue as WorkCalendar.ResolutionError {
+            combined = nil
+            forecastIssue = .calendar(issue)
+            remainingGross = nil
+        } catch let issue as PlanError {
+            combined = nil
+            forecastIssue = .schedule(issue)
             remainingGross = nil
         }
     }
@@ -219,7 +243,9 @@ struct PayProjection: Sendable {
                 components.append(Component(version: version, coverage: bounds, paid: spans, estimate: estimate))
             }
             func sum(_ field: KeyPath<PayEstimate, PayMoney?>) throws -> PayMoney? {
-                guard !components.isEmpty, gaps.isEmpty else { return nil }
+                // Before the first priced instant there is no earned base
+                // yet. No rule at all is different from a future rule.
+                guard (!components.isEmpty || (!forecast && !pieces.isEmpty)), gaps.isEmpty else { return nil }
                 var total = PayNumber.zero
                 for part in components {
                     guard let money = part.estimate[keyPath: field] else { return nil }

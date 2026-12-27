@@ -36,7 +36,7 @@ struct PayFactorsDraft: Equatable, Sendable {
             return value
         }
 
-        func input(in coverage: IntervalSet) throws -> PayInputs.Input? {
+        func input(in coverage: IntervalSet, original: Row? = nil, previous: PayInputs.Input? = nil) throws -> PayInputs.Input? {
             switch key {
             case .units(let title):
                 if actual.isEmpty && future.isEmpty { return nil }
@@ -52,6 +52,12 @@ struct PayFactorsDraft: Equatable, Sendable {
                 return try .quantity(title, earned: number(actual), remaining: future.isEmpty ? nil : number(future))
             case .share(let measure):
                 if actual.isEmpty && target.isEmpty && future.isEmpty { return nil }
+                if case let .share(_, done, projected, total) = previous, let original {
+                    let completed = try original.actual == actual ? done : number(actual)
+                    let expected = try original.future == future ? projected : (future.isEmpty ? nil : number(future))
+                    let goal = try original.target == target ? total : number(target)
+                    return .share(measure, earned: completed, projected: expected, target: goal)
+                }
                 return try .share(measure, earned: number(actual), projected: future.isEmpty ? nil : number(future),
                                   target: number(target))
             case .eligibility(let mark):
@@ -119,10 +125,12 @@ struct PayFactorsDraft: Equatable, Sendable {
 
     func validated() throws -> PayInputs {
         let input = try PayInputs(version: version.id, fields: rows.compactMap { row in
-            if initial.contains(row), let old = stored?.fields.first(where: { $0.key == row.key }) { return old }
-            return try row.input(in: coverage)
+            let old = stored?.fields.first(where: { $0.key == row.key })
+            let original = initial.first(where: { $0.key == row.key })
+            if original == row, let old { return old }
+            return try row.input(in: coverage, original: original, previous: old)
         })
-        try input.validate(version: version, coverage: coverage)
+        try input.validate(version: version, coverage: coverage, previous: stored)
         return input
     }
 }

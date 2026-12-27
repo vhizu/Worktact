@@ -45,7 +45,7 @@ struct PayInputs: Codable, Sendable, Equatable {
         return result
     }
 
-    func validate(version: PayTimeline.Version, coverage: IntervalSet) throws {
+    func validate(version: PayTimeline.Version, coverage: IntervalSet, previous: PayInputs? = nil) throws {
         guard self.version == version.id, !coverage.spans.isEmpty else { throw PayBook.Issue.unknownVersion }
         let required = Set(PayCheckField.fields(version.rules))
         var seen = Set<PayCheckField>()
@@ -60,6 +60,9 @@ struct PayInputs: Codable, Sendable, Equatable {
             case let .share(_, actual, projected, _):
                 guard projected.map({ $0.decimal >= actual.decimal }) ?? true else { throw PayBook.Issue.invalidInputs }
             case let .eligible(_, intervals):
+                // An unchanged historical window may extend beyond a new
+                // version boundary. It only contributes inside paid time.
+                if previous?.version == self.version, previous?.fields.contains(field) == true { continue }
                 guard intervals.allSatisfy({ coverage.clipped(to: $0).spans == [$0] }) else {
                     throw PayBook.Issue.invalidInputs
                 }

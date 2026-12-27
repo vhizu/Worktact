@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "За границами версии часы не учитываются. Сохранённый интервал можно оставить. Новый интервал должен помещаться в версию.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "За границами версии часы не учитываются. Сохранённый интервал можно оставить. Новый интервал должен помещаться в версию."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hours outside this version are excluded. You may keep a saved range. New ranges must fit inside the version."
+          }
+        }
+      }
+    },
     "Данные для расчёта": {
       "extractionState": "manual",
       "localizations": {

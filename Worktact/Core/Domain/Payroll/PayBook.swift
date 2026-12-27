@@ -216,7 +216,8 @@ struct PayBook: Sendable, Equatable {
             let coverage = IntervalSet(period.coverage.spans.flatMap {
                 timeline.slices(in: $0).filter { $0.version?.id == version.id }.map(\.interval)
             })
-            try value.validate(version: version, coverage: coverage)
+            let prior = factors(for: destination, version: version.id)?.value
+            try value.validate(version: version, coverage: coverage, previous: prior)
             if let first = coverage.spans.first, first.start > event.recorded, value.containsEarnings {
                 throw Issue.invalidTime
             }
@@ -224,7 +225,7 @@ struct PayBook: Sendable, Equatable {
             for unit in units {
                 if let existing = assignedUnits[unit], existing != entry { throw Issue.duplicate }
             }
-            if let previous = factors(for: destination, version: version.id)?.value {
+            if let previous = prior {
                 for unit in previous.units { assignedUnits[unit] = nil }
             }
             for unit in units { assignedUnits[unit] = entry }

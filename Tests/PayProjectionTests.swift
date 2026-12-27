@@ -26,7 +26,7 @@ struct PayProjectionTests {
     @discardableResult
     private func add(_ rate: String, to book: inout PayBook, hour: Int = 0, salary: String? = nil,
                      premium: PayMark? = nil, piece: Bool = false, code: String = "RUB",
-                     rejectNightOverlap: Bool = false) throws -> UUID {
+                     rejectNightOverlap: Bool = false, zone: String = "UTC", customNight: NightBand? = nil) throws -> UUID {
         let base = UUID(), additional = UUID(), identifier = UUID(), event = UUID()
         let unit = try PayCurrency(code)
         let amount = try PayMoney(amount: PayNumber(rate), currency: unit)
@@ -52,8 +52,8 @@ struct PayProjectionTests {
             overlap: rejectNightOverlap ? .reject : .stack, bases: bases, additions: extras, deductions: [])
         let labels = (bases.map(\.id) + extras.map(\.id)).map { PayTimeline.Version.Label(component: $0, text: "Line") }
         let band = NightBand(start: WallTime(hour: 22)!, end: WallTime(hour: 6)!)
-        let version = PayTimeline.Version(id: identifier, effective: at(hour), rules: rules, zone: "UTC",
-                                          night: band, specialDays: [], labels: labels)
+        let version = PayTimeline.Version(id: identifier, effective: at(hour), rules: rules, zone: zone,
+                                          night: customNight ?? band, specialDays: [], labels: labels)
         let change = PayTimeline.Change(id: event, recorded: at(0), retiring: nil, replacement: version, historicalReason: nil)
         try book.append(.init(id: event, profile: profile, recorded: at(0), entry: .change(change)))
         return identifier
@@ -188,6 +188,23 @@ struct PayProjectionTests {
         }
     }
 
+    @Test func missingNightBoundaryInFutureCannotHideAmountsAlreadyEarned() throws {
+        let zone = "Europe/Berlin"
+        let first = LocalDay(year: 2024, month: 3, day: 31)!
+        var book = PayBook(profile: profile)
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: zone, scheme: .custom(first: first, last: first), payments: [])
+        try book.append(.init(id: calendar.id, profile: profile, recorded: at(-1), entry: .calendar(calendar, credit: .end)))
+        let bucket = PayBucket(id: UUID(), calendar: calendar.id, first: first, currency: currency)
+        let start = WallTime(hour: 2, minute: 30)!
+        try add("100", to: &book, premium: .night, zone: zone, customNight: NightBand(start: start, end: WallTime(hour: 5)!))
+        let day = try book.period(for: bucket).range.start
+        let hour = Int(day.timeIntervalSinceReferenceDate / 3600)
+        let result = try report(book, bucket, now: hour + 1, facts: [closed(hour, hour + 1)],
+                                plans: [.init(link: "Future", interval: span(hour + 2, hour + 3))])
+        #expect(result.actual.settlement.gross?.amount.decimal == 100)
+        #expect(result.forecastIssue == .calendar(.nonexistentTime(first, start)))
+    }
+
     @Test func quantitiesRemainMissingUntilExplicitAndOldInputsCannotOverwrite() throws {
         var (book, period) = try start()
         let version = try add("10", to: &book, piece: true)
@@ -290,6 +307,49 @@ struct PayProjectionTests {
         let value = try report(book, period, now: 3, facts: prior, plans: planned)
         #expect(value.actual.settlement.gross?.amount.decimal == 50)
         #expect(!value.forecastOverlap && value.remainingGross?.amount.decimal == 50)
+    }
+
+    @Test func nextPeriodHasOnlyRemainingGrossBeforeItBegins() throws {
+        var (book, period) = try start()
+        let next = PayBucket(id: UUID(), calendar: period.calendar, first: first.adding(days: 2)!, currency: currency)
+        #expect(try report(book, next, now: 47).actual.settlement.gross == nil)
+        try add("100", to: &book)
+        for time in [47, 48] {
+            let preview = try report(book, next, now: time, plans: [.init(link: "Next", interval: span(50, 52))])
+            #expect(preview.actual.settlement.gross?.amount.decimal == 0)
+            #expect(preview.remainingGross?.amount.decimal == 200)
+        }
+    }
+
+    @Test func changingOneShareFieldKeepsExactMinutesAndInheritedWindows() throws {
+        var (book, period) = try start()
+        let id = try add("100", to: &book, premium: .overtime, piece: true)
+        let old = PayInputs(version: id, fields: [.eligible(.overtime, [span(0, 24)])])
+        let event = PayEvent(id: UUID(), profile: profile, recorded: at(0),
+                             entry: .factors(old, destination: period, replacing: nil))
+        try book.append(event)
+        try add("200", to: &book, hour: 15)
+        let view = try report(book, period, now: 1)
+        var draft = try PayFactorsDraft(component: #require(view.actual.components.first), stored: old)
+        let index = try #require(draft.rows.firstIndex { $0.key == .quantity("Q") })
+        draft.rows[index].actual = "2"
+        let new = try draft.validated()
+        try book.append(.init(id: UUID(), profile: profile, recorded: at(1),
+                              entry: .factors(new, destination: period, replacing: event.id)))
+        #expect(new.fields.contains(.eligible(.overtime, [span(0, 24)])))
+        let wider = PayInputs(version: id, fields: [.eligible(.overtime, [span(0, 30)])])
+        #expect(throws: PayBook.Issue.invalidInputs) {
+            try wider.validate(version: draft.version, coverage: draft.coverage, previous: old)
+        }
+        let original = PayFactorsDraft.Row(key: .share(.actualMilliseconds), actual: "0.016666666666666666",
+                                           future: "0.03333333333333333", target: "1")
+        var row = original
+        row.future = "0.5"
+        let stored = try PayInputs.Input.share(.actualMilliseconds, earned: PayNumber("60000"),
+                                               projected: PayNumber("120000"), target: PayNumber("3600000"))
+        let changed = try row.input(in: draft.coverage, original: original, previous: stored)
+        #expect(try changed == .share(.actualMilliseconds, earned: PayNumber("60000"),
+                                      projected: PayNumber("1800000"), target: PayNumber("3600000")))
     }
 
     @Test func factorDraftRetainsIDsAndUntouchedSubsecondThreshold() throws {

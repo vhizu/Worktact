@@ -146,6 +146,12 @@ private struct FactorFields: View {
                 .font(Mono.detail)
         }
         if row.mode == .windows {
+            if row.periods.contains(where: { part in
+                guard let span = WorkInterval(start: part.start, end: part.end) else { return true }
+                return coverage.clipped(to: span).spans != [span]
+            }) {
+                MonoWarning("За границами версии часы не учитываются. Сохранённый интервал можно оставить. Новый интервал должен помещаться в версию.")
+            }
             ForEach($row.periods) { $part in
                 let id = part.id
                 DatePicker("Начало", selection: $part.start)
