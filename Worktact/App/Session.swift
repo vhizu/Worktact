@@ -103,7 +103,8 @@ final class Session {
                 guard version == reminderVersion, state.revision == result.state.revision else { return }
                 let requests = plan.batch.requests
                 reminderWarnings = plan.batch.warnings
-                moduleRefresh = requests.first?.tap.fire
+                let upcoming = result.snapshot.reminders.map(\.fire).min()
+                moduleRefresh = [requests.first?.tap.fire, upcoming].compactMap { $0 }.min()
                 let issue = await reminders.apply(result.snapshot.reminders, modules: requests)
                 if version == reminderVersion { reminderIssue = issue }
             } catch {

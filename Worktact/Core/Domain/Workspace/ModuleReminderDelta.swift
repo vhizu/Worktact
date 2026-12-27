@@ -1,7 +1,7 @@
 import Foundation
 
-/// A single allocation for the whole app. Preserve the existing tracking priority
-/// and count, but never remove, unrelated requests.
+/// A chronological allocation shared by every profile, with tracking first
+/// for simultaneous requests. Unrelated requests still occupy slots.
 struct ModuleReminderDelta: Equatable, Sendable {
     struct Pending: Equatable, Sendable {
         let id: String
@@ -58,7 +58,7 @@ struct ModuleReminderDelta: Equatable, Sendable {
             return TrackingReminder(id: item.id, kind: item.kind, fire: second, sound: item.sound)
         }
         let priority = try ReminderDelta(desired: clockRequests, pending: [], capacity: room, allowed: allowed)
-        var selected = priority.replace.map {
+        let clocks = priority.replace.map {
             Request(id: $0.id, fire: $0.fire, sound: $0.sound, message: .tracking($0.kind))
         }
         var other = [String: Request]()
@@ -69,11 +69,15 @@ struct ModuleReminderDelta: Equatable, Sendable {
             let row = Request(id: item.id, fire: item.tap.fire, sound: item.sound, message: message)
             if let former = other.updateValue(row, forKey: row.id), former != row { throw TrackingError.duplicate }
         }
-        selected += other.values.sorted {
-            $0.fire == $1.fire ? $0.id < $1.id : $0.fire < $1.fire
-        }.prefix(room - selected.count)
+        let selected = (clocks + Array(other.values)).sorted {
+            if $0.fire != $1.fire { return $0.fire < $1.fire }
+            let first = $0.id.hasPrefix(TrackingReminder.prefix)
+            let second = $1.id.hasPrefix(TrackingReminder.prefix)
+            if first != second { return first }
+            return $0.id < $1.id
+        }.prefix(room)
         remove = Set(old.keys).subtracting(selected.map(\.id))
-        replace = selected.filter { old[$0.id] != $0.pending }
+        replace = Array(selected).filter { old[$0.id] != $0.pending }
         blocked = !allowed && (!clockRequests.isEmpty || !other.isEmpty)
     }
 }

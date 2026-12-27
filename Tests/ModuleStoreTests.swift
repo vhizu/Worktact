@@ -88,6 +88,11 @@ struct ModuleStoreTests {
         let change = PayTimeline.Change(id: UUID(), recorded: initial.now, retiring: nil,
                                         replacement: later, historicalReason: nil)
         let insert = PayEvent(id: change.id, profile: owner.id, recorded: initial.now, entry: .change(change))
+        let queued = LocalRepository(root: root, clock: Fixed(hour: 6))
+        _ = try await queued.open()
+        await #expect(throws: StoreFailure.stale) { try await queued.savePay(insert, expected: initial.revision) }
+        let unchanged = try await queued.payPage(owner.id, request: PayRequest())
+        #expect(unchanged.revision == initial.revision && unchanged.book.history == initial.book.history)
         let expected = try await source.savePay(insert, expected: initial.revision)
         let page = try await source.payPage(owner.id, request: PayRequest())
         let read: PayCorrectionRead = { try await source.payPage($0, request: $1) }

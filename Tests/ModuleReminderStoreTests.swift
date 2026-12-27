@@ -8,6 +8,60 @@ struct ModuleReminderStoreTests {
         func now() -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
     }
 
+    @Test func bothSimultaneousShiftEndsCanReopenTheirFormsAndLists() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root, clock: Fixed(seconds: 100))
+        let user = WorkProfile(name: "A", zone: "UTC")
+        _ = try await store.open()
+        let before = try await store.commit(.save(user), revision: 0)
+        var settings = before.preferences
+        settings.modules = [.workspace]
+        var current = try await store.commit(.configure(settings), revision: before.revision)
+        let list = try ChecklistTemplate(profile: user.id, schema: ChecklistDraft(
+            title: "List", items: [.init(id: UUID(), title: "Step", required: false)]))
+        let form = try FormTemplate(profileID: user.id, schema: .init(title: "Form", fields: [.init(label: "A", kind: .line)]))
+        func rule(_ target: WorkspaceReminder.Destination) -> WorkspaceChange {
+            .reminder(previous: nil, value: .init(id: UUID(), profile: user.id, enabled: true,
+                                                   destination: target, timing: .beforeEnd(seconds: 0)))
+        }
+        let changes: [WorkspaceChange] = [.checklist(previous: nil, value: list), .form(previous: nil, value: form),
+                                          rule(.checklist(list.id)), rule(.form(form.id))]
+        for change in changes {
+            current = try await store.saveWorkspace(change, owner: user.id, generation: current.revision, staged: [:]).state
+        }
+        var tracked = try await store.refreshTracking()
+        let initial = try #require(tracked.snapshot.policies[user.id])
+        var choices = initial.reminders
+        choices.modules = .init(tasks: true, checklists: true)
+        tracked = try await store.perform(.init(policy: initial, operation: .settings(initial.breaks, choices)),
+                                          revision: tracked.state.revision)
+        for index in 10...11 {
+            let policy = try #require(tracked.snapshot.policies[user.id])
+            let start = TrackingOperation.start(plan: nil, at: Fixed(seconds: Double(index)).now(),
+                                                until: Fixed(seconds: 600).now())
+            tracked = try await store.perform(.init(policy: policy, operation: start, conflictsAccepted: true),
+                                              revision: tracked.state.revision)
+        }
+        let scheduled = try await store.reminderPlan(tracked, respondingTo: nil).batch.requests
+        #expect(scheduled.count == 4)
+        let after = LocalRepository(root: root, clock: Fixed(seconds: 600))
+        _ = try await after.open()
+        let latest = try await after.refreshTracking()
+        let shifts = Set(tracked.snapshot.shifts.map(\.id))
+        var forms = Set<UUID>()
+        var lists = Set<UUID>()
+        for request in scheduled {
+            switch try await after.reminderPlan(latest, respondingTo: request.tap).route {
+            case .form(user.id, form.id, let id): forms.insert(id)
+            case .checklist(let key) where key.profile == user.id && key.template == list.id:
+                if case .prompted(let id) = key.source { lists.insert(id) }
+            default: Issue.record("Lost reminder destination")
+            }
+        }
+        #expect(forms == shifts && lists == shifts && forms.count == 2)
+    }
+
     @Test func payAndListShareOneCommittedRevisionAndReplayOnlyWhileEnabled() async throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let copy = URL.temporaryDirectory.appending(path: UUID().uuidString)

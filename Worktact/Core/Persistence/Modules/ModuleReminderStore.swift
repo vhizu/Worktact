@@ -4,11 +4,30 @@ import GRDB
 /// Read the projection for every enabled owner at one committed revision.
 /// A stale or failed read must never be interpreted as cancelling everything.
 extension LocalRepository: ModuleReminderStorage {
+    /// The Today snapshot only retains the most recently finished shift.
+    /// This lookup is a hint. Resolution below independently regenerates the
+    /// complete identifier and trigger time from the committed rules.
+    private static func reminderShift(_ tap: ModuleReminderTap, owner: UUID, db: Database) throws -> ActualShift? {
+        let prefix = ModuleReminderRequest.workPrefix + owner.uuidString + "."
+        guard tap.id.utf8.count <= 512, tap.id.hasPrefix(prefix),
+              let key = tap.id.dropFirst(prefix.count).split(separator: ".", maxSplits: 1).first else { return nil }
+        if let id = UUID(uuidString: String(key)) {
+            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM actualShift WHERE profile=? AND id=?",
+                                             arguments: [owner, id]) else { return nil }
+            return try ShiftDatabase.unpack(row, in: db)
+        }
+        guard key.hasPrefix(owner.uuidString + "/"),
+              let row = try Row.fetchOne(db, sql: "SELECT * FROM actualShift WHERE profile=? AND occurrence=?",
+                                         arguments: [owner, String(key)]) else { return nil }
+        return try ShiftDatabase.unpack(row, in: db)
+    }
+
     func reminderPlan(_ input: TrackingResult, respondingTo tap: ModuleReminderTap?) throws -> ModuleReminderPlan {
         try access().read { db in
             let state = try FoundationDatabase.read(db)
             guard state == input.state else { throw StoreFailure.stale }
             let tracking = input.snapshot
+            var replay = tracking
             let options = tracking.policies.compactMapValues { $0.reminders.modules }
             var workspaces = [UUID: WorkspaceSnapshot]()
             var books = [UUID: PayBook]()
@@ -21,8 +40,13 @@ extension LocalRepository: ModuleReminderStorage {
                     books[id] = try PayLedger(db: db).read(profile: id)
                 }
                 if modules.contains(.workspace), choice.tasks || choice.checklists {
-                    let oldest = tracking.shifts.lazy.filter { $0.profile == id }.compactMap { $0.phase.start }.min()
-                    let since = min(oldest ?? tracking.asOf, tap?.fire ?? tracking.asOf)
+                    if let tap, let linked = try Self.reminderShift(tap, owner: id, db: db),
+                       !tracking.shifts.contains(where: { $0.id == linked.id }) {
+                        replay = TrackingSnapshot(policies: tracking.policies, shifts: tracking.shifts + [linked],
+                            periods: tracking.periods, conflicts: tracking.conflicts, reminders: tracking.reminders,
+                            asOf: tracking.asOf, refreshAt: tracking.refreshAt)
+                    }
+                    let since = replay.shifts.lazy.filter { $0.profile == id }.compactMap { $0.phase.start }.min() ?? tracking.asOf
                     workspaces[id] = try WorkspaceLedger(db: db).snapshot(
                         profile: profile, shifts: [], suggested: nil, since: since, published: state.revision)
                 }
@@ -30,7 +54,7 @@ extension LocalRepository: ModuleReminderStorage {
             let batch = try ModuleReminders.project(state: state, tracking: tracking, workspaces: workspaces,
                 books: books, options: options, until: tracking.asOf.addingTimeInterval(35 * 86_400))
             let route = try tap.flatMap {
-                try ModuleReminders.resolve($0, state: state, tracking: tracking, workspaces: workspaces,
+                try ModuleReminders.resolve($0, state: state, tracking: replay, workspaces: workspaces,
                                             books: books, options: options)
             }
             return ModuleReminderPlan(batch: batch, route: route)

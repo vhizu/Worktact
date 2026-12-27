@@ -166,7 +166,7 @@ struct WorkspaceTransaction: Sendable {
         guard key.source.isAutomaticallyCreated else { throw ChecklistIssue.wrongTarget }
         guard let template = snapshot.checklists.first(where: { $0.id == key.template }),
               key.profile == snapshot.profile else { throw ChecklistIssue.wrongTarget }
-        guard !snapshot.runs.contains(where: { $0.id == key }) else { return nil }
+        guard !snapshot.runs.contains(where: { $0.id.storageKey == key.storageKey }) else { return nil }
         let run = try template.start(key, at: now, basedOn: template.current.id, existing: nil)
         return try event(.run(run), at: now, id: id)
     }
@@ -189,7 +189,8 @@ struct WorkspaceTransaction: Sendable {
         case .checklist(let list):
             change = .checklist(previous: snapshot.checklists.first { $0.id == list.id }, value: list)
         case .run(let run):
-            let prior = snapshot.runs.first { $0.id == run.id }
+            let prior = snapshot.runs.first { $0.id.storageKey == run.id.storageKey }
+            if let prior, prior.id != run.id { throw ChecklistIssue.stale }
             if prior == nil, run.source.isAutomaticallyCreated {
                 guard try automatic(run.id, at: saved.recorded, id: saved.id) == saved else { throw ChecklistIssue.stale }
                 return

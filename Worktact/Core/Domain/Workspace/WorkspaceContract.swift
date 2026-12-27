@@ -51,6 +51,7 @@ struct WorkspaceSnapshot: Equatable, Sendable {
         guard generation >= 0, !profileName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               !profileName.utf8.contains(0), TimeZone.supportsWorkIdentifier(zone.identifier),
               unique(shifts), unique(catalog), unique(forms), unique(checklists), unique(runs), unique(reminders),
+              Set(runs.map { $0.id.storageKey }).count == runs.count,
               suggestedShift.map({ id in shifts.contains { $0.id == id } }) ?? true,
               shifts.allSatisfy({ $0.title.isFormLabel }) else { throw JournalIssue.invalid }
         guard shifts.allSatisfy({ $0.profile == profile }), catalog.allSatisfy({ $0.profile == profile }),
@@ -146,7 +147,8 @@ enum WorkspaceChange: Equatable, Sendable {
                                   nowArchived: template.archived)
         case .run(let previous, let run):
             guard run.version.profile == source.profile,
-                  source.runs.first(where: { $0.id == run.id }) == previous else { throw ChecklistIssue.stale }
+                  source.runs.first(where: { $0.id.storageKey == run.id.storageKey }) == previous,
+                  previous.map({ $0.id == run.id }) ?? true else { throw ChecklistIssue.stale }
             try run.version.check(run.source, created: run.created)
             if let previous {
                 guard run.version == previous.version, run.created == previous.created,

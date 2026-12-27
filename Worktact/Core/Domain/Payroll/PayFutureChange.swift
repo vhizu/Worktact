@@ -53,7 +53,13 @@ struct PayFutureChange: Equatable, Sendable {
 extension PayTimeline {
     /// For live writes only. Archive replay must validate against the recorded instant.
     func checkFutureRetirement(_ change: Change, at now: Date) throws {
-        guard let id = change.retiring, change.historicalReason == nil else { return }
+        guard change.historicalReason == nil else { return }
+        guard let id = change.retiring else {
+            if let start = change.replacement?.effective, start > change.recorded, start <= now {
+                throw PayFutureIssue.elapsed
+            }
+            return
+        }
         guard let target = active.first(where: { $0.id == id }), change.recorded <= now
         else { throw PayFutureIssue.stale }
         guard target.effective > now else { throw PayFutureIssue.elapsed }

@@ -270,6 +270,13 @@ struct ModuleReminderTests {
         let pending = try ModuleReminders.missingShiftRuns(state: state(), tracking: tracking(clock(125), [active]),
                                                            workspaces: [owner: changed])
         #expect(pending.isEmpty)
+        let auto = ChecklistKey(profile: owner, template: template.id, source: .shift(active.id))
+        let prior = WorkspaceTransaction(snapshot: changed, head: nil, shifts: [active.id], files: [])
+        #expect(try prior.automatic(auto, at: clock(125)) == nil)
+        let other = try template.start(auto, at: clock(125), basedOn: template.current.id, existing: nil)
+        let duplicate = WorkspaceEvent(id: UUID(), profile: owner, number: changed.generation + 1,
+                                       recorded: clock(125), value: .run(other))
+        #expect(throws: ChecklistIssue.stale) { try prior.verify(duplicate) }
         let last = try #require(batch.requests.last)
         #expect(try resolve(last.tap, changed, active) == .checklist(key))
     }
@@ -333,6 +340,16 @@ struct ModuleReminderTests {
         let route = try ModuleReminders.resolve(request.tap, state: state(), tracking: current,
                                                 workspaces: [:], books: [owner: book], options: [owner: all])
         #expect(route == .payment(profile: owner))
+        let laterShifts = (0..<70).map { index in
+            TrackingReminder(id: TrackingReminder.prefix + String(index) + ".start", kind: .start,
+                             fire: request.fire.addingTimeInterval(Double(index + 1)), sound: false)
+        }
+        let loaded = try ModuleReminderDelta(tracking: laterShifts, modules: [request], pending: [],
+                                              allowed: true, now: epoch)
+        #expect(loaded.replace.count == 60 && loaded.replace.first?.id == request.id)
+        let retained = try ModuleReminderDelta(tracking: laterShifts, modules: [request],
+            pending: loaded.replace.map(\.pending), allowed: true, now: epoch)
+        #expect(retained.remove.isEmpty && retained.replace.isEmpty)
         #expect(throws: TrackingError.wrongProfile) {
             _ = try ModuleReminders.project(state: state(), tracking: current, workspaces: [:],
                                             books: [owner: PayBook(profile: UUID())], options: [owner: all], until: clock(10_000))
@@ -357,7 +374,12 @@ struct ModuleReminderTests {
         let denied = try delta(false, 3)
         #expect(denied.blocked && denied.replace.isEmpty && denied.remove == [inherited.id, alert.id])
         let full = try delta(true, 2)
-        #expect(full.remove == [alert.id] && full.replace.isEmpty)
+        #expect(full.remove == [inherited.id] && full.replace.isEmpty)
+        let tie = TrackingReminder(id: inherited.id, kind: .end, fire: alert.tap.fire, sound: false)
+        let simultaneous = try ModuleReminderDelta(tracking: [tie], modules: modules, pending: pending,
+                                                    allowed: true, now: epoch, capacity: 2)
+        #expect(simultaneous.remove == [alert.id])
+        #expect(simultaneous.replace.map(\.id) == [inherited.id])
         let repeated = try delta(true, 3)
         #expect(!repeated.blocked && repeated.remove.isEmpty && repeated.replace.isEmpty)
         let disabled = try ModuleReminderDelta(tracking: [inherited], modules: [], pending: pending,
