@@ -3,6 +3,23 @@ import XCTest
 /// The host supplies one isolated synthetic profile and the same database on relaunch.
 final class WorkspaceUITests: XCTestCase {
     @MainActor
+    func testTodayEntryAndExplicitTransferSurviveRestart() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString,
+                               "-JournalScenario", "-TransferScenario", "-AppleLanguages", "(ru)",
+                               "-AppleLocale", "ru_RU"]
+        app.launch()
+        XCTAssertTrue(app.buttons["shift.break.start"].firstMatch.waitForExistence(timeout: 25))
+        let flow = WorkspaceJourney(app: app, test: self)
+        try flow.enterFromToday()
+        try openWorkspace(app, restarting: true)
+        let oldID = try flow.transferSavedReading()
+        try openWorkspace(app, restarting: true)
+        flow.verifyTransferredReading(oldID)
+    }
+
+    @MainActor
     func testWorkspaceArchiveKeepsItsOwnerAcrossRestartAndCannotEdit() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -82,6 +99,91 @@ private final class WorkspaceJourney {
         )).firstMatch
         reveal(displayed, inspect: true)
         XCTAssertFalse(app.staticTexts["Sample B"].firstMatch.exists)
+    }
+
+    func enterFromToday() throws {
+        let shortcut = button("today.entry.template")
+        reveal(shortcut, centered: true)
+        capture("wsToday")
+        tap(shortcut)
+        tap(button("Balance"))
+        XCTAssertTrue(button("forms.check").waitForExistence(timeout: 10))
+        XCTAssertFalse(save.isEnabled)
+        let weight = app.textFields["Weight"].firstMatch
+        let batch = app.textFields["Batch"].firstMatch
+        enter(weight, "-0,259")
+        enter(batch, "B17")
+        // The extra digit must not be silently rounded, even when all
+        // required fields have an answer.
+        XCTAssertFalse(save.isEnabled)
+        reveal(weight, towardTop: true, centered: true)
+        weight.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 8))
+        weight.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertEqual(weight.value as? String, "-0,25")
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        let done = button("editor.keyboard.done")
+        visible(done)
+        XCTAssertTrue(weight.isHittable)
+        XCTAssertLessThanOrEqual(weight.frame.maxY, min(done.frame.minY, keyboard.frame.minY))
+        capture("wsSigned")
+        done.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
+        tap(save)
+        let shift = button("workspace.record.shift")
+        visible(shift)
+        let selected = shift.label + " " + (shift.value as? String ?? "")
+        XCTAssertFalse(selected.contains("Вне смены") || selected.contains("Исходная смена"))
+        XCTAssertTrue(selected.contains(where: \.isNumber))
+        commitOuter()
+        let created = row("B17")
+        reveal(created)
+        XCTAssertTrue(created.label.contains("-0,25"))
+        _ = try journalID(created)
+    }
+
+    private func journalID(_ row: XCUIElement) throws -> UUID {
+        let prefix = "workspace.journal.row."
+        XCTAssertTrue(row.identifier.hasPrefix(prefix))
+        return try XCTUnwrap(UUID(uuidString: String(row.identifier.dropFirst(prefix.count))))
+    }
+
+    func transferSavedReading() throws -> UUID {
+        let old = row("Weighing")
+        reveal(old)
+        XCTAssertTrue(old.label.contains("+0,50"))
+        let id = try journalID(old)
+        tap(old)
+        tap(button("workspace.record.migrate"))
+        let retained = app.staticTexts["+0,50 kg"].firstMatch
+        reveal(retained, inspect: true)
+        let consent = app.switches["workspace.transfer.confirm"].firstMatch
+        reveal(consent, inspect: true)
+        XCTAssertFalse(consent.isEnabled)
+        XCTAssertFalse(save.isEnabled)
+        let batch = app.textFields["Batch"].firstMatch
+        reveal(batch, towardTop: true)
+        enter(batch, "A03")
+        XCTAssertFalse(save.isEnabled)
+        toggle(consent)
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        capture("wsTransfer")
+        commitOuter()
+        return id
+    }
+
+    func verifyTransferredReading(_ id: UUID) {
+        let fresh = row("B17")
+        reveal(fresh)
+        XCTAssertTrue(fresh.label.contains("-0,25"))
+        let transferred = row("A03")
+        reveal(transferred)
+        XCTAssertEqual(transferred.identifier, "workspace.journal.row." + id.uuidString)
+        XCTAssertTrue(transferred.label.contains("+0,50") && transferred.label.contains("Balance"))
+        XCTAssertFalse(row("Weighing").exists)
+        XCTAssertEqual(rows.count, 2)
+        capture("wsTransferred")
     }
 
     func buildAndPreview() throws {

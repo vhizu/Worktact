@@ -34,8 +34,13 @@ enum SimulatorScenarios {
                 let result = try await repository.refreshTracking()
                 guard let policy = result.snapshot.policies[a.id] else { throw StoreFailure.invalid }
                 let operation = TrackingOperation.start(plan: nil, at: Date.now.addingTimeInterval(-600), until: nil)
-                _ = try await repository.perform(TrackingCommand(policy: policy, operation: operation),
-                                                 revision: result.state.revision)
+                let running = try await repository.perform(TrackingCommand(policy: policy, operation: operation),
+                                                           revision: result.state.revision)
+                if args.contains("-TransferScenario") {
+                    guard let shift = running.snapshot.shifts.first, running.snapshot.shifts.count == 1
+                    else { throw StoreFailure.invalid }
+                    try await transferFixture(repository, profile: a.id, shift: shift.id, revision: running.state.revision)
+                }
             }
             return
         }
@@ -57,6 +62,28 @@ enum SimulatorScenarios {
                                           conflictsAccepted: index == 1)
             result = try await repository.perform(command, revision: result.state.revision)
         }
+    }
+
+    private static func transferFixture(_ repository: any WorkspaceStorage, profile: UUID,
+                                        shift: UUID, revision: Int) async throws {
+        let weight = FormField(label: "Mass", kind: .number(.init(precision: 2, signed: true, unit: "kg")),
+                               required: true)
+        let first = try FormTemplate(profileID: profile, schema: .init(title: "Weighing", fields: [weight]))
+        let created = try await repository.saveWorkspace(.form(previous: nil, value: first), owner: profile,
+                                                         generation: revision, staged: [:])
+        let reading = try first.makeEntry([.init(fieldID: weight.id, value: .number(FormNumber("+0.50")))],
+                                          basedOn: first.current.id)
+        let entry = JournalDraft(occurred: Date.now.addingTimeInterval(-30), zone: "UTC", shift: shift, form: reading)
+        let added = try await repository.saveWorkspace(.record(id: UUID(), previous: nil, draft: entry),
+                                                       owner: profile, generation: created.snapshot.generation, staged: [:])
+        var next = first
+        var schema = first.current.schema
+        schema.title = "Balance"
+        schema.fields[0].label = "Weight"
+        schema.fields.append(FormField(label: "Batch", kind: .line, required: true))
+        try next.publish(schema, basedOn: first.current.id)
+        _ = try await repository.saveWorkspace(.form(previous: first, value: next), owner: profile,
+                                                generation: added.snapshot.generation, staged: [:])
     }
 }
 #endif
