@@ -230,7 +230,7 @@ final class FinanceUITests: XCTestCase {
         ui.commit(events: 3)
         ui.checkSettlement(forecast: "0", up: true)
 
-        ui.open("pay.rules")
+        ui.open("pay.rules", fromTotals: true)
         ui.choose("pay.system", "Оклад")
         ui.dialog("Заменить")
         ui.base("Salary", rate: "3000", field: "Оклад за полный период")
@@ -294,7 +294,13 @@ private struct FinanceFlow {
             if element.exists {
                 let rect = element.frame
                 if !rect.isEmpty {
-                    if rect.midY >= bounds.minY + 86, rect.midY < bounds.maxY - 36, element.isHittable { return }
+                    if rect.midY >= bounds.minY + 86, rect.midY < bounds.maxY - 36, element.isHittable {
+                        // iOS can report a row as hittable when only a narrow
+                        // edge is above the floating tab bar.
+                        if rect.midY < bounds.maxY - 125 || cancel.exists { return }
+                        let tabs = app.tabBars.firstMatch
+                        if !tabs.exists || rect.midY <= tabs.frame.minY - 8 { return }
+                    }
                     earlier = rect.midY < bounds.midY
                 }
             } else if attempt == 20 {
@@ -380,8 +386,10 @@ private struct FinanceFlow {
         XCTAssertEqual(field.value as? String, text)
     }
 
-    func open(_ action: String, trial: Bool = false, line: UInt = #line) {
-        tapButton(action, line: line)
+    func open(_ action: String, trial: Bool = false, fromTotals: Bool = false, line: UInt = #line) {
+        // checkEvents positions the history count below rules and periods.
+        let up = !fromTotals && (action == "pay.rules" || action == "pay.period")
+        tapButton(action, up: up, line: line)
         XCTAssertTrue(cancel.waitForExistence(timeout: 10))
         if trial {
             XCTAssertFalse(save.exists)

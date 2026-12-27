@@ -24,6 +24,25 @@ import XCTest
     tab.tap()
     let key = work ? "workspace.new" : "pay.rules"
     let loaded = app.buttons[key].firstMatch
+    if !work && restarting && !loaded.waitForExistence(timeout: 3) {
+        // A saved calendar can put actions several viewports below the
+        // overview. SwiftUI may not instantiate the button until we scroll.
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.29))
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.73))
+        for _ in 0..<24 {
+            if loaded.exists { break }
+            lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        // Restore the initial reading position for the settlement checks.
+        XCTAssertTrue(loaded.exists, "check-module-open")
+        let profile = app.buttons["profiles.menu"].firstMatch
+        for _ in 0..<24 {
+            if profile.exists && profile.isHittable { break }
+            upper.press(forDuration: 0.05, thenDragTo: lower, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        XCTAssertTrue(profile.isHittable, "check-profile-ready")
+        return
+    }
     XCTAssertTrue(loaded.waitForExistence(timeout: 25), "check-module-open")
 }
 
