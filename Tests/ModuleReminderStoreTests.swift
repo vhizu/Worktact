@@ -8,6 +8,50 @@ struct ModuleReminderStoreTests {
         func now() -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
     }
 
+    @Test func publishingDuringRecoveryFinishesAllEarlierRunsWithTheirOriginalVersion() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let copy = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: copy)
+        }
+        let store = LocalRepository(root: root, clock: Fixed(seconds: 0))
+        let user = WorkProfile(name: "A", zone: "UTC")
+        _ = try await store.open()
+        let before = try await store.commit(.save(user), revision: 0)
+        var settings = before.preferences
+        settings.modules = [.workspace]
+        let state = try await store.commit(.configure(settings), revision: before.revision)
+        let daily = ChecklistSchedule(zone: "UTC", first: try #require(LocalDay(year: 2001, month: 1, day: 1)),
+                                     rhythm: .every(days: 1),
+                                     slots: [.init(id: UUID(), time: try #require(WallTime(hour: 1)))])
+        var draft = ChecklistDraft(title: "First", items: [.init(id: UUID(), title: "Step", required: false)],
+                                   schedule: daily)
+        let original = try ChecklistTemplate(profile: user.id, schema: draft)
+        _ = try await store.saveWorkspace(.checklist(previous: nil, value: original),
+            owner: user.id, generation: state.revision, staged: [:])
+        let later = LocalRepository(root: root, clock: Fixed(seconds: 25 * 86_400 + 3600))
+        _ = try await later.open()
+        let firstBatch = try await later.refreshTracking()
+        let partial = try await later.workspace(user.id)
+        #expect(partial.runs.count == 12)
+        draft.title = "Second"
+        var updated = original
+        try updated.publish(draft, basedOn: original.current.id)
+        let changed = try await later.saveWorkspace(.checklist(previous: original, value: updated),
+            owner: user.id, generation: firstBatch.state.revision, staged: [:])
+        #expect(changed.snapshot.runs.count == 26)
+        #expect(changed.snapshot.runs.allSatisfy { $0.version.id == original.current.id })
+        let data = try await later.export()
+        let next = LocalRepository(root: copy, clock: Fixed(seconds: 26 * 86_400 + 3600))
+        _ = try await next.open()
+        _ = try await next.restore(data, revision: 0)
+        _ = try await next.refreshTracking()
+        let final = try await next.workspace(user.id)
+        #expect(Set(final.runs.map(\.id)).count == 27)
+        #expect(final.runs.filter { $0.version.id == updated.current.id }.count == 1)
+    }
+
     @Test func bothSimultaneousShiftEndsCanReopenTheirFormsAndLists() async throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -79,6 +79,7 @@ struct FoundationState: Codable, Equatable, Sendable {
     var preferences = Preferences()
     var revision = 0
     var archiveGaps: [UUID: [ProfileArchiveGap]]?
+    var workspacePauses: [ProfileArchiveGap]?
 
     var current: WorkProfile? { profiles.first { $0.id == selected } }
     var active: [WorkProfile] { profiles.filter { !$0.archived } }
@@ -93,6 +94,12 @@ struct FoundationState: Codable, Equatable, Sendable {
               Set(cards) == Set(TodayCard.allCases), cards.count == TodayCard.allCases.count
         else { throw StoreFailure.invalid }
         try validateArchives()
+        if let workspacePauses {
+            try ProfileArchiveGap.validate(workspacePauses, archived: !preferences.modules.contains(.workspace))
+            guard let first = workspacePauses.first, first.start != nil || first.end != nil else {
+                throw StoreFailure.invalid
+            }
+        }
     }
 
     mutating func apply(_ change: FoundationChange, at instant: Date? = nil) throws {
@@ -132,6 +139,20 @@ struct FoundationState: Codable, Equatable, Sendable {
             guard active.contains(where: { $0.id == id }) else { throw StoreFailure.invalid }
             preferred = id
         case .configure(let settings):
+            let enabled = settings.modules.contains(.workspace)
+            if enabled != preferences.modules.contains(.workspace) {
+                guard let instant else { throw StoreFailure.invalid }
+                var pauses = workspacePauses ?? []
+                if enabled {
+                    // An older database may have a disabled module without a
+                    // recorded stop date. Never infer runs before activation.
+                    let previous = pauses.popLast()
+                    pauses.append(ProfileArchiveGap(start: previous?.start, end: instant))
+                } else {
+                    pauses.append(ProfileArchiveGap(start: instant, end: nil))
+                }
+                workspacePauses = pauses
+            }
             preferences = settings
         }
         if !active.contains(where: { $0.id == preferred }) { preferred = active.first?.id }

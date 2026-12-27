@@ -33,7 +33,8 @@ struct MigrationTests {
         #expect(initial == FoundationState())
         try inspect { db in
             let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
-            #expect(count == 5)
+            #expect(count == 6)
+            #expect(try integer(db, "SELECT COUNT(*) FROM workspacePause") == 0)
             #expect(try integer(db, "SELECT COUNT(*) FROM profileArchiveGap") == 0)
             let modules = try integer(db, "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('payDecision','workspaceRevision','workspacePhoto')")
             #expect(modules == 3)
@@ -52,6 +53,7 @@ struct MigrationTests {
         let saved = try await original.commit(.save(profile), revision: 0)
         try inspect { db in
             let sql = """
+                DROP TABLE workspacePause;
                 DROP TABLE profileArchiveGap;
                 DROP TABLE workspacePhotoLink;
                 DROP TABLE workspacePhoto;
@@ -70,7 +72,7 @@ struct MigrationTests {
                 DROP TABLE trackingPolicy;
                 DROP TABLE archiveSize;
                 DROP TABLE archiveTotal;
-                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3','pay-workspace-v4','profile-archives-v5');
+                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3','pay-workspace-v4','profile-archives-v5','workspace-pauses-v6');
                 CREATE TABLE actualShift(test INTEGER);
                 INSERT INTO actualShift VALUES(42);
                 """
@@ -103,6 +105,7 @@ struct MigrationTests {
         let active = try await original.perform(command, revision: saved.revision)
         try inspect { db in
             let sql = """
+                DROP TABLE workspacePause;
                 DROP TABLE profileArchiveGap;
                 DROP TABLE workspacePhotoLink;
                 DROP TABLE workspacePhoto;
@@ -112,7 +115,7 @@ struct MigrationTests {
                 DROP TABLE payPosting;
                 DROP TABLE payWindow;
                 DROP TABLE payDecision;
-                DELETE FROM grdb_migrations WHERE identifier IN ('pay-workspace-v4','profile-archives-v5');
+                DELETE FROM grdb_migrations WHERE identifier IN ('pay-workspace-v4','profile-archives-v5','workspace-pauses-v6');
                 CREATE TABLE workspacePhoto(test INTEGER);
                 INSERT INTO workspacePhoto VALUES(24);
                 """
@@ -143,8 +146,9 @@ struct MigrationTests {
         var archived = try await original.commit(.archive(profile.id, true), revision: saved.revision)
         try inspect { db in
             let sql = """
+                DROP TABLE workspacePause;
                 DROP TABLE profileArchiveGap;
-                DELETE FROM grdb_migrations WHERE identifier='profile-archives-v5';
+                DELETE FROM grdb_migrations WHERE identifier IN ('profile-archives-v5','workspace-pauses-v6');
                 CREATE TABLE profileArchiveGap(test INTEGER);
                 INSERT INTO profileArchiveGap VALUES(37);
                 """

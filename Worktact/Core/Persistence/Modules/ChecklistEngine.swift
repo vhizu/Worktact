@@ -11,6 +11,12 @@ struct ChecklistEngine {
         var changed = false
         var next: Date?
         var clockWarning = false
+        fileprivate var hasMore = false
+
+        fileprivate mutating func resume(_ now: Date) {
+            hasMore = true
+            wake(at: now.addingTimeInterval(1))
+        }
 
         fileprivate mutating func wake(at date: Date) {
             next = min(next ?? date, date)
@@ -24,20 +30,33 @@ struct ChecklistEngine {
         var prepared = false
     }
 
-    func reconcile(_ state: FoundationState) throws -> Result {
+    /// A publication changes the lower time boundary for new starts. Complete
+    /// pending work for this template under its original version in the same
+    /// transaction. Cancelling or exhausting the backup budget rolls both back.
+    func finishPublication(_ state: FoundationState, owner: UUID, template: UUID) throws {
+        while try reconcile(state, only: (owner, template)).hasMore {
+            try Task.checkCancellation()
+        }
+    }
+
+    func reconcile(_ state: FoundationState, only scope: (owner: UUID, template: UUID)? = nil) throws -> Result {
         guard state.preferences.modules.contains(.workspace) else { return Result() }
         guard WorkCalendar(timeZone: .gmt).localDay(containing: now) != nil else { throw StoreFailure.invalid }
         var pass = Pass()
         let ledger = WorkspaceLedger(db: db)
+        let activation = try ProfileAvailability(archived: false, gaps: state.workspacePauses ?? [])
         for owner in state.profiles where !owner.archived {
+            if let scope, scope.owner != owner.id { continue }
+            let availability = try ProfileAvailability(archived: false, gaps: state.archiveGaps?[owner.id] ?? [])
             var after = ""
             while true {
                 try Task.checkCancellation()
                 let rows = try Row.fetchAll(db, sql: """
                     SELECT target, event, occurred FROM workspaceHead
                     WHERE profile=? AND kind='checklist' AND archived=0 AND target>?
+                      AND (? IS NULL OR target=?)
                     ORDER BY target LIMIT 24
-                    """, arguments: [owner.id, after])
+                    """, arguments: [owner.id, after, scope?.template.uuidString, scope?.template.uuidString])
                 for row in rows {
                     try Task.checkCancellation()
                     after = try row.decode(forColumn: "target")
@@ -58,7 +77,7 @@ struct ChecklistEngine {
                         }
                         let event: UUID = try row.decode(forColumn: "event")
                         try scheduled(owner, template: template.id, since: published, event: event,
-                                      schedule: schedule, pass: &pass)
+                                      schedule: schedule, availability: availability, activation: activation, pass: &pass)
                     }
                 }
                 if rows.count < 24 { break }
@@ -75,6 +94,15 @@ struct ChecklistEngine {
             SELECT a.id, a.begin FROM actualShift AS a
             WHERE a.profile=? AND a.status IN ('working','finished') AND a.begin>=?
               AND NOT EXISTS (
+                SELECT 1 FROM profileArchiveGap AS g
+                WHERE g.profile=a.profile AND (g.began IS NULL OR g.began<=a.begin)
+                  AND (g.reopened IS NULL OR a.begin<g.reopened)
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM workspacePause AS p
+                WHERE (p.began IS NULL OR p.began<=a.begin) AND (p.reopened IS NULL OR a.begin<p.reopened)
+              )
+              AND NOT EXISTS (
                   SELECT 1 FROM workspaceHead AS h
                   WHERE h.profile=a.profile AND h.kind='run' AND h.shift=a.id AND h.template=?
               )
@@ -89,7 +117,7 @@ struct ChecklistEngine {
                 return
             }
             guard pass.writes > 0 else {
-                pass.result.wake(at: now.addingTimeInterval(1))
+                pass.result.resume(now)
                 return
             }
             try create(ChecklistKey(profile: owner.id, template: template, source: .shift(id)),
@@ -133,7 +161,8 @@ struct ChecklistEngine {
     }
 
     private func scheduled(_ owner: WorkProfile, template: UUID, since published: Date, event: UUID,
-                           schedule: ChecklistSchedule, pass: inout Pass) throws {
+                           schedule: ChecklistSchedule, availability: ProfileAvailability,
+                           activation: ProfileAvailability, pass: inout Pass) throws {
         let target = template.uuidString
         let cache = try Row.fetchOne(db, sql: """
             SELECT dayCode,slotIndex,wake FROM temp.checklistScan
@@ -162,13 +191,14 @@ struct ChecklistEngine {
         while let current = day {
             try Task.checkCancellation()
             guard pass.slots > 0 else {
-                pass.result.wake(at: now.addingTimeInterval(1))
+                pass.result.resume(now)
                 break
             }
             pass.slots -= 1
             let slot = plan.slots[index]
             if let stamp = try plan.resolve(slot.time, on: current, warning: &pass.result.clockWarning),
-               stamp >= published {
+               stamp >= published, activation.active(at: stamp, fromLeft: false) == true,
+               availability.active(at: stamp, fromLeft: false) == true {
                 let key = ChecklistKey(profile: owner.id, template: template,
                                        source: .scheduled(slot: slot.id, day: current))
                 let existing = try Int.fetchOne(db, sql: """
@@ -181,7 +211,7 @@ struct ChecklistEngine {
                         break
                     }
                     guard pass.writes > 0 else {
-                        pass.result.wake(at: now.addingTimeInterval(1))
+                        pass.result.resume(now)
                         break
                     }
                     try create(key, owner: owner, at: stamp, pass: &pass)

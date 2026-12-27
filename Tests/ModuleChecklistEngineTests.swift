@@ -74,6 +74,68 @@ struct ModuleChecklistEngineTests {
         return ChecklistSchedule(zone: zone, first: origin, rhythm: rhythm, slots: [.init(id: UUID(), time: time)])
     }
 
+    @Test func archiveIntervalsExcludeAutomaticRunsBeforeBatchLimitsAndAllowReopeningBoundary() throws {
+        let (queue, state) = try database()
+        let owner = state.profiles[0]
+        var times = try plan(1)
+        times.slots = try (1...5).map { hour in
+            ChecklistSchedule.Slot(id: UUID(), time: try #require(WallTime(hour: hour)))
+        }
+        let list = try template(owner, shifts: true, schedule: times)
+        try queue.write { db in
+            try publish(list, owner: owner, at: zero, in: db)
+            let first = ChecklistEngine(db: db, now: instant(3600))
+            #expect(try first.reconcile(state).changed)
+            var reopened = state
+            try reopened.apply(.archive(owner.id, true), at: instant(7200))
+            try reopened.apply(.archive(owner.id, false), at: instant(14400))
+            try FoundationDatabase.save(reopened, in: db)
+            for index in 0..<22 {
+                try fact(owner, at: 7200 + 10 * index, kind: .automatic, in: db)
+            }
+            let valid = try fact(owner, at: 14400, kind: .automatic, in: db)
+            let engine = ChecklistEngine(db: db, now: instant(14400))
+            let result = try engine.reconcile(reopened)
+            #expect(result.changed && result.next == instant(18000))
+            let created = try runs(owner, in: db)
+            #expect(created.map(\.created).sorted() == [instant(3600), instant(14400), instant(14400)])
+            #expect(created.contains { $0.source == .shift(valid) })
+            #expect(try !engine.reconcile(reopened).changed)
+        }
+    }
+
+    @Test func pausedWorkspaceNeverCreatesScheduledOrShiftRunsBeforeReactivation() throws {
+        let (queue, state) = try database()
+        let owner = state.profiles[0]
+        var times = try plan(1)
+        times.slots = try (1...5).map { hour in
+            ChecklistSchedule.Slot(id: UUID(), time: try #require(WallTime(hour: hour)))
+        }
+        let list = try template(owner, shifts: true, schedule: times)
+        try queue.write { db in
+            try publish(list, owner: owner, at: zero, in: db)
+            var off = state
+            try off.apply(.configure(Preferences()), at: instant(7200))
+            try FoundationDatabase.save(off, in: db)
+            try fact(owner, at: 9000, kind: .automatic, in: db)
+            let data = try FoundationArchive.encode(FoundationDatabase.read(db))
+            var reopened = try FoundationArchive.decode(data)
+            #expect(reopened == off)
+            try reopened.apply(.configure(state.preferences), at: instant(14400))
+            try reopened.apply(.configure(Preferences()), at: instant(15000))
+            try reopened.apply(.configure(state.preferences), at: instant(18001))
+            try FoundationDatabase.save(reopened, in: db)
+            let saved = try FoundationDatabase.read(db)
+            #expect(saved.workspacePauses?.count == 2)
+            let engine = ChecklistEngine(db: db, now: instant(18002))
+            let result = try engine.reconcile(saved)
+            #expect(result.changed && result.next == instant(day + 3600))
+            let created = try runs(owner, in: db)
+            #expect(created.map(\.created).sorted() == [instant(3600), instant(14400)])
+            #expect(try !engine.reconcile(saved).changed)
+        }
+    }
+
     @Test func automaticHistoryAndOpenFactsAreScopedAndIdempotent() throws {
         let (queue, state) = try database()
         let owner = state.profiles[0]

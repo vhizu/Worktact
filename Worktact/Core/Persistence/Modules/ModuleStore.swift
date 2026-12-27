@@ -154,6 +154,9 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             let state = try FoundationDatabase.read(db)
             let profile = try Self.owner(owner, in: state, module: .workspace)
             guard state.revision == generation else { throw JournalIssue.stale }
+            if case .checklist(let previous?, _) = change, !previous.archived {
+                try ChecklistEngine(db: db, now: now).finishPublication(state, owner: owner, template: previous.id)
+            }
             let ledger = WorkspaceLedger(db: db, files: files)
             let writer = WorkspaceWriter(ledger: ledger, profile: profile, now: now)
             let event = try writer.save(change, generation: ledger.generation(owner), staged: staged,

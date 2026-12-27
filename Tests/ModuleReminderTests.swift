@@ -15,7 +15,7 @@ struct ModuleReminderTests {
         var settings = state.preferences
         settings.modules = modules
         for i in settings.cards.indices { settings.cards[i].visible = false }
-        try state.apply(.configure(settings))
+        try state.apply(.configure(settings), at: epoch)
         return state
     }
 

@@ -5,9 +5,9 @@ import Testing
 struct ProfileTests {
     @Test func diagnosticsNeverEchoUntrustedStrings() {
         let report = Diagnostics(version: "Example Work", build: "A/B", backupIssue: true)
-        #expect(report.report == "Worktact\nversion=unknown\nbuild=unknown\nschema=5\nbackupWarning=true")
+        #expect(report.report == "Worktact\nversion=unknown\nbuild=unknown\nschema=6\nbackupWarning=true")
         let valid = Diagnostics(version: "1.0", build: "42", backupIssue: false)
-        #expect(valid.report == "Worktact\nversion=1.0\nbuild=42\nschema=5\nbackupWarning=false")
+        #expect(valid.report == "Worktact\nversion=1.0\nbuild=42\nschema=6\nbackupWarning=false")
     }
 
     @Test func preferredProfileIsIndependentOfSelection() throws {
@@ -72,7 +72,7 @@ struct ProfileTests {
         settings.modules = Set(Module.allCases)
         let income = try #require(settings.cards.firstIndex(where: { $0.id == .income }))
         settings.cards[income].visible = false
-        try model.apply(.configure(settings))
+        try model.apply(.configure(settings), at: Date(timeIntervalSinceReferenceDate: 0))
         #expect(model.preferences.modules.contains(.earnings))
         settings.modules.remove(.earnings)
         try model.apply(.configure(settings))

@@ -38,12 +38,15 @@ enum FoundationDatabase {
         migrations.registerMigration(ProfileArchiveStore.migration) { db in
             try ProfileArchiveStore.install(in: db)
         }
+        migrations.registerMigration(WorkspacePauseStore.migration) { db in
+            try WorkspacePauseStore.install(in: db)
+        }
         try queue.read { db in
             if try db.tableExists("grdb_migrations") {
                 let ids = try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid")
                 // GRDB can create an empty ledger before the first migration rolls back.
                 let known = ["foundation-v1", TrackingSchema.name, TrackingBudget.migration, ModuleSchema.migration,
-                             ProfileArchiveStore.migration]
+                             ProfileArchiveStore.migration, WorkspacePauseStore.migration]
                 guard ids == Array(known.prefix(ids.count)) else { throw StoreFailure.unsupported }
             }
         }
@@ -75,7 +78,8 @@ enum FoundationDatabase {
         let state = FoundationState(profiles: profiles, selected: try row.decode(forColumn: "selected"),
                                     preferred: try row.decode(forColumn: "preferred"), preferences: settings,
                                     revision: try row.decode(forColumn: "revision"),
-                                    archiveGaps: try ProfileArchiveStore.read(db))
+                                    archiveGaps: try ProfileArchiveStore.read(db),
+                                    workspacePauses: try WorkspacePauseStore.read(db))
         try state.validate()
         return state
     }
@@ -96,6 +100,9 @@ enum FoundationDatabase {
                 theme=excluded.theme, accent=excluded.accent, haptics=excluded.haptics, revision=excluded.revision
             """, arguments: [state.selected, state.preferred, prefs.theme.rawValue, prefs.accent.rawValue,
                              prefs.haptics, state.revision])
+        if state.workspacePauses != nil || state.revision > 0 {
+            try WorkspacePauseStore.save(state.workspacePauses ?? [], in: db)
+        }
         try db.execute(sql: "DELETE FROM modulePreference; DELETE FROM cardLayout")
         for module in prefs.modules {
             try db.execute(sql: "INSERT INTO modulePreference VALUES (?)", arguments: [module.rawValue])
