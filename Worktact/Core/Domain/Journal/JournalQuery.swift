@@ -72,8 +72,10 @@ struct JournalQuery: Equatable, Sendable {
             let prefix = needle.hasPrefix("#") ? String(needle.dropFirst()) : needle
             if prefix.utf8.count >= 8 {
                 let full = folded(linked.id.uuidString)
-                if full.hasPrefix(prefix) || prefix == full + " · " + caption ||
-                    prefix == String(full.prefix(8)) + " · " + caption { return true }
+                if full.hasPrefix(prefix) { return true }
+                if prefix.hasPrefix(String(full.prefix(8))),
+                   prefix == folded(full + " · " + linked.caption) ||
+                    prefix == folded(String(full.prefix(8)) + " · " + linked.caption) { return true }
             }
         }
         if let entry = value.form {

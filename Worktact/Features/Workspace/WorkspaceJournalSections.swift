@@ -183,8 +183,13 @@ private struct WorkspaceJournalRow: View {
             }
             if let category = draft.category { Text(verbatim: labels.title(category)).font(Mono.detail) }
             if let object = draft.object {
-                Label { Text(verbatim: object.reference.map(labels.title) ?? object.title) } icon: { Image(systemName: "shippingbox") }
-                    .font(Mono.detail)
+                if let linked = object.reference {
+                    Label { Text(verbatim: labels.title(linked)) } icon: { Image(systemName: "shippingbox") }
+                        .font(Mono.detail)
+                } else {
+                    Label { Text("Свободный ввод · \(object.title)") } icon: { Image(systemName: "pencil") }
+                        .font(Mono.detail)
+                }
             }
             if !draft.text.isEmpty {
                 Text(verbatim: draft.text).lineLimit(2).font(Mono.detail).foregroundStyle(Mono.muted)

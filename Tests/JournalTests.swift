@@ -80,6 +80,11 @@ struct JournalTests {
         let labels = JournalChoices(replacements, records: rows)
         let first = labels.title(prior.reference)
         #expect(first.hasPrefix("#") && first != labels.title(next.reference))
+        for record in rows {
+            let link = try #require(record.draft.object?.reference)
+            let page = JournalChoices(replacements, records: [record])
+            #expect(page.title(link) == labels.title(link))
+        }
         for term in [first, "#" + prior.id.uuidString, "#" + String(prior.id.uuidString.prefix(8))] {
             let filtered = try JournalQuery(profile: owner, text: term)
                 .page(from: rows, generation: 1, limit: 10, scanLimit: 10)
@@ -88,6 +93,21 @@ struct JournalTests {
         let all = try JournalQuery(profile: owner, text: "Bench · Q20")
             .page(from: rows, generation: 1, limit: 10, scanLimit: 10)
         #expect(all.records == rows)
+    }
+
+    @Test func aVisibleSnapshotWithLeadingSpacesIsSearchableLiterally() throws {
+        let item = try JournalItem(id: UUID(), profile: owner, kind: .object,
+                                   detail: .init(title: "  Bench ", assetCode: "  A "))
+        let context = JournalContext(profile: owner, catalog: [item.id: item])
+        var draft = note("Before")
+        draft.object = .selected(item.reference)
+        let record = try JournalRecord(id: UUID(), draft: draft, now: now, in: context)
+        let newer = try item.updating(.init(title: "After"), archived: false, expected: 1)
+        let caption = JournalChoices([newer], records: [record]).title(item.reference)
+        #expect(caption.hasPrefix("#"))
+        let page = try JournalQuery(profile: owner, text: caption)
+            .page(from: [record], generation: 2, limit: 1, scanLimit: 1)
+        #expect(page.records == [record])
     }
 
     @Test func noteOutsideShiftBecomesLinkedOnlyOnConfirmedEdit() throws {

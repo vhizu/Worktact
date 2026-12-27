@@ -91,6 +91,8 @@ struct JournalChoices: Sendable {
         var ids = [String: Set<UUID>]()
         var prefixes = [String: UUID]()
         var collisions = Set<String>()
+        var current = [UUID: Int]()
+        var historical = Set<String>()
         func include(_ item: JournalReference) {
             ids[Self.key(item.caption), default: []].insert(item.id)
             let short = String(item.id.uuidString.prefix(8))
@@ -98,13 +100,22 @@ struct JournalChoices: Sendable {
                 collisions.insert(short)
             }
         }
-        catalog.forEach { include($0.reference) }
+        for item in catalog {
+            include(item.reference)
+            if !records.isEmpty { current[item.id] = item.revision }
+        }
         if let original { include(original) }
         for record in records {
-            if let object = record.draft.object?.reference { include(object) }
-            if let category = record.draft.category { include(category) }
+            for link in [record.draft.object?.reference, record.draft.category].compactMap({ $0 }) {
+                include(link)
+                if current[link.id] != link.revision {
+                    // The earlier caption may also appear on a different page.
+                    historical.insert(Self.key(link.caption))
+                }
+            }
         }
-        repeated = Set(ids.compactMap { $0.value.count > 1 ? $0.key : nil }).union(captions.map(Self.key))
+        repeated = Set(ids.compactMap { $0.value.count > 1 ? $0.key : nil })
+            .union(captions.map(Self.key)).union(historical)
         reservePrefix = ids.keys.contains { $0.hasPrefix("#") }
         self.collisions = collisions
     }
