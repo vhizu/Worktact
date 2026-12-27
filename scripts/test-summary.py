@@ -1,5 +1,6 @@
 """Allowlist test identifiers and locations. Do not print raw XCTest messages."""
 import json
+from collections import Counter
 import re
 import subprocess
 import sys
@@ -9,11 +10,14 @@ from pathlib import Path
 # or arbitrary strings accepted by a broad character filter.
 known = set()
 locations = {}
+ui_methods = []
 for root in ('Tests', 'UITests'):
     for file in Path(root).rglob('*.swift'):
         body = file.read_text(encoding='utf-8')
         locations[file.name] = len(body.splitlines())
         known.update(re.findall(r'\b(?:struct|class|func)\s+([A-Za-z_][A-Za-z0-9_]*)\b', body))
+        if root == 'UITests':
+            ui_methods.extend(re.findall(r'^\s*func (test\w+)\s*\(', body, re.M))
 
 def identifier(value):
     # XCTest and Swift Testing both put any argument list after the method.
@@ -35,6 +39,24 @@ def walk(node):
 def count(folder, pattern):
     return sum(len(re.findall(pattern, file.read_text(encoding='utf-8'), re.M))
                for file in Path(folder).rglob('*.swift'))
+
+def passed_ui(nodes):
+    for node in nodes:
+        if node.get('nodeType') == 'Test Case':
+            # Only the unique, non-parameterized UI methods in this checkout.
+            # Do not print names or paths supplied by xcresult.
+            methods = set()
+            for key in ('name', 'nodeIdentifier'):
+                value = node.get(key)
+                if isinstance(value, str):
+                    method = value.rsplit('/', 1)[-1].rsplit('.', 1)[-1].removesuffix('()')
+                    if method in ui_methods:
+                        methods.add(method)
+            if methods:
+                if len(methods) != 1 or node.get('result') != 'Passed':
+                    sys.exit('Contradictory UI test result')
+                yield next(iter(methods))
+        yield from passed_ui(node.get('children', []))
 
 units = count('Tests', r'^\s*@Test\b')
 interface = count('UITests', r'^\s*func test\w+\s*\(')
@@ -87,6 +109,8 @@ if result.get('failedTests'):
         print('Simulator accessibility initialization failed before any UI scenario')
         sys.exit(75)
     sys.exit('One or more tests failed')
+if result.get('testFailures', []) != []:
+    sys.exit('Inconsistent failure list')
 if not result.get('passedTests') or result.get('skippedTests') != 0 or result.get('failedTests') != 0:
     sys.exit('Missing tests or skipped scenarios')
 
@@ -94,3 +118,6 @@ expected = interface if bundle == 'Compact.xcresult' else interface + units
 print('Expected test count:', expected)
 if not units or not interface or result.get('result') != 'Passed' or result.get('passedTests') != expected:
     sys.exit('Test discovery or completion mismatch')
+if len(set(ui_methods)) != interface or Counter(passed_ui(report('tests').get('testNodes', []))) != Counter(ui_methods):
+    sys.exit('UI method discovery or completion mismatch')
+print('Verified unique UI methods:', interface)

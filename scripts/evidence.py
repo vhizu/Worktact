@@ -38,6 +38,8 @@ for test in json.loads((base / 'manifest.json').read_text()):
                          item.get('suggestedHumanReadableName', ''))
         if match and match[1] in screens:
             screen = match[1]
+            if screen in exported:
+                raise ValueError('Duplicate evidence attachment')
             path = base / item['exportedFileName']
             if path.parent != base or path.suffix.lower() != '.png' or path.is_symlink():
                 raise ValueError('Unexpected evidence format')

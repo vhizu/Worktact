@@ -23,7 +23,7 @@ def exercise(bundle, result, nodes=None):
         else:
             status = 0
     assert "untrusted-line" not in output.getvalue()
-    if nodes:
+    if nodes and result.get("failedTests") == 2 and len(result.get("testFailures", [])) == 2:
         assert "Test failure: testWorkspaceWorkflow" in output.getvalue()
         assert "Assertion location: WorkspaceUITests.swift:12" in output.getvalue()
         assert "UnknownTests" not in output.getvalue()
@@ -38,17 +38,29 @@ def count(folder, pattern):
 units = count("Tests", r"^\s*@Test\b")
 ui = count("UITests", r"^\s*func test\w+\s*\(")
 assert units > 0 and ui > 0
+names = sorted(name for f in Path("UITests").rglob("*.swift")
+               for name in re.findall(r"^\s*func (test\w+)\s*\(", f.read_text(encoding="utf-8"), re.M))
+assert len(set(names)) == ui and ui > 1
+leaves = [dict(nodeType="Test Case", nodeIdentifier="Suite/" + name + "()", result="Passed")
+          for name in names]
+leaves[0] = dict(nodeType="Test Case", name=names[0], result="Passed")
+valid = [dict(nodeType="Test Suite", children=list(reversed(leaves)))]
 ax = dict(testName="WorktactUITests-Runner (555) encountered an error",
           failureText="untrusted-line Timed out waiting for AX loaded notification")
 for bundle, before in [("Compact", 0), ("Tests", units)]:
     expected = before + ui
     ok = dict(result="Passed", passedTests=expected, failedTests=0, skippedTests=0)
-    assert exercise(bundle, ok) == 0
+    assert exercise(bundle, ok, valid) == 0
+    for invalid in [[], leaves[1:], leaves[1:] + [leaves[1]], leaves * 2,
+                    [dict(leaves[0], result="Failed")] + leaves[1:],
+                    [dict(leaves[0], nodeIdentifier=names[1])] + leaves[1:]]:
+        assert exercise(bundle, ok, invalid) == 1
+    assert exercise(bundle, {**ok, "testFailures": [ax]}, valid) == 1
     for key in ok:
-        assert exercise(bundle, {k: v for k, v in ok.items() if k != key}) == 1
+        assert exercise(bundle, {k: v for k, v in ok.items() if k != key}, valid) == 1
     for diff in [dict(passedTests=expected-1), dict(skippedTests=1), dict(result="Failed"),
                  dict(passedTests=0), dict(failedTests=1)]:
-        assert exercise(bundle, {**ok, **diff}) == 1
+        assert exercise(bundle, {**ok, **diff}, valid) == 1
     init = dict(result="Failed", passedTests=before, failedTests=1, skippedTests=0, testFailures=[ax])
     assert exercise(bundle, init) == 75
     untrusted = "untrusted-line/sample/test"

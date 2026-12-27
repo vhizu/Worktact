@@ -55,6 +55,15 @@ def check():
             'Tests-wsArchivedEntry.png', 'Tests-financeNight.png', 'Tests-today.png'
         }
         assert b'Drop this' not in (target / 'Tests-today.png').read_bytes()
+        duplicate = dict(items[3], suggestedHumanReadableName='synthetic-today_1.png')
+        (base / 'manifest.json').write_text(json.dumps([{'attachments': items}, {'attachments': [duplicate]}]))
+        try:
+            runpy.run_path(str(script))
+        except ValueError as error:
+            assert str(error) == 'Duplicate evidence attachment'
+        else:
+            raise AssertionError('Duplicate proof accepted')
+        (base / 'manifest.json').write_text(json.dumps([{'attachments': items}]))
         for invalid in (image[:-12], image[:-1], image[:-1] + bytes([image[-1] ^ 1]), image + b'extra'):
             (base / 'pixel.png').write_bytes(invalid)
             try:
