@@ -6,6 +6,7 @@ case "$suite" in Tests|Compact|all) ;; *) exit 2 ;; esac
 common=(-project Worktact.xcodeproj -scheme Worktact -derivedDataPath "$PWD/out/Derived")
 case "$1" in
 generate)
+  node scripts/swift-names.mjs
   xcodebuild -version
   xcrun --sdk iphoneos --show-sdk-version
   curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o out/tool.zip

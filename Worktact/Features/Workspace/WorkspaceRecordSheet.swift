@@ -63,7 +63,7 @@ struct WorkspaceRecordSheet: View {
             form
             object
             downtime
-            WorkspaceFiles(owner: .record(draft.id), adapter: attachments, files: $draft.value.files, picking: $picking)
+            WorkspaceAttachmentPicker(owner: .record(draft.id), adapter: attachments, files: $draft.value.files, picking: $picking)
             verification
         }
         .disabled(picking || deleting)

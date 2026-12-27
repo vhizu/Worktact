@@ -61,7 +61,7 @@ struct WorkspaceItemSheet: View {
             }
             .disabled(previous?.archived == true)
             if kind == .object {
-                WorkspaceFiles(owner: .object(id), adapter: attachments, files: $detail.files, picking: $picking)
+                WorkspaceAttachmentPicker(owner: .object(id), adapter: attachments, files: $detail.files, picking: $picking)
                     .disabled(previous?.archived == true)
             }
             if let previous {
@@ -84,7 +84,7 @@ struct WorkspaceItemSheet: View {
     }
 }
 
-struct WorkspaceFiles: View {
+struct WorkspaceAttachmentPicker: View {
     let owner: WorkspaceAttachments.Owner
     let adapter: WorkspaceAttachments?
     @Binding var files: [UUID]
