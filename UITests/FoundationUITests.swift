@@ -202,6 +202,28 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    private func exposeShift(_ row: XCUIElement, in app: XCUIApplication) {
+        // A small visible edge can be hittable under the translucent navigation
+        // bar even though the center of the row is covered. Scroll the actual
+        // list into view, leaving a full tap target clear of both system bars.
+        let bounds = app.frame
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34))
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.63))
+        for _ in 0..<12 {
+            let rect = row.frame
+            let above = rect.isEmpty || rect.midY < bounds.minY + bounds.height * 0.29
+            if !above, rect.midY < bounds.minY + bounds.height * 0.75, row.isHittable {
+                checkTarget(row)
+                return
+            }
+            let start = above ? upper : lower
+            start.press(forDuration: 0.05, thenDragTo: above ? lower : upper,
+                        withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        XCTFail("check-choice-viewport")
+    }
+
+    @MainActor
     func testConcurrentWorkNeedsExplicitTarget() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -216,7 +238,7 @@ final class FoundationUITests: XCTestCase {
         XCTAssertFalse(app.buttons["shift.break.start"].exists)
         XCTAssertFalse(app.buttons["shift.finish"].exists)
         capture(app, "multiple")
-        reveal(first, in: app)
+        exposeShift(first, in: app)
         first.tap()
         XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 15), "check-select-a")
         XCTAssertFalse(second.isSelected)
@@ -226,18 +248,24 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(stop.waitForExistence(timeout: 20), "check-break-a")
         reveal(stop, in: app)
         capture(app, "restTarget")
-        reveal(second, in: app)
+        exposeShift(second, in: app)
         XCTAssertTrue(second.wait(for: \.isEnabled, toEqual: true, timeout: 10), "check-ready-b")
-        second.tap()
-        XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 15), "check-select-b")
+        capture(app, "readyB")
+        second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let switched = second.wait(for: \.isSelected, toEqual: true, timeout: 15)
+        capture(app, "afterB")
+        XCTAssertTrue(switched, "check-select-b")
         XCTAssertFalse(first.isSelected)
         XCTAssertTrue(app.buttons["shift.break.start"].waitForExistence(timeout: 15), "check-work-b")
         XCTAssertFalse(app.buttons["shift.break.end"].exists)
         capture(app, "selected")
-        reveal(first, in: app)
-        first.tap()
+        exposeShift(first, in: app)
+        first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 15), "check-return-a")
         XCTAssertTrue(stop.waitForExistence(timeout: 15), "check-rest-a")
+        XCTAssertFalse(second.isSelected)
+        XCTAssertFalse(app.buttons["shift.break.start"].exists)
+        capture(app, "returnedA")
     }
 
     @MainActor
@@ -312,6 +340,7 @@ final class FoundationUITests: XCTestCase {
         if keyboard.exists {
             let done = app.buttons["editor.keyboard.done"].firstMatch
             XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-type-done")
+            XCTAssertLessThanOrEqual(field.frame.maxY, done.frame.minY, "check-type-clearance")
             done.tap()
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8), "check-type-keyboard")
         }
@@ -413,6 +442,23 @@ final class FoundationUITests: XCTestCase {
             days.tap()
         }
         reveal(app.buttons["calendar.extra"], in: app)
+
+        // Every date in the next month is covered by the saved 2/2 cycle,
+        // including when this run starts on the last day of a month.
+        app.swipeDown()
+        let nextMonth = app.buttons["calendar.next"].firstMatch
+        reveal(nextMonth, in: app, check: "check-next-month")
+        nextMonth.tap()
+        if compact {
+            reveal(days, in: app, check: "check-month-picker")
+            days.tap()
+        }
+        let sample = (1...4).map { app.buttons["calendar.day." + String($0)].firstMatch }
+        reveal(sample[1], in: app, check: "check-next-days")
+        let labels = sample.map { $0.label + " " + ($0.value as? String ?? "") }
+        XCTAssertTrue(labels.contains { $0.contains("Выходной") }, "check-rest-date")
+        XCTAssertTrue(labels.contains { $0.contains("Дневная") }, "check-work-date")
+        capture(app, "cycleMonth")
     }
 
     @MainActor
@@ -447,6 +493,9 @@ final class FoundationUITests: XCTestCase {
                 RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
             }
             XCTAssertTrue(rate.isHittable && rate.frame.maxY <= edge, "check-pay-keyboard")
+            let done = app.buttons["editor.keyboard.done"].firstMatch
+            XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-pay-done")
+            XCTAssertLessThanOrEqual(rate.frame.maxY, done.frame.minY, "check-pay-clearance")
         }
         capture(app, "payInput")
         XCTAssertFalse(save.exists)

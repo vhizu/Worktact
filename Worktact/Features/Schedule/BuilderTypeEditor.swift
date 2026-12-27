@@ -44,6 +44,10 @@ struct BuilderTypeEditor: View {
     }
 
     var body: some View {
+        ScrollViewReader { scroll in editor(scroll) }
+    }
+
+    private func editor(_ scroll: ScrollViewProxy) -> some View {
         MonoEditorSheet(title, hasChanges: draft != original, isValid: draft.valid,
                         keyboardDone: { keyboard = nil }, save: accept) {
             Section {
@@ -54,6 +58,7 @@ struct BuilderTypeEditor: View {
                     .submitLabel(.done)
                     .onSubmit { keyboard = nil }
                     .accessibilityIdentifier("builder.type.name")
+                    .id(Field.name)
                 ColorPicker("Цвет", selection: color, supportsOpacity: false)
                     .frame(minHeight: Mono.minimumTarget)
                     .accessibilityIdentifier("builder.type.color")
@@ -75,6 +80,7 @@ struct BuilderTypeEditor: View {
                     BuilderTimeField(title: "Окончание", time: $row.end)
                         .accessibilityIdentifier("builder.type.end.\(index)")
                     offsetField($row, index: index)
+                        .id(Field.offset(row.id))
                     if let value = row.period {
                         BuilderPeriodLabel(period: value)
                         if let end = sample?.adding(days: value.endDayOffset) {
@@ -117,6 +123,12 @@ struct BuilderTypeEditor: View {
             } footer: {
                 Text("Каждый интервал станет отдельной сменой. Промежуток между ними не входит в рабочее время.")
             }
+        }
+        .task(id: keyboard) { @MainActor in
+            guard let target = keyboard else { return }
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            guard !Task.isCancelled, target == keyboard else { return }
+            scroll.scrollTo(target, anchor: .center)
         }
         .confirmationDialog("Убрать интервал?", isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }

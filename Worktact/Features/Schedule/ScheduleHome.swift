@@ -166,6 +166,7 @@ struct ScheduleHome: View {
             Button { step(1) } label: {
                 Image(systemName: "chevron.forward").frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Следующий месяц")
+                .accessibilityIdentifier("calendar.next")
         }.buttonStyle(.plain)
     }
 

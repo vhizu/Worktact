@@ -41,9 +41,11 @@ for failure in result.get('testFailures', []):
                       'check-draft', 'check-resume', 'check-resumed', 'check-discard', 'check-dismissed', 'check-appearance',
                       'check-selected-day', 'check-trial-profile', 'check-trial-pay', 'check-trial-method',
                       'check-select-a', 'check-break-a', 'check-ready-b', 'check-select-b', 'check-work-b',
-                      'check-return-a', 'check-rest-a',
+                      'check-return-a', 'check-rest-a', 'check-choice-viewport', 'XCTFail',
                       'check-type-create', 'check-type-done', 'check-type-keyboard', 'check-type-add',
                       'check-type-offset', 'check-month-picker', 'check-month-day', 'check-pay-keyboard',
+                      'check-type-clearance', 'check-pay-done', 'check-pay-clearance', 'XCTAssertLessThanOrEqual',
+                      'check-next-month', 'check-next-days', 'check-rest-date', 'check-work-date',
                       'check-trial-discard', 'check-trial-forms', 'check-trial-field',
                       'check-profile-ready', 'Failed to scroll', 'Failed to synthesize event', 'Failed to get matching snapshot'):
         if condition in text:

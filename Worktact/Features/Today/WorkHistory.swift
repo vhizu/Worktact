@@ -108,7 +108,7 @@ struct WorkHistory: View {
                 Text("Смена идёт").bold()
                 Text(verbatim: ShiftDisplay.stamp(start, zone: item.zone))
             case .finished(let span):
-                Text(verbatim: ShiftDisplay.interval(span, zone: item.zone))
+                Text(verbatim: ShiftDisplay.interval(span, zone: item.zone, exact: true, fractions: span.seconds < 1))
                 if let value = try? ShiftMeter(item, now: page.asOf), let worked = value.displayedWorkSeconds {
                     ShiftLine("Отработано", Text(verbatim: workDuration(worked)))
                 } else { MonoWarning("Уточните время перерывов") }

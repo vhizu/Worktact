@@ -13,9 +13,9 @@ out.mkdir(exist_ok=True)
 screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings',
            'workspace', 'modules', 'dark', 'light', 'system', 'discard',
            'active', 'break', 'finish', 'completed', 'summary', 'builder', 'review', 'calendar',
-           'multiple', 'targetA', 'restTarget', 'selected', 'history', 'correction',
+           'multiple', 'targetA', 'restTarget', 'readyB', 'afterB', 'selected', 'returnedA', 'history', 'correction',
            'custom', 'split', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
-           'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail')
+           'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail', 'cycleMonth')
 exported = set()
 for test in json.loads((base / 'manifest.json').read_text()):
     for item in test['attachments']:

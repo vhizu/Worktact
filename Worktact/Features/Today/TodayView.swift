@@ -59,6 +59,8 @@ struct TodayView: View {
         }
         .scrollEdgeEffectStyle(.hard, for: .bottom)
         .background(Mono.background)
+        .toolbarBackground(Mono.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .navigationTitle("Сегодня")
     }
 

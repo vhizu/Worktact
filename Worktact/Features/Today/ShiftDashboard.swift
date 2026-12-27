@@ -10,6 +10,7 @@ struct ShiftDashboard: View {
     let profile: WorkProfile
     let snapshot: TrackingSnapshot
     @Environment(Session.self) private var session
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedID: UUID?
     @State private var actions = ShiftActions()
     @State private var details: ShiftRoute?
@@ -61,8 +62,18 @@ struct ShiftDashboard: View {
     @ViewBuilder private func selector(_ overview: ShiftOverview) -> some View {
         MonoCard {
             if let selected = overview.selected, let owner = session.state.active.first(where: { $0.id == selected.profile }) {
-                LabeledContent("Действия для смены", value: owner.name)
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                        Text("Действия для смены")
+                        Text(verbatim: owner.name)
+                    }
                     .font(Mono.action)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityElement(children: .combine)
+                } else {
+                    LabeledContent("Действия для смены", value: owner.name)
+                        .font(Mono.action)
+                }
             } else {
                 MonoWarning("Активны несколько смен. Выберите смену для действий.")
             }

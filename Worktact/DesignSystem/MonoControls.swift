@@ -72,6 +72,44 @@ struct MonoField: View {
     }
 }
 
+/// Reserve a full row above the keyboard. A floating accessory can cover
+/// the next text field even when the first responder itself is visible.
+private struct EditorKeyboardBar: ViewModifier {
+    let done: (() -> Void)?
+    @State private var visible = false
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let done {
+            content
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if visible {
+                        HStack {
+                            Spacer()
+                            Button(action: done) {
+                                Text("Готово")
+                                    .font(Mono.action)
+                                    .frame(minWidth: Mono.minimumTarget, minHeight: Mono.minimumTarget)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityIdentifier("editor.keyboard.done")
+                        }
+                        .padding(.horizontal, Mono.Space.inset)
+                        .background(Mono.surface)
+                        .overlay(alignment: .top) { Divider() }
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                    visible = true
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                    visible = false
+                }
+        } else {
+            content
+        }
+    }
+}
+
 /// The caller owns an isolated draft. A non-nil message keeps the sheet open on failure.
 struct MonoEditorSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
@@ -124,16 +162,10 @@ struct MonoEditorSheet<Content: View>: View {
             }
             .disabled(saving)
             .scrollDismissesKeyboard(.interactively)
+            .modifier(EditorKeyboardBar(done: keyboardDone))
             .navigationTitle(typeSize.isAccessibilitySize ? Text(verbatim: "") : Text(title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if let keyboardDone {
-                    ToolbarItemGroup(placement: .keyboard) {
-                        Spacer()
-                        Button("Готово", action: keyboardDone)
-                            .accessibilityIdentifier("editor.keyboard.done")
-                    }
-                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .cancel) {
                         if hasChanges {
