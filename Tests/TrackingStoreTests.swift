@@ -361,6 +361,28 @@ struct TrackingStoreTests {
         }
     }
 
+    @Test func replacementChecksExceptionalDatesInTheOwnersZoneWithScheduleOff() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let db = try await store(0)
+        let remote = WorkProfile(name: "B", zone: "Pacific/Kiritimati")
+        let active = try await db.commit(.save(remote), revision: 0)
+        let initial = try await db.commit(.archive(remote.id, true), revision: active.revision)
+        let last = try #require(LocalDay(year: 9999, month: 12, day: 31))
+        let end = try WorkCalendar(timeZone: .gmt).dayInterval(on: last).end
+        let span = try #require(WorkInterval(start: end.addingTimeInterval(-3600), end: end))
+        let key = OccurrenceKey(profile: remote.id, origin: .extra(UUID()))
+        let item = PlanChange(id: key, reason: "N", operation: .extra("A", 0, span))
+        let record = ExceptionRecord(change: item, modified: Date(timeIntervalSinceReferenceDate: 0),
+                                     revision: 1, retired: false)
+        try record.validate()
+        let bytes = try WorkArchive.encode(initial) { try $0(.exception(record)) }
+        await #expect(throws: PlanError.invalidChange) { try await db.report(bytes) }
+        await #expect(throws: PlanError.invalidChange) { try await db.restore(bytes, revision: initial.revision) }
+        let reopened = try await store(0)
+        let read = try await reopened.refreshTracking()
+        #expect(read.state == initial && read.snapshot.periods.isEmpty)
+    }
+
     @Test func invalidExceptionCannotEnterPreviewOrReplaceTheDatabase() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let db = try await store(0)

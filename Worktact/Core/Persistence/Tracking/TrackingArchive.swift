@@ -86,15 +86,15 @@ enum TrackingArchive {
         return counts
     }
 
-    static func apply(_ record: TrackingRecord, profiles: Set<UUID>, in db: Database) throws {
-        guard profiles.contains(record.owner) else { throw StoreFailure.invalid }
+    static func apply(_ record: TrackingRecord, profiles: [UUID: String], in db: Database) throws {
+        guard let zone = profiles[record.owner] else { throw StoreFailure.invalid }
         switch record {
         case .policy(let item): try ScheduleDatabase.save(item, in: db, importing: true)
         case .type(let item): try ScheduleDatabase.insert(item, in: db, importing: true)
         case .rule(let item): try ScheduleDatabase.insert(item, in: db)
         case .exception(let item):
             if item.ruleID != nil { try verifyOrigin(item.change.id, in: db) }
-            try ScheduleDatabase.save(item, in: db, importing: true)
+            try ScheduleDatabase.save(item, zone: zone, in: db, importing: true)
         case .shift(let item):
             if let plan = item.planned {
                 try verifyOrigin(plan.id, in: db)

@@ -135,8 +135,15 @@ enum ScheduleDatabase {
                          arguments: [id.storageKey]).map(decodeException)
     }
 
-    static func save(_ record: ExceptionRecord, in db: Database, importing: Bool = false) throws {
+    static func save(_ record: ExceptionRecord, zone: String, in db: Database, importing: Bool = false) throws {
         try record.validate()
+        // A supported UTC instant can spill into another year locally. Verify
+        // the owner's zone even for archived profiles and disabled schedules.
+        if let span = record.destination {
+            guard let tz = TimeZone(identifier: zone),
+                  (try? WorkCalendar(timeZone: tz).civilBounds(in: span)) != nil
+            else { throw PlanError.invalidChange }
+        }
         let key = record.change.id
         let prior = try exception(key, in: db)
         if importing {

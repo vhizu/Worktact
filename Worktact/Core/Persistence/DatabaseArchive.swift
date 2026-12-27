@@ -31,7 +31,7 @@ extension WorkArchive {
         var replacement = state
         replacement.revision = revision
         _ = try FoundationArchive.encode(replacement)
-        let profiles = Set(replacement.profiles.map(\.id))
+        let profiles = Dictionary(uniqueKeysWithValues: replacement.profiles.map { ($0.id, $0.zone) })
         let active = Set(replacement.active.map(\.id))
         let enabled = replacement.preferences.modules.contains(.schedule)
         try TrackingArchive.clearForReplacement(in: db)
@@ -42,7 +42,7 @@ extension WorkArchive {
             switch item {
             case .policy(let value):
                 guard !value.breaks.kinds.isEmpty, value.consent == nil || (enabled && active.contains(value.profile)),
-                      replacement.profiles.contains(where: { $0.id == value.profile && $0.zone == value.zone })
+                      profiles[value.profile] == value.zone
                 else { throw StoreFailure.invalid }
             case .shift(let value):
                 if case .working = value.phase, !active.contains(value.profile) { throw StoreFailure.invalid }

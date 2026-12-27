@@ -89,7 +89,7 @@ extension TrackingWriter {
         let previous = try ScheduleDatabase.exception(change.id, in: db)
         let version = (previous?.revision ?? 0) + 1
         let record = ExceptionRecord(change: change, modified: now, revision: version, retired: retiring)
-        try ScheduleDatabase.save(record, in: db)
+        try ScheduleDatabase.save(record, zone: policy.zone, in: db)
         let range: WorkInterval
         if let destination = record.destination, !retiring {
             range = destination
