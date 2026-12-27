@@ -3,9 +3,9 @@ import UserNotifications
 
 /// One serialized reconciler owns tracking, workspace and pay notification slots.
 actor LocalReminders {
-    private struct Inputs: Sendable {
-        let tracking: [TrackingReminder]
-        let modules: [ModuleReminderRequest]
+    private enum Inputs: Sendable {
+        case complete([TrackingReminder], [ModuleReminderRequest])
+        case unavailable(FoundationState)
     }
 
     private var latest: Inputs?
@@ -50,7 +50,15 @@ actor LocalReminders {
     /// Always supply a complete, committed snapshot for every active profile.
     /// Concurrent edits coalesce. Each waiter learns the final application status.
     func apply(_ requests: [TrackingReminder], modules: [ModuleReminderRequest]) async -> Bool {
-        latest = Inputs(tracking: requests, modules: modules)
+        await enqueue(.complete(requests, modules))
+    }
+
+    func revokeDisabled(in state: FoundationState) async {
+        _ = await enqueue(.unavailable(state))
+    }
+
+    private func enqueue(_ input: Inputs) async -> Bool {
+        latest = input
         if applying { return await withCheckedContinuation { waiting.append($0) } }
         applying = true
         var issue = false
@@ -67,11 +75,19 @@ actor LocalReminders {
     }
 
     private static func update(_ input: Inputs) async throws -> Bool {
+        let center = UNUserNotificationCenter.current()
+        guard case .complete(let tracking, let modules) = input else {
+            if case .unavailable(let state) = input {
+                let pending = await inventory()
+                let remove = try ModuleReminderDelta.disabled(in: state, pending: pending)
+                if !remove.isEmpty { center.removePendingNotificationRequests(withIdentifiers: Array(remove)) }
+            }
+            return true
+        }
         let permitted = await allowed()
         let pending = await inventory()
-        let delta = try ModuleReminderDelta(tracking: input.tracking, modules: input.modules, pending: pending,
+        let delta = try ModuleReminderDelta(tracking: tracking, modules: modules, pending: pending,
                                             allowed: permitted, now: Date())
-        let center = UNUserNotificationCenter.current()
         if !delta.remove.isEmpty { center.removePendingNotificationRequests(withIdentifiers: Array(delta.remove)) }
         var failed = delta.blocked
         var calendar = Calendar(identifier: .gregorian)

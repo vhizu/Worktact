@@ -9,6 +9,33 @@ struct ModuleReminderTests {
 
     private func clock(_ seconds: Double) -> Date { epoch.addingTimeInterval(seconds) }
 
+    @Test func failedReadCanRevokeOnlyDefinitivelyInactiveModuleAlerts() throws {
+        let other = UUID()
+        func pending(_ prefix: String, _ profile: UUID) -> ModuleReminderDelta.Pending {
+            .init(id: prefix + profile.uuidString + ".sample", fire: clock(60), sound: true)
+        }
+        let a = pending(ModuleReminderRequest.workPrefix, owner)
+        let b = pending(ModuleReminderRequest.payPrefix, owner)
+        let c = pending(ModuleReminderRequest.workPrefix, other)
+        let d = pending(ModuleReminderRequest.payPrefix, other)
+        let rows = [a, b, c, d, pending(TrackingReminder.prefix, owner),
+                    pending("foreign.worktact.workspace.", other)]
+        func cancelled(_ modules: Set<Module>, archived: Bool = false) throws -> Set<String> {
+            var value = try state(modules)
+            try value.apply(.save(WorkProfile(id: other, name: "Beta", zone: "UTC")))
+            if archived { try value.apply(.archive(other, true), at: epoch) }
+            return try ModuleReminderDelta.disabled(in: value, pending: rows)
+        }
+        #expect(try cancelled([.workspace, .earnings]).isEmpty)
+        #expect(try cancelled([.workspace, .earnings], archived: true) == [c.id, d.id])
+        #expect(try cancelled([.earnings]) == [a.id, c.id])
+        #expect(try cancelled([.workspace]) == [b.id, d.id])
+        #expect(try cancelled([]) == [a.id, b.id, c.id, d.id])
+        var malformed = try state()
+        malformed.selected = UUID()
+        #expect(throws: StoreFailure.invalid) { try ModuleReminderDelta.disabled(in: malformed, pending: rows) }
+    }
+
     private func state(_ modules: Set<Module> = [.workspace, .earnings, .schedule]) throws -> FoundationState {
         var state = FoundationState()
         try state.apply(.save(WorkProfile(id: owner, name: "SyntheticOwner", zone: "UTC")))

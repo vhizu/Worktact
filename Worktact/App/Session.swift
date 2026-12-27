@@ -108,7 +108,9 @@ final class Session {
                 let issue = await reminders.apply(result.snapshot.reminders, modules: requests)
                 if version == reminderVersion { reminderIssue = issue }
             } catch {
-                if version == reminderVersion { reminderIssue = true }
+                guard version == reminderVersion, state.revision == result.state.revision else { return }
+                reminderIssue = true
+                await reminders.revokeDisabled(in: state)
             }
         }
     }
@@ -141,8 +143,11 @@ final class Session {
     private func reloadProjection() async {
         do { adopt(try await tracker.refreshTracking()) }
         catch {
+            reminderVersion = UUID()
+            reminderIssue = true
             tracking = nil
             failure = trackingMessage(error)
+            await reminders.revokeDisabled(in: state)
         }
     }
 

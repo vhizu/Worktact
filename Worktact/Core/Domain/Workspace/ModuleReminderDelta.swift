@@ -38,6 +38,35 @@ struct ModuleReminderDelta: Equatable, Sendable {
     let replace: [Request]
     let blocked: Bool
 
+    /// A failed read is not an empty schedule. Only revoke module requests
+    /// that are impossible under the last committed profile settings.
+    static func disabled(in state: FoundationState, pending: [Pending]) throws -> Set<String> {
+        try state.validate()
+        let enabled = state.preferences.modules
+        let active = Set(state.active.map(\.id))
+        var remove = Set<String>()
+        for request in pending {
+            let module: Module
+            let prefix: String
+            if request.id.hasPrefix(ModuleReminderRequest.workPrefix) {
+                module = .workspace
+                prefix = ModuleReminderRequest.workPrefix
+            } else if request.id.hasPrefix(ModuleReminderRequest.payPrefix) {
+                module = .earnings
+                prefix = ModuleReminderRequest.payPrefix
+            } else { continue }
+            if !enabled.contains(module) {
+                remove.insert(request.id)
+                continue
+            }
+            let owner = request.id.dropFirst(prefix.count).prefix { $0 != "." }
+            if let id = UUID(uuidString: String(owner)), !active.contains(id) {
+                remove.insert(request.id)
+            }
+        }
+        return remove
+    }
+
     init(
         tracking: [TrackingReminder], modules: [ModuleReminderRequest],
         pending: [Pending], allowed: Bool, now: Date, capacity: Int = 60
