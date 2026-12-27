@@ -256,7 +256,7 @@ private final class WorkspaceJourney {
 
     private func chooseNumber() {
         tap(button("forms.field.type"))
-        tap(button("Число"))
+        selectFieldKind("Число", in: app)
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
     }
 
@@ -485,7 +485,9 @@ private final class WorkspaceJourney {
         } else {
             // The large Dynamic Type layout presents the sections as a menu.
             tap(button("workspace.tabs"))
-            tap(button(name))
+            let action = button(name)
+            visible(action)
+            action.tap()
         }
     }
 

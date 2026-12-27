@@ -133,14 +133,7 @@ private struct FieldEditor {
         tap("forms.template.add")
         enter(name, in: input("Название поля"))
         tap("forms.field.type")
-        // On the SE the last few rows may be below the menu's own scroll edge.
-        let option = button(type)
-        if !option.exists || !option.isHittable {
-            let middle = button("Флажок")
-            if middle.exists && middle.isHittable { middle.swipeUp(velocity: .slow) }
-            XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        }
-        option.tap()
+        selectFieldKind(type, in: app)
         if required {
             let toggle = app.switches["Обязательное поле"].firstMatch
             reveal(toggle)
@@ -353,16 +346,22 @@ private struct FieldEditor {
     func reveal(_ item: XCUIElement, up: Bool = false, inspect: Bool = false, line: UInt = #line) {
         print("Worktact step WorkspaceFieldUITests.swift:\(line)")
         var earlier = up
-        for attempt in 0...8 {
+        for attempt in 0...16 {
             if item.exists {
                 let frame = item.frame
                 if !frame.isEmpty {
                     if frame.midY >= screen.minY + screen.height * 0.14, frame.midY < screen.maxY - 38,
-                       inspect || item.isHittable { return }
+                       inspect || item.isHittable {
+                        if frame.midY < screen.maxY - 125 || button("editor.cancel").exists { return }
+                        let tabs = app.tabBars.firstMatch
+                        if !tabs.exists || frame.midY <= tabs.frame.minY - 8 { return }
+                    }
                     earlier = frame.midY < screen.midY
                 }
+            } else if attempt == 8 {
+                earlier.toggle()
             }
-            guard attempt < 8 else { break }
+            guard attempt < 16 else { break }
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: earlier ? 0.30 : 0.70))
             let end = start.withOffset(CGVector(dx: 0, dy: screen.height * (earlier ? 0.4 : -0.4)))
             start.press(forDuration: 0.05, thenDragTo: end,

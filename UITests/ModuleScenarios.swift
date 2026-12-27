@@ -1,5 +1,37 @@
 import XCTest
 
+/// Scroll inside the open menu, never the sheet behind it. Large text can
+/// leave only the first few choices visible on the smaller simulator.
+@MainActor
+func selectFieldKind(_ title: String, in app: XCUIApplication,
+                     file: StaticString = #filePath, line: UInt = #line) {
+    let choices = ["Строка", "Многострочный текст", "Число", "Флажок", "Один вариант",
+                   "Дата", "Время", "Дата и время", "Фотография"]
+    guard let destination = choices.firstIndex(of: title) else {
+        XCTFail("Unknown field type", file: file, line: line)
+        return
+    }
+    let item = app.buttons[title].firstMatch
+    for _ in 0..<6 {
+        if item.exists && item.isHittable { item.tap(); return }
+        let visible = choices.indices.filter { index in
+            let button = app.buttons[choices[index]].firstMatch
+            return button.exists && button.isHittable
+        }
+        if visible.isEmpty {
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.25))
+            continue
+        }
+        let index = visible[visible.count / 2]
+        let anchor = app.buttons[choices[index]].firstMatch
+        if index == destination { anchor.tap(); return }
+        if index < destination { anchor.swipeUp(velocity: .slow) }
+        else { anchor.swipeDown(velocity: .slow) }
+    }
+    XCTAssertTrue(item.wait(for: \.isHittable, toEqual: true, timeout: 8), file: file, line: line)
+    item.tap()
+}
+
 /// A fresh simulator store per test. Relaunch must preserve its URL, the
 /// launch flags, and all writes made through the app.
 @MainActor private func openModule(_ app: XCUIApplication, work: Bool, restarting: Bool) throws {

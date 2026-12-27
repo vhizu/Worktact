@@ -184,7 +184,6 @@ struct PayHistory: View {
                         }.font(Mono.detail)
                     }
                 }
-                    .accessibilityIdentifier("pay.history.operations")
             }
         }
         if !page.book.timeline.history.isEmpty {

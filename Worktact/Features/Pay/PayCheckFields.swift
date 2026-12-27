@@ -60,7 +60,6 @@ struct PayCheckFields: View {
                 sample.breaks.append(.init(window: .init(start: start, end: min(sample.work.end, start.addingTimeInterval(1800)))))
             }.buttonStyle(.borderless).disabled(sample.work.interval == nil)
         }
-        .accessibilityIdentifier("pay.sample.work")
         DisclosureGroup("Расчётный период примера") {
             Toggle("Задать границы отдельно", isOn: $sample.customPeriod)
             if sample.customPeriod {

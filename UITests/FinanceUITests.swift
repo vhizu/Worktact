@@ -89,7 +89,7 @@ final class FinanceUITests: XCTestCase {
         ui.turnOn("Ночные часы")
         ui.enter("22:00", label: "Начало ночи")
         ui.enter("06:00", label: "Конец ночи")
-        ui.tap("pay.sample.work")
+        ui.tapButton("Работа и перерывы")
         ui.tap("pay.sample.overnight")
         ui.money("pay.estimate.net", "4760.00")
         ui.capture("financeNight")
@@ -262,7 +262,7 @@ final class FinanceCalendarUITests: XCTestCase {
         ui.checkSettlement(forecast: "3000", up: false)
         ui.capture("financeRestored")
         ui.checkEvents(4)
-        ui.tap("pay.history.operations")
+        ui.tapButton("История операций")
         ui.checkNote("Advance")
         ui.capture("financeHistory")
         ui.tap("pay.history.rules")
@@ -345,7 +345,11 @@ private struct FinanceFlow {
     }
 
     func choose(_ control: String, _ option: String, up: Bool = false, line: UInt = #line) {
-        tap(control, up: up, line: line)
+        if control == "pay.system" {
+            tapButton(control, up: up, line: line)
+        } else {
+            tap(control, up: up, line: line)
+        }
         let target = label(option)
         XCTAssertTrue(target.wait(for: \.isHittable, toEqual: true, timeout: 8))
         target.tap()
@@ -432,7 +436,9 @@ private struct FinanceFlow {
     }
 
     func base(_ name: String, rate: String, field: String, line: UInt = #line) {
-        enter(name, id: "pay.base.name", line: line)
+        // The base editor is the only expanded component at this step.
+        // Match the native multiline text control as in the keyboard test.
+        enter(name, label: "Название", line: line)
         enter(rate, label: field, line: line)
     }
 
