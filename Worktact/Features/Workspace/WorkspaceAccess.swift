@@ -5,13 +5,17 @@ import SwiftUI
 @MainActor
 struct WorkspaceAttachments {
     enum Owner { case record(UUID), object(UUID) }
+    let profile: UUID
     let choose: @MainActor (Owner) async -> FormPhotoAccess.Outcome
     let thumbnail: @MainActor (UUID) -> Image?
     var forms: FormPhotoAccess?
 }
 
 typealias WorkspaceSave = @MainActor (WorkspaceChange) async -> LocalizedStringKey?
-typealias WorkspaceExport = @MainActor (JournalQuery, Int) async throws -> Void
+struct WorkspaceExport {
+    let profile: UUID
+    let prepare: @MainActor (JournalQuery, Int) async throws -> Void
+}
 
 extension WorkspaceProblem {
     var message: LocalizedStringKey {

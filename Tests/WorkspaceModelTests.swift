@@ -21,12 +21,13 @@ private actor WorkspaceTestGateway: WorkspaceGateway {
 
     func page(_ query: JournalQuery, after: JournalQuery.Cursor?, generation: Int) async throws -> JournalQuery.Page {
         guard query.profile == profile else { throw JournalIssue.wrongProfile }
-        if query.text == "delayed" {
+        if query.text == "delayed" || (query.text == "lateError" && readBlocked == nil) {
             await withCheckedContinuation { continuation in
                 readBlocked = continuation
                 entered?.resume()
                 entered = nil
             }
+            if query.text == "lateError" { throw JournalIssue.stale }
         }
         let date = Date(timeIntervalSinceReferenceDate: 100)
         let row = try JournalRecord(id: UUID(), draft: JournalDraft(occurred: date, zone: "UTC", title: query.text),
@@ -59,6 +60,41 @@ struct WorkspaceModelTests {
 
     private func snapshot(_ generation: Int) throws -> WorkspaceSnapshot {
         try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt, generation: generation)
+    }
+
+    @Test @MainActor func delayedFailureCannotHideNewerPageOrChangeAnotherProfile() async throws {
+        for switching in [true, false] {
+            let gateway = WorkspaceTestGateway(profile: profile)
+            let model = try WorkspaceModel(snapshot: snapshot(1), gateway: gateway, clock: clock)
+            model.search = "lateError"
+            model.submit(locale: locale)
+            let task = Task { @MainActor in await model.load() }
+            await gateway.waitForRequest()
+            if switching { model.selecting(UUID()) }
+            else { await model.load() }
+            await gateway.release()
+            await task.value
+            #expect(model.readFailure == nil && !model.reading)
+            #expect((model.pages.page == nil) == switching)
+        }
+    }
+
+    @Test @MainActor func civilFiltersSurviveProfileZoneChangesWithoutResettingUnsubmittedSearch() async throws {
+        let gateway = WorkspaceTestGateway(profile: profile)
+        let model = try WorkspaceModel(snapshot: snapshot(1), gateway: gateway, clock: clock)
+        let day = LocalDay(year: 2024, month: 3, day: 10)!
+        let start = try WorkCalendar(timeZone: .gmt).dayInterval(on: day).start
+        var filters = WorkspaceFilters(today: start)
+        filters.useDates = true
+        model.apply(filters, locale: locale)
+        model.search = "draft"
+        model.section = .forms
+        let zone = try #require(TimeZone(identifier: "America/New_York"))
+        model.receive(try WorkspaceSnapshot(profile: profile, profileName: "A", zone: zone, generation: 2))
+        #expect(model.pages.query.range?.seconds == 82_800)
+        #expect(model.pages.query.range?.spans.first?.start == start.addingTimeInterval(5 * 3600))
+        #expect(model.search == "draft" && model.section == .forms)
+        #expect(model.pages.query.text.isEmpty)
     }
 
     @Test @MainActor func latePageCannotOverwriteResultsForAnotherSearch() async throws {
@@ -149,6 +185,23 @@ struct WorkspaceModelTests {
         #expect(issue == .stale)
         let writes = await gateway.writes
         #expect(writes.isEmpty)
+    }
+
+    @Test @MainActor func staleActionsCannotPresentAnotherProfilesOrArchivedContent() throws {
+        let source = try snapshot(3)
+        let gateway = WorkspaceTestGateway(profile: profile)
+        let model = WorkspaceModel(snapshot: source, gateway: gateway, clock: clock)
+        for owner in [UUID(), profile] {
+            let template = try FormTemplate(profileID: owner, schema: .init(title: "A", fields: [
+                FormField(label: "Item", kind: .line)
+            ]))
+            model.newEntry(shift: nil, form: template)
+            #expect(model.sheet == nil && model.notice == .stale)
+            let schema = ChecklistDraft(title: "A", items: [.init(id: UUID(), title: "B", required: false)])
+            let list = try ChecklistTemplate(profile: owner, schema: schema)
+            model.begin(list)
+            #expect(model.sheet == nil && model.notice == .stale)
+        }
     }
 
     @Test @MainActor func quickFormRequiresExactTemplateAndShiftInSameProfile() throws {

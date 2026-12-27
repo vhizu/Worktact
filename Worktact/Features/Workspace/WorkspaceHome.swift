@@ -54,7 +54,10 @@ struct WorkspaceHome: View {
                 }
             }
             switch model.section {
-            case .journal: WorkspaceJournalSections(model: model, export: export)
+            case .journal:
+                WorkspaceJournalSections(model: model, export:
+                    snapshot.profile == model.snapshot.profile && export?.profile == snapshot.profile &&
+                    model.profileActive ? export : nil)
             case .forms: WorkspaceFormSections(model: model)
             case .checklists: WorkspaceChecklistSections(model: model)
             }
@@ -80,7 +83,9 @@ struct WorkspaceHome: View {
         .onChange(of: model.sheet?.id) { _, id in if id == nil { synchronize() } }
         .onChange(of: model.saving) { _, saving in if !saving { synchronize() } }
         .sheet(item: $binding.sheet) { presentation in
-            WorkspaceEditorHost(model: model, presentation: presentation, attachments: attachments)
+            let owner = presentation.snapshot.profile
+            let accessible = snapshot.profile == owner && attachments?.profile == owner && model.profileActive
+            WorkspaceEditorHost(model: model, presentation: presentation, attachments: accessible ? attachments : nil)
         }
         .alert("Ошибка", isPresented: Binding(
             get: { model.notice != nil }, set: { if !$0 { model.notice = nil } }

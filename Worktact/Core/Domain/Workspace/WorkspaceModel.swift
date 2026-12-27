@@ -56,9 +56,13 @@ final class WorkspaceModel {
     let clock: any WorkClock
     private let gateway: any WorkspaceGateway
     private var launched = false
+    private var activeRead: UUID?
+    private var filterFailure: WorkspaceProblem?
+    private var filterZone: TimeZone
 
     init(snapshot: WorkspaceSnapshot, gateway: any WorkspaceGateway, clock: any WorkClock) {
         self.snapshot = snapshot
+        filterZone = snapshot.zone
         self.gateway = gateway
         self.clock = clock
         filters = WorkspaceFilters(today: clock.now())
@@ -90,6 +94,33 @@ final class WorkspaceModel {
 
     func open(_ editor: WorkspaceSheet.Editor) {
         guard profileActive, sheet == nil, !saving else { return }
+        let available: Bool
+        switch editor {
+        case .record(let entry, let shift, let form):
+            if let entry {
+                available = entry.profile == snapshot.profile && !entry.deleted && form == nil
+            } else {
+                available = (form.map { !$0.archived && snapshot.forms.contains($0) } ?? true) &&
+                    (shift.map { key in snapshot.shifts.contains { $0.id == key } } ?? true)
+            }
+        case .run(let run, let creating):
+            if creating {
+                available = snapshot.checklists.contains { !$0.archived && $0.current == run.version }
+            } else {
+                available = snapshot.runs.contains(run)
+            }
+        case .item(let kind, let item):
+            available = item.map { $0.kind == kind && snapshot.catalog.contains($0) } ?? true
+        case .template(let item, _):
+            available = item.map { snapshot.forms.contains($0) } ?? true
+        case .checklist(let item):
+            available = item.map { snapshot.checklists.contains($0) } ?? true
+        case .reminder(let item):
+            available = item.map { snapshot.reminders.contains($0) } ?? true
+        case .filters:
+            available = true
+        }
+        guard available else { notice = .stale; return }
         sheet = WorkspaceSheet(snapshot: snapshot, initial: clock.now(), editor: editor)
     }
 
@@ -102,6 +133,10 @@ final class WorkspaceModel {
     }
 
     func begin(_ list: ChecklistTemplate) {
+        guard profileActive, !list.archived, snapshot.checklists.contains(list) else {
+            notice = .stale
+            return
+        }
         do {
             let key = ChecklistKey(profile: snapshot.profile, template: list.id, source: .manual(UUID()))
             let run = try list.start(key, at: clock.now(), basedOn: list.current.id, existing: nil)
@@ -119,12 +154,36 @@ final class WorkspaceModel {
     /// original draft visible but block writes until its profile is current.
     func selecting(_ profile: UUID) {
         profileActive = profile == snapshot.profile
+        if !profileActive {
+            activeRead = nil
+            reading = false
+        }
     }
 
     private func resetSearchResults() {
-        pages = WorkspacePages(query: pages.query, generation: snapshot.generation)
-        readFailure = nil
+        activeRead = nil
         reading = false
+        do {
+            var revised = filters
+            if revised.useDates, filterZone != snapshot.zone {
+                let old = WorkCalendar(timeZone: filterZone)
+                let next = WorkCalendar(timeZone: snapshot.zone)
+                guard let first = old.localDay(containing: filters.first),
+                      let last = old.localDay(containing: filters.last) else { throw JournalIssue.invalid }
+                revised.first = try next.dayInterval(on: first).start
+                revised.last = try next.dayInterval(on: last).start
+            }
+            let query = try revised.query(in: snapshot, locale: pages.query.locale)
+            filters = revised
+            filterZone = snapshot.zone
+            pages = WorkspacePages(query: query, generation: snapshot.generation)
+            filterFailure = nil
+        } catch {
+            // An archived or unavailable scope must not broaden a search.
+            pages = WorkspacePages(query: pages.query, generation: snapshot.generation)
+            filterFailure = WorkspaceProblem.explain(error)
+        }
+        readFailure = filterFailure
     }
 
     func apply(_ proposed: WorkspaceFilters, locale: Locale) {
@@ -132,6 +191,9 @@ final class WorkspaceModel {
             let query = try proposed.query(in: snapshot, locale: locale)
             pages = WorkspacePages(query: query, generation: snapshot.generation)
             filters = proposed
+            filterZone = snapshot.zone
+            filterFailure = nil
+            activeRead = nil
             search = proposed.text
             readFailure = nil
             reading = false
@@ -161,21 +223,30 @@ final class WorkspaceModel {
     func retry() { pages.reload() }
 
     func load() async {
-        guard profileActive, pages.page == nil else { return }
+        guard profileActive, pages.page == nil, filterFailure == nil else { return }
         let request = pages.request
+        let operation = UUID()
+        activeRead = operation
         reading = true
         readFailure = nil
-        defer { if request == pages.request { reading = false } }
+        defer {
+            if activeRead == operation {
+                reading = false
+                activeRead = nil
+            }
+        }
         do {
             let page = try await gateway.page(pages.query, after: pages.cursor, generation: pages.generation)
             try Task.checkCancellation()
-            guard request == pages.request else { return }
+            guard activeRead == operation, request == pages.request else { return }
             let verified = try await pages.accepting(page, for: request)
             try Task.checkCancellation()
-            guard profileActive, request == pages.request else { return }
+            guard activeRead == operation, profileActive, request == pages.request else { return }
             pages = verified
         } catch {
-            if !Task.isCancelled && request == pages.request { readFailure = WorkspaceProblem.explain(error) }
+            if !Task.isCancelled && activeRead == operation && profileActive && request == pages.request {
+                readFailure = WorkspaceProblem.explain(error)
+            }
         }
     }
 

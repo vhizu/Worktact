@@ -144,20 +144,28 @@ struct WorkspaceJournalSections: View {
         model.submit(locale: locale)
     }
 
-    private func exportCurrent(_ callback: @escaping WorkspaceExport) {
+    private func exportCurrent(_ callback: WorkspaceExport) {
         let request = model.pages
         exporting = true
         Task { @MainActor in
             defer { exporting = false }
-            do { try await callback(request.query, request.generation) }
+            guard model.profileActive, callback.profile == request.query.profile,
+                  model.snapshot.profile == callback.profile,
+                  model.pages.request == request.request else { return }
+            do { try await callback.prepare(request.query, request.generation) }
             catch is CancellationError { return }
-            catch { model.notice = WorkspaceProblem.explain(error) }
+            catch {
+                if model.profileActive && model.pages.request == request.request {
+                    model.notice = WorkspaceProblem.explain(error)
+                }
+            }
         }
     }
 }
 
 private struct WorkspaceJournalRow: View {
     let record: JournalRecord
+    @Environment(\.locale) private var locale
 
     private var heading: Text {
         let draft = record.draft
@@ -182,6 +190,17 @@ private struct WorkspaceJournalRow: View {
             }
             if !draft.text.isEmpty {
                 Text(verbatim: draft.text).lineLimit(2).font(Mono.detail).foregroundStyle(Mono.muted)
+            } else if let form = draft.form, let values = try? FormTable.searchValues(for: form, locale: locale),
+                      !values.isEmpty {
+                Text(verbatim: values.prefix(2).joined(separator: " · "))
+                    .lineLimit(2).font(Mono.detail).foregroundStyle(Mono.muted)
+            }
+            if let downtime = draft.downtime {
+                Label {
+                    Text(Duration.seconds(downtime.seconds),
+                         format: .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+                } icon: { Image(systemName: "pause.circle") }
+                .font(Mono.detail)
             }
             if !draft.attachmentIDs.isEmpty {
                 Label("Есть вложения", systemImage: "paperclip").font(Mono.detail)
