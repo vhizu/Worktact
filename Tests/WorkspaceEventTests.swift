@@ -34,6 +34,31 @@ struct WorkspaceEventTests {
         #expect(tombstone.deleted && tombstone.revision == 2 && tombstone.draft == record.draft)
     }
 
+    @Test func schemaPhotoMustBeOwnedEvenIfTheAnswerIsEmpty() throws {
+        let photo = UUID()
+        let form = try FormTemplate(profileID: owner, schema: FormDraft(title: "A", fields: [
+            FormField(label: "Optional", kind: .photo, initial: .photo(photo))
+        ]))
+        let answer = try form.makeEntry([], basedOn: form.current.id)
+        let draft = JournalDraft(occurred: now, zone: "UTC", title: "A", form: answer)
+        #expect(draft.attachmentIDs.isEmpty)
+        let tests: [WorkspaceChange] = [
+            .form(previous: nil, value: form),
+            .record(id: UUID(), previous: nil, draft: draft)
+        ]
+        for (index, change) in tests.enumerated() {
+            let snapshot = try WorkspaceSnapshot(profile: owner, profileName: "A", zone: .gmt,
+                                                 generation: index, forms: index == 0 ? [] : [form])
+            let context = WorkspaceTransaction(snapshot: snapshot, head: nil, shifts: [], files: [photo])
+            let missing = WorkspaceTransaction(snapshot: snapshot, head: nil, shifts: [], files: [])
+            let event = try context.prepare(change, at: now)
+            #expect(event.value.fileIDs == [photo])
+            try context.verify(event)
+            #expect(throws: JournalIssue.missingLink) { try missing.prepare(change, at: now) }
+            #expect(throws: JournalIssue.missingLink) { try missing.verify(event) }
+        }
+    }
+
     @Test func automaticRunsCheckTheShiftAndDeduplicateBeforeAndAfterArchive() throws {
         let item = ChecklistDraft.Item(id: UUID(), title: "B", required: true)
         let schema = ChecklistDraft(title: "A", items: [item], atShiftStart: true)

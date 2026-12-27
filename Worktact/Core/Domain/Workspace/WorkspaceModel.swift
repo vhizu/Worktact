@@ -202,6 +202,9 @@ final class WorkspaceModel {
     }
 
     func submit(locale: Locale) {
+        // Text search must not reinterpret an invalid original civil date
+        // or clear a missing link. Only the filter editor can replace it.
+        guard filterFailure == nil else { notice = filterFailure; return }
         var next = filters
         next.text = search
         apply(next, locale: locale)

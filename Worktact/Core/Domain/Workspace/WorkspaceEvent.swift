@@ -37,7 +37,9 @@ struct WorkspaceEvent: Codable, Sendable, Equatable, Identifiable {
 
         var fileIDs: Set<UUID> {
             switch self {
-            case .record(let record): Set(record.draft.attachmentIDs)
+            case .record(let record):
+                record.draft.attachmentIDs.union(record.draft.form?.version.defaultPhotoIDs ?? [])
+            case .form(let template): template.current.defaultPhotoIDs
             case .catalog(let item): Set(item.detail.files)
             default: []
             }
@@ -58,6 +60,17 @@ struct WorkspaceEvent: Codable, Sendable, Equatable, Identifiable {
     let number: Int
     let recorded: Date
     let value: Revision
+}
+
+extension FormVersion {
+    /// Defaults belong to the immutable schema even when the answer is
+    /// omitted or was explicitly cleared. Do not count them as answers.
+    var defaultPhotoIDs: Set<UUID> {
+        Set(schema.fields.compactMap {
+            if case .photo(let id) = $0.initial { return id }
+            return nil
+        })
+    }
 }
 
 extension ChecklistKey {

@@ -97,6 +97,26 @@ struct WorkspaceModelTests {
         #expect(model.pages.query.text.isEmpty)
     }
 
+    @Test @MainActor func missingCivilDayCannotBeReplacedBySubmittingText() async throws {
+        let gateway = WorkspaceTestGateway(profile: profile)
+        let model = try WorkspaceModel(snapshot: snapshot(1), gateway: gateway, clock: clock)
+        let skipped = LocalDay(year: 2011, month: 12, day: 30)!
+        let morning = try WorkCalendar(timeZone: .gmt).dayInterval(on: skipped).start
+        var filters = WorkspaceFilters(today: morning.addingTimeInterval(43_200))
+        filters.useDates = true
+        model.apply(filters, locale: locale)
+        let zone = try #require(TimeZone(identifier: "Pacific/Apia"))
+        model.receive(try WorkspaceSnapshot(profile: profile, profileName: "A", zone: zone, generation: 2))
+        model.search = "new"
+        model.submit(locale: locale)
+        await model.load()
+        #expect(model.pages.page == nil && model.readFailure != nil)
+        #expect(model.filters == filters && model.search == "new")
+        filters.useDates = false
+        model.apply(filters, locale: locale)
+        #expect(model.readFailure == nil)
+    }
+
     @Test @MainActor func latePageCannotOverwriteResultsForAnotherSearch() async throws {
         let gateway = WorkspaceTestGateway(profile: profile)
         let model = try WorkspaceModel(snapshot: snapshot(1), gateway: gateway, clock: clock)
