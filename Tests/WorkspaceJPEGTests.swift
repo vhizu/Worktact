@@ -6,6 +6,71 @@ import UniformTypeIdentifiers
 @testable import Worktact
 
 struct WorkspaceJPEGTests {
+    @Test func protectedPhotoRoundTripKeepsTheOriginalOwnerAndRejectsUncleanSources() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let destination = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: destination)
+        }
+        let store = LocalRepository(root: root)
+        _ = try await store.open()
+        let owner = WorkProfile(name: "A", zone: "UTC")
+        let peer = WorkProfile(name: "B", zone: "UTC")
+        let created = try await store.commit(.save(owner), revision: 0)
+        let selected = try await store.commit(.save(peer), revision: created.revision)
+        var preferences = selected.preferences
+        preferences.modules = [.workspace]
+        let initial = try await store.commit(.configure(preferences), revision: selected.revision)
+        let raw = try syntheticSource(pixels())
+        let normalized = try await WorkspaceJPEG.prepare(raw)
+        let data = try await WorkspaceJPEG.encode(normalized, turns: 1).data
+        let file = UUID()
+        let draft = JournalDraft(occurred: .now, zone: "UTC", title: "Photo", files: [file])
+        let change = WorkspaceChange.record(id: UUID(), previous: nil, draft: draft)
+        await #expect(throws: (any Error).self) {
+            try await store.saveWorkspace(change, owner: owner.id, generation: initial.revision, staged: [file: raw])
+        }
+        let saved = try await store.saveWorkspace(change, owner: owner.id, generation: initial.revision,
+                                                   staged: [file: data, UUID(): raw])
+        #expect(saved.added == [file])
+        let frozen = try await store.commit(.archive(owner.id, true), revision: saved.state.revision)
+        let backup = try await store.export()
+        let target = LocalRepository(root: destination)
+        _ = try await target.open()
+        let preview = try await target.report(backup)
+        #expect(preview.tracking.photos == 1 && preview.state == frozen)
+        let restored = try await target.restore(backup, revision: 0)
+        let same = try await target.restore(backup, revision: restored.revision)
+        #expect(same == restored)
+        let reopened = LocalRepository(root: destination)
+        _ = try await reopened.open()
+        let old = try await reopened.workspace(owner.id)
+        let bytes = try await reopened.photo(owner.id, id: file)
+        let other = try await reopened.photo(peer.id, id: file)
+        #expect(old.archived && bytes == data && other == nil)
+        let clean = try #require(bytes)
+        let image = try await WorkspaceJPEG.prepare(clean)
+        #expect(image.width == 64 && image.height == 32)
+        let folder = destination.appending(path: "Attachments")
+        let paths = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        #expect(paths.filter { $0.pathExtension == "pending" }.isEmpty)
+        let files = paths.filter { $0.pathExtension == "jpg" }
+        #expect(files.count == 1)
+        for url in files {
+            let stored = try Data(contentsOf: url)
+            #expect(stored == data && stored.range(of: Data("SyntheticCamera".utf8)) == nil)
+            let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            #expect(info.isRegularFile == true && info.isSymbolicLink != true)
+            try WorkspaceJPEG.validate(stored)
+            var corrupt = stored
+            corrupt[0] ^= 1
+            try corrupt.write(to: url, options: [.atomic, .completeFileProtection])
+            await #expect(throws: StoreFailure.damaged) { try await reopened.photo(owner.id, id: file) }
+            await #expect(throws: (any Error).self) { try await reopened.export() }
+        }
+    }
+
     @Test func importedFileIsReadOnlyWithinTheInputBudget() throws {
         let path = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let bytes = try syntheticSource(pixels())

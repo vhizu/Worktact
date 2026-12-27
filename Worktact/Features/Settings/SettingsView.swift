@@ -12,6 +12,7 @@ struct SettingsView: View {
                     MonoRow(title: Text("Профили"), symbol: "briefcase",
                             detail: session.state.current.map { Text(verbatim: $0.name) })
                 }
+                .accessibilityIdentifier("settings.profiles")
             }
             Section {
                 ForEach(Module.allCases, id: \.self) { module in

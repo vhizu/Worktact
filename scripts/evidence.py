@@ -21,7 +21,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'financeHourly', 'financeReceipt', 'financeSalary', 'financeEffective', 'financeRestored', 'financeHistory',
            'financeFutureReplacement', 'financeFutureWithdrawal',
            'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsRevision', 'wsDone', 'wsOld',
-           'wsFilter', 'wsExport', 'wsRepeat')
+           'wsFilter', 'wsExport', 'wsRepeat', 'wsArchive', 'wsArchivedEntry')
 exported = set()
 for test in json.loads((base / 'manifest.json').read_text()):
     for item in test['attachments']:

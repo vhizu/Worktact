@@ -3,6 +3,21 @@ import XCTest
 /// The host supplies one isolated synthetic profile and the same database on relaunch.
 final class WorkspaceUITests: XCTestCase {
     @MainActor
+    func testWorkspaceArchiveKeepsItsOwnerAcrossRestartAndCannotEdit() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString, "-ArchiveScenario",
+                               "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Работа"].waitForExistence(timeout: 25))
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 20))
+        app.launch()
+        let flow = WorkspaceJourney(app: app, test: self)
+        flow.openArchive()
+    }
+
+    @MainActor
     func testWorkspaceWorkflow() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -42,6 +57,31 @@ private final class WorkspaceJourney {
     init(app: XCUIApplication, test: WorkspaceUITests) {
         self.app = app
         self.test = test
+    }
+
+    func openArchive() {
+        let more = app.tabBars.buttons["Ещё"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 25))
+        tap(more)
+        tap(button("settings.profiles"))
+        let owner = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Sample A")).firstMatch
+        tap(owner)
+        tap(button("profiles.archive.workspace"))
+        let catalog = button("workspace.archive.catalog")
+        XCTAssertTrue(catalog.waitForExistence(timeout: 15))
+        XCTAssertFalse(button("workspace.new").exists)
+        capture("wsArchive")
+        tap(row("Archive sample"))
+        let detail = app.staticTexts["Sample detail"].firstMatch
+        XCTAssertTrue(detail.waitForExistence(timeout: 8))
+        reveal(detail, inspect: true)
+        XCTAssertFalse(save.exists)
+        capture("wsArchivedEntry")
+        let displayed = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@ OR value == %@", "Sample A", "Sample A"
+        )).firstMatch
+        reveal(displayed, inspect: true)
+        XCTAssertFalse(app.staticTexts["Sample B"].firstMatch.exists)
     }
 
     func buildAndPreview() throws {
