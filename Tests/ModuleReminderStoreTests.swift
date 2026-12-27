@@ -52,6 +52,58 @@ struct ModuleReminderStoreTests {
         #expect(final.runs.filter { $0.version.id == updated.current.id }.count == 1)
     }
 
+    @Test func movingAStartLaterDoesNotReactivateACompletedListOrItsTap() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root, clock: Fixed(seconds: 0))
+        let user = WorkProfile(name: "A", zone: "UTC")
+        _ = try await store.open()
+        let initial = try await store.commit(.save(user), revision: 0)
+        let enabled = try await store.commit(.configure(Preferences(modules: [.workspace])), revision: initial.revision)
+        let list = try ChecklistTemplate(profile: user.id, schema: ChecklistDraft(
+            title: "List", items: [.init(id: UUID(), title: "Step", required: false)], atShiftStart: true))
+        let saved = try await store.saveWorkspace(.checklist(previous: nil, value: list),
+            owner: user.id, generation: enabled.revision, staged: [:])
+        let rule = WorkspaceReminder.Rule(id: UUID(), profile: user.id, enabled: true,
+                                          destination: .checklist(list.id), timing: .beforeEnd(seconds: 0))
+        _ = try await store.saveWorkspace(.reminder(previous: nil, value: rule),
+            owner: user.id, generation: saved.state.revision, staged: [:])
+        let ready = try await store.refreshTracking()
+        let policy = try #require(ready.snapshot.policies[user.id])
+        var settings = policy.reminders
+        settings.modules = .init(checklists: true)
+        let configured = try await store.perform(.init(policy: policy, operation: .settings(policy.breaks, settings)),
+                                                 revision: ready.state.revision)
+        let updated = try #require(configured.snapshot.policies[user.id])
+        let start = TrackingOperation.start(plan: nil, at: nil, until: Fixed(seconds: 600).now())
+        let live = try await store.perform(.init(policy: updated, operation: start), revision: configured.state.revision)
+        let projected = try await store.reminderPlan(live, respondingTo: nil)
+        let notice = try #require(projected.batch.requests.first { $0.kind == .checklist })
+        let running = LocalRepository(root: root, clock: Fixed(seconds: 300))
+        _ = try await running.open()
+        let snapshot = try await running.workspace(user.id)
+        let original = try #require(snapshot.runs.first)
+        var completed = original
+        try completed.apply(.complete, to: original.id, revision: 0, at: Fixed(seconds: 300).now())
+        _ = try await running.saveWorkspace(.run(previous: original, value: completed),
+            owner: user.id, generation: snapshot.generation, staged: [:])
+        let before = try await running.refreshTracking()
+        let prior = try await running.reminderPlan(before, respondingTo: nil)
+        #expect(prior.batch.requests.isEmpty)
+        let fact = try #require(before.snapshot.shifts.first)
+        let edit = TrackingOperation.edit(ShiftTarget(fact), .startAt(Fixed(seconds: 100).now()))
+        let corrected = try await running.perform(.init(policy: updated, operation: edit), revision: before.state.revision)
+        let plan = try await running.reminderPlan(corrected, respondingTo: nil)
+        #expect(plan.batch.requests.isEmpty)
+        let savedRuns = try await running.workspace(user.id).runs
+        #expect(savedRuns == [completed])
+        let after = LocalRepository(root: root, clock: Fixed(seconds: 600))
+        _ = try await after.open()
+        let latest = try await after.refreshTracking()
+        let routing = try await after.reminderPlan(latest, respondingTo: notice.tap)
+        #expect(routing.route == nil)
+    }
+
     @Test func bothSimultaneousShiftEndsCanReopenTheirFormsAndLists() async throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

@@ -88,11 +88,16 @@ struct WorkspaceLedger {
         return try query.page(from: records, generation: published ?? expected, after: cursor, limit: limit, scanLimit: scan)
     }
 
-    /// Runs may be restricted to a time window plus any specific run being
-    /// edited. Records are never joined into the editor catalog.
+    /// Resolve only the run identities needed by an editor, history page or
+    /// notification projection. Records are never joined into the catalog.
+    enum Scope {
+        case edit(ChecklistKey?)
+        case page(including: ChecklistKey?)
+        case reminders(shifts: Set<UUID>)
+    }
+
     func snapshot(profile: WorkProfile, shifts: [WorkspaceShift], suggested: UUID?,
-                  since: Date, including run: ChecklistKey? = nil, published: Int? = nil,
-                  firstPageOnly: Bool = false) throws -> WorkspaceSnapshot {
+                  scope: Scope, published: Int? = nil) throws -> WorkspaceSnapshot {
         guard let zone = TimeZone(identifier: profile.zone) else { throw StoreFailure.invalid }
         var catalog = [JournalItem]()
         var forms = [FormTemplate]()
@@ -100,25 +105,41 @@ struct WorkspaceLedger {
         var runs = [ChecklistRun]()
         var reminders = [WorkspaceReminder.Rule]()
         let rows: [Row]
-        if firstPageOnly {
-            guard let published else { throw StoreFailure.invalid }
+        switch scope {
+        case .reminders(let reminderShifts):
+            // Shifting the beginning of a fact leaves its linked runs intact.
+            // Include completed rows even when their creation predates the
+            // corrected beginning, without loading unrelated past occurrences.
+            var relevant = try Row.fetchAll(db, sql: """
+                SELECT kind,target FROM workspaceHead WHERE profile=? AND kind IN ('form','checklist','reminder')
+                ORDER BY kind,occurred DESC,target
+                """, arguments: [profile.id])
+            for shift in reminderShifts {
+                try Task.checkCancellation()
+                relevant += try Row.fetchAll(db, sql: """
+                    SELECT kind,target FROM workspaceHead WHERE profile=? AND kind='run' AND shift=?
+                    """, arguments: [profile.id, shift])
+            }
+            rows = relevant
+        case .page(let run), .edit(let run):
             rows = try Row.fetchAll(db, sql: """
                 SELECT kind,target FROM workspaceHead WHERE profile=? AND kind IN ('catalog','form','checklist','reminder')
                 ORDER BY kind,occurred DESC,target
                 """, arguments: [profile.id])
-            runs = try runPage(profile.id, generation: published, group: .all, after: nil).rows
-            if let run, !runs.contains(where: { $0.id == run }),
+            if case .page = scope {
+                guard let published else { throw StoreFailure.invalid }
+                runs = try runPage(profile.id, generation: published, group: .all, after: nil).rows
+            }
+            // Replay checks exactly the previous identity, regardless of how
+            // many unrelated lists are still open elsewhere in this profile.
+            if let run, !runs.contains(where: { $0.id.storageKey == run.storageKey }),
                case .run(let value)? = try head(profile: profile.id, kind: "run", target: run.storageKey) {
-                guard value.id == run else { throw StoreFailure.damaged }
                 runs.append(value)
             }
-        } else {
-            rows = try Row.fetchAll(db, sql: """
-                SELECT kind,target FROM workspaceHead WHERE profile=? AND (
-                    kind IN ('catalog','form','checklist','reminder') OR
-                    (kind='run' AND (occurred>=? OR target=? OR archived=0)))
-                ORDER BY kind,occurred DESC,target
-                """, arguments: [profile.id, since.timeIntervalSinceReferenceDate, run?.storageKey])
+            if case .page = scope, let run,
+               runs.contains(where: { $0.id.storageKey == run.storageKey && $0.id != run }) {
+                throw JournalIssue.stale
+            }
         }
         for row in rows {
             try Task.checkCancellation()

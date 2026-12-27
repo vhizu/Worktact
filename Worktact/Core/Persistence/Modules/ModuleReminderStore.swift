@@ -46,9 +46,10 @@ extension LocalRepository: ModuleReminderStorage {
                             periods: tracking.periods, conflicts: tracking.conflicts, reminders: tracking.reminders,
                             asOf: tracking.asOf, refreshAt: tracking.refreshAt)
                     }
-                    let since = replay.shifts.lazy.filter { $0.profile == id }.compactMap { $0.phase.start }.min() ?? tracking.asOf
+                    let linked = Set(replay.shifts.lazy.filter { $0.profile == id }.map(\.id))
                     workspaces[id] = try WorkspaceLedger(db: db).snapshot(
-                        profile: profile, shifts: [], suggested: nil, since: since, published: state.revision)
+                        profile: profile, shifts: [], suggested: nil,
+                        scope: .reminders(shifts: linked), published: state.revision)
                 }
             }
             let batch = try ModuleReminders.project(state: state, tracking: tracking, workspaces: workspaces,

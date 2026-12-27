@@ -94,8 +94,8 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
         for id in [suggested, linked].compactMap({ $0 }) where !choices.contains(where: { $0.id == id }) {
             choices.append(try ledger.choice(profile.id, id: id))
         }
-        return try ledger.snapshot(profile: profile, shifts: choices, suggested: suggested, since: now,
-                                   including: included, published: state.revision, firstPageOnly: true)
+        return try ledger.snapshot(profile: profile, shifts: choices, suggested: suggested,
+                                   scope: .page(including: included), published: state.revision)
     }
 
     func workspace(_ owner: UUID) throws -> WorkspaceSnapshot {

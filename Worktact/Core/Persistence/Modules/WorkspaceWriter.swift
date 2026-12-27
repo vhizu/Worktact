@@ -117,8 +117,8 @@ struct WorkspaceWriter {
             guard try Int.fetchOne(ledger.db, sql: "SELECT 1 FROM workspacePhoto WHERE id=? AND profile=?",
                                    arguments: [id, profile.id]) == 1 else { throw JournalIssue.missingLink }
         }
-        let snapshot = try ledger.snapshot(profile: profile, shifts: shifts, suggested: nil, since: now,
-                                           including: links.run)
+        let snapshot = try ledger.snapshot(profile: profile, shifts: shifts, suggested: nil,
+                                           scope: .edit(links.run))
         return WorkspaceTransaction(snapshot: snapshot, head: head, shifts: Set(shifts.map(\.id)), files: links.files)
     }
 }

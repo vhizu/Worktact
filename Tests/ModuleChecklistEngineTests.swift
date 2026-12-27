@@ -64,7 +64,16 @@ struct ModuleChecklistEngineTests {
     }
 
     private func runs(_ owner: WorkProfile, in db: Database) throws -> [ChecklistRun] {
-        try WorkspaceLedger(db: db).snapshot(profile: owner, shifts: [], suggested: nil, since: .distantPast).runs
+        let ledger = WorkspaceLedger(db: db)
+        let generation = try ledger.generation(owner.id)
+        var result: [ChecklistRun] = []
+        var cursor: WorkspaceHistoryPosition?
+        repeat {
+            let page = try ledger.runPage(owner.id, generation: generation, group: .all, after: cursor)
+            result += page.rows
+            cursor = page.next
+        } while cursor != nil
+        return result
     }
 
     private func plan(_ hour: Int, minute: Int = 0, zone: String = "UTC",
