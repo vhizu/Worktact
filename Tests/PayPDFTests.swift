@@ -4,6 +4,44 @@ import Testing
 @testable import Worktact
 
 struct PayPDFTests {
+    @Test @MainActor func revisedScheduleMatchesVisibleEarningsAndReceiptInPDF() async throws {
+        let source = try PayScheduleFixture()
+        var ledger = source.book
+        try ledger.append(source.edit(source.page(ledger)))
+        let page = try source.page(ledger)
+        let screen = try await PayScreen.prepare(page)
+        let totals = try #require(screen.value?.actual.settlement)
+        #expect(totals.gross?.amount.decimal == 720 && totals.paid.amount.decimal == 350)
+        #expect(totals.balance?.amount.decimal == 370)
+        let report = try page.report()
+        let data = try PayPDF.render(report)
+        let pdf = try #require(PDFDocument(data: data))
+        let rendered = try #require(pdf.string)
+        let numbers = rendered.split(whereSeparator: { !$0.isNumber }).map(String.init)
+        for value in ["720", "350", "370", "20"] {
+            #expect(numbers.contains(value))
+        }
+        for label in ["Synthetic", "RUB", "Bonus", "Receipt", "02:00:00.000",
+                      String(localized: "Факт"), String(localized: "Итоговый прогноз")] {
+            #expect(rendered.contains(label))
+        }
+        #expect(!rendered.contains(source.profile.id.uuidString))
+        #expect(!rendered.contains(source.bucket.id.uuidString))
+        #expect(!rendered.contains(source.calendar.id.uuidString))
+        for index in 0..<pdf.pageCount {
+            let sheet = try #require(pdf.page(at: index))
+            let box = sheet.bounds(for: .mediaBox)
+            #expect(box.width == 595 && box.height == 842)
+            for offset in 0..<sheet.numberOfCharacters {
+                let bounds = sheet.characterBounds(at: offset)
+                if !bounds.isEmpty && !box.contains(bounds) {
+                    Issue.record("PDF contains text outside the media box")
+                    break
+                }
+            }
+        }
+    }
+
     @Test @MainActor func multipageStatementKeepsTheLastLineAndRepeatedClockOffsets() throws {
         let profile = UUID()
         let first = LocalDay(year: 2024, month: 11, day: 3)!
