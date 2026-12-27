@@ -17,6 +17,9 @@ struct WorkspaceRecordSheet: View {
     @State private var selectedTemplate: FormTemplate?
     @State private var opened = false
     @State private var capture: Capture?
+    @State private var transfer: WorkspaceFormTransfer?
+    @State private var transferred = false
+    @State private var transferFailure: LocalizedStringKey?
     @State private var picking = false
     @State private var deleting = false
     @State private var askDelete = false
@@ -73,6 +76,17 @@ struct WorkspaceRecordSheet: View {
             FormEntrySheet(profileName: snapshot.profileName, zone: draft.zone, source: target.source,
                            locale: locale, photos: attachments?.forms, save: acceptForm)
         }
+        .sheet(item: $transfer, onDismiss: {
+            if transferred { dismiss() }
+        }) { review in
+            WorkspaceTransferSheet(review: review, profileName: snapshot.profileName, zone: draft.zone,
+                                   photos: attachments?.forms) { change in
+                guard !changed, !deleting, !picking else { return WorkspaceProblem.stale.message }
+                let failure = await save(change)
+                transferred = failure == nil
+                return failure
+            }
+        }
         .task {
             guard !opened, let selectedTemplate else { return }
             opened = true
@@ -103,6 +117,22 @@ struct WorkspaceRecordSheet: View {
                 LabeledContent("Версия формы") { Text(entry.version.number, format: .number) }
                 if draft.original?.draft.form == nil {
                     Button("Убрать форму", role: .destructive) { askRemoveForm = true }
+                } else if let previous = draft.original, !snapshot.archived,
+                          let target = snapshot.forms.first(where: { $0.id == entry.version.templateID }),
+                          !target.archived, target.current.number > entry.version.number {
+                    Button("Перенести в новую версию", systemImage: "arrow.right.circle") {
+                        guard !changed else { return }
+                        do {
+                            transferFailure = nil
+                            transfer = try WorkspaceFormTransfer(previous: previous, target: target)
+                        } catch { transferFailure = WorkspaceProblem.explain(error).message }
+                    }
+                    .accessibilityIdentifier("workspace.record.migrate")
+                    .disabled(changed)
+                    if changed {
+                        Text("Перед переносом сохраните изменения записи или отмените их.").font(Mono.detail)
+                    }
+                    if let transferFailure { MonoNotice(.error, transferFailure) }
                 }
             } else if let selectedTemplate {
                 Button {

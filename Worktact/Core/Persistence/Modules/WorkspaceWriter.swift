@@ -23,6 +23,10 @@ struct WorkspaceWriter {
                 record = id
                 shift = draft.shift
                 files = draft.attachmentIDs.union(draft.form?.version.defaultPhotoIDs ?? [])
+            case .migrate(let previous, _, let entry):
+                var updated = previous.draft
+                updated.form = entry
+                self = Links(.record(id: previous.id, previous: previous, draft: updated))
             case .delete(let previous): self = Links(WorkspaceEvent.Revision.record(previous))
             case .catalog(_, let item): files = Set(item.detail.files)
             case .form(_, let template): files = template.current.defaultPhotoIDs
@@ -53,7 +57,8 @@ struct WorkspaceWriter {
         guard event.value.fileIDs == links.files else { throw JournalIssue.missingLink }
         let previous: Set<UUID>
         switch change {
-        case .record(_, let row?, _), .delete(let row): previous = WorkspaceEvent.Revision.record(row).fileIDs
+        case .record(_, let row?, _), .migrate(let row, _, _), .delete(let row):
+            previous = WorkspaceEvent.Revision.record(row).fileIDs
         case .form(let form?, _): previous = form.current.defaultPhotoIDs
         case .catalog(let item?, _): previous = Set(item.detail.files)
         default: previous = []

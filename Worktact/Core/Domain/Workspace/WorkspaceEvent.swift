@@ -63,6 +63,23 @@ struct WorkspaceEvent: Codable, Sendable, Equatable, Identifiable {
     let number: Int
     let recorded: Date
     let value: Revision
+
+    // Optional for backward compatibility. Only a transfer can set this.
+    // Replaying it requires the same prior head and the same published target.
+    struct Migration: Codable, Sendable, Equatable {
+        let from: UUID
+        let to: UUID
+    }
+    let migration: Migration?
+
+    init(id: UUID, profile: UUID, number: Int, recorded: Date, value: Revision, migration: Migration? = nil) {
+        self.id = id
+        self.profile = profile
+        self.number = number
+        self.recorded = recorded
+        self.value = value
+        self.migration = migration
+    }
 }
 
 extension FormVersion {
@@ -118,6 +135,12 @@ struct WorkspaceTransaction: Sendable {
             } else {
                 value = .record(try JournalRecord(id: key, draft: draft, now: now, in: links))
             }
+        case .migrate(let previous, let confirmedVersion, let entry):
+            guard previous == head, let old = previous.draft.form else { throw JournalIssue.stale }
+            let updated = try previous.applying(.migrate(confirmedVersion: confirmedVersion, entry: entry),
+                                                expected: previous.revision, confirmed: true, now: now, in: links)
+            return try event(.record(updated), at: now, id: id,
+                             migration: .init(from: old.version.id, to: confirmedVersion))
         case .delete(let previous):
             guard previous == head else { throw JournalIssue.stale }
             value = .record(try previous.applying(.delete, expected: previous.revision, confirmed: true,
@@ -141,13 +164,14 @@ struct WorkspaceTransaction: Sendable {
         return try event(value, at: now, id: id)
     }
 
-    private func event(_ value: WorkspaceEvent.Revision, at now: Date, id: UUID) throws -> WorkspaceEvent {
+    private func event(_ value: WorkspaceEvent.Revision, at now: Date, id: UUID,
+                       migration: WorkspaceEvent.Migration? = nil) throws -> WorkspaceEvent {
         guard snapshot.generation < Int.max, WorkCalendar(timeZone: .gmt).localDay(containing: now) != nil
         else { throw JournalIssue.invalid }
         if let shift = value.shiftID, !shifts.contains(shift) { throw JournalIssue.missingLink }
         guard files.isSuperset(of: value.fileIDs) else { throw JournalIssue.missingLink }
         return WorkspaceEvent(id: id, profile: snapshot.profile, number: snapshot.generation + 1,
-                              recorded: now, value: value)
+                              recorded: now, value: value, migration: migration)
     }
 
     private func check(_ run: ChecklistRun, after prior: ChecklistRun?, now: Date) throws {
@@ -176,7 +200,11 @@ struct WorkspaceTransaction: Sendable {
         let change: WorkspaceChange
         switch saved.value {
         case .record(let row):
-            if row.deleted {
+            if let confirmation = saved.migration {
+                guard let head, let entry = row.draft.form, head.draft.form?.version.id == confirmation.from,
+                      entry.version.id == confirmation.to, !row.deleted else { throw JournalIssue.stale }
+                change = .migrate(previous: head, confirmedVersion: confirmation.to, entry: entry)
+            } else if row.deleted {
                 guard let head else { throw JournalIssue.stale }
                 change = .delete(head)
             } else {

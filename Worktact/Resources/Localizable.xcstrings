@@ -1,6 +1,176 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Перенести в новую версию": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести в новую версию"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to New Version"
+          }
+        }
+      }
+    },
+    "Перед переносом сохраните изменения записи или отмените их.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед переносом сохраните изменения записи или отмените их."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save or discard your changes before moving this entry."
+          }
+        }
+      }
+    },
+    "Перенос записи": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенос записи"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Entry"
+          }
+        }
+      }
+    },
+    "Название новой версии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название новой версии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New version name"
+          }
+        }
+      }
+    },
+    "Перенос затронет только эту запись. Прежняя версия останется в истории.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенос затронет только эту запись. Прежняя версия останется в истории."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only this entry will move. Its previous version will remain in the history."
+          }
+        }
+      }
+    },
+    "Эти значения нельзя перенести без потерь. Проверьте типы полей, единицы измерения и ограничения новой версии.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эти значения нельзя перенести без потерь. Проверьте типы полей, единицы измерения и ограничения новой версии."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moving these answers would lose data. Check the new version’s field types, units and limits."
+          }
+        }
+      }
+    },
+    "Заполненные значения сохранятся. Пустые поля не заполняются автоматически.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заполненные значения сохранятся. Пустые поля не заполняются автоматически."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Existing answers will be kept. Empty fields will stay blank until you fill them in."
+          }
+        }
+      }
+    },
+    "Прежнее название": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прежнее название"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous name"
+          }
+        }
+      }
+    },
+    "Прежний вариант": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прежний вариант"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous choice"
+          }
+        }
+      }
+    },
+    "Подтверждаю перенос в новую версию": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтверждаю перенос в новую версию"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm moving this entry to the new version"
+          }
+        }
+      }
+    },
     "Измените условия или порядок совмещения доплат перед сохранением.": {
       "extractionState": "manual",
       "localizations": {

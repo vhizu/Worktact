@@ -1,0 +1,102 @@
+import SwiftUI
+
+/// Transfer only the persisted form. Nothing is written until the user has
+/// verified the target and saved this sheet. The regular editor stays pinned.
+struct WorkspaceTransferSheet: View {
+    @State private var draft: WorkspaceFormTransfer
+    @State private var picking: UUID?
+    private let profileName: String
+    private let zone: TimeZone
+    private let photos: FormPhotoAccess?
+    private let save: WorkspaceSave
+
+    init(review: WorkspaceFormTransfer, profileName: String, zone: TimeZone, photos: FormPhotoAccess?,
+         save: @escaping WorkspaceSave) {
+        _draft = State(initialValue: review)
+        self.profileName = profileName
+        self.zone = zone
+        self.photos = photos
+        self.save = save
+    }
+
+    var body: some View {
+        MonoEditorSheet("Перенос записи", hasChanges: draft.modified,
+                        isValid: draft.ready && picking == nil,
+                        keyboardDone: { workspaceDismissKeyboard() }, save: commit) {
+            Section {
+                LabeledContent("Профиль") { Text(verbatim: profileName) }
+                LabeledContent("Исходный шаблон") { Text(verbatim: draft.source.version.schema.title) }
+                LabeledContent("Исходная версия") { Text(draft.source.version.number, format: .number) }
+                LabeledContent("Название новой версии") { Text(verbatim: draft.target.current.schema.title) }
+                LabeledContent("Новая версия") { Text(draft.target.current.number, format: .number) }
+                Text("Перенос затронет только эту запись. Прежняя версия останется в истории.")
+            }
+            if draft.incompatible.isEmpty {
+                compatible
+            } else {
+                Section {
+                    MonoWarning("Эти значения нельзя перенести без потерь. Проверьте типы полей, единицы измерения и ограничения новой версии.")
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("workspace.transfer.incompatible")
+                    ForEach(draft.incompatible) { field in
+                        Text(verbatim: field.label).font(Mono.action)
+                        if let value = draft.retained[field.id] {
+                            WorkspaceStoredValue(field: field, value: value, reader: nil, photos: photos)
+                        }
+                    }
+                }
+            }
+        }
+        .disabled(picking != nil)
+        .interactiveDismissDisabled(draft.modified || picking != nil)
+    }
+
+    @ViewBuilder private var compatible: some View {
+        Section {
+            Text("Заполненные значения сохранятся. Пустые поля не заполняются автоматически.")
+        }
+        ForEach(draft.target.current.schema.fields) { field in
+            Section {
+                Text(verbatim: field.label).font(Mono.action).accessibilityAddTraits(.isHeader)
+                if let original = draft.originals[field.id], original.label != field.label {
+                    LabeledContent("Прежнее название") { Text(verbatim: original.label) }
+                }
+                if let value = draft.retained[field.id] {
+                    if let original = draft.originals[field.id],
+                       case .choice(let selected) = value, case .choice(let old) = original.kind,
+                       case .choice(let options) = field.kind,
+                       let before = old.first(where: { $0.id == selected }),
+                       before.label != options.first(where: { $0.id == selected })?.label {
+                        LabeledContent("Прежний вариант") { Text(verbatim: before.label) }
+                    }
+                    WorkspaceStoredValue(field: field, value: value, reader: nil, photos: photos)
+                } else {
+                    if field.required { Text("Обязательное поле").font(Mono.detail.weight(.semibold)) }
+                    if !field.hint.isEmpty { Text(verbatim: field.hint).font(Mono.detail) }
+                    FormValueControl(field: field, input: Binding(
+                        get: { draft[field.id] }, set: { draft[field.id] = $0 }
+                    ), zone: zone, purpose: .entry, photos: photos, picking: $picking)
+                    if let issue = draft.issues[field.id], issue != .missing || draft[field.id] != .missing {
+                        MonoNotice(.error, issue.message)
+                    }
+                }
+            }
+        }
+        Section {
+            if !draft.issues.isEmpty {
+                LabeledContent("Полей для проверки") { Text(draft.issues.count, format: .number) }
+            }
+            Toggle("Подтверждаю перенос в новую версию", isOn: Binding(
+                get: { draft.ready }, set: { draft.confirm($0) }
+            ))
+            .accessibilityIdentifier("workspace.transfer.confirm")
+            .disabled(!draft.canConfirm)
+        }
+    }
+
+    private func commit() async -> LocalizedStringKey? {
+        guard picking == nil, draft.ready else { return WorkspaceProblem.invalid.message }
+        do { return await save(try draft.change()) }
+        catch { return WorkspaceProblem.explain(error).message }
+    }
+}

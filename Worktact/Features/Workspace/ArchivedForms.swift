@@ -97,7 +97,7 @@ struct ArchivedFormContent: View {
                     Text(verbatim: field.label).font(Mono.action)
                     if let answers {
                         if let value = answers[field.id] {
-                            ArchivedValue(field: field, value: value, reader: reader)
+                            WorkspaceStoredValue(field: field, value: value, reader: reader)
                         } else {
                             Text("Не указано").foregroundStyle(Mono.muted)
                         }
@@ -126,16 +126,17 @@ struct ArchivedFormContent: View {
         }
         if let value = field.initial {
             Text("Значение по умолчанию").font(Mono.detail).foregroundStyle(Mono.muted)
-            ArchivedValue(field: field, value: value, reader: reader)
+            WorkspaceStoredValue(field: field, value: value, reader: reader)
         }
     }
 }
 
-private struct ArchivedValue: View {
+struct WorkspaceStoredValue: View {
     @Environment(\.locale) private var locale
     let field: FormField
     let value: FormValue
-    let reader: ArchivedWorkspaceReader
+    let reader: ArchivedWorkspaceReader?
+    var photos: FormPhotoAccess? = nil
 
     var body: some View {
         switch value {
@@ -164,7 +165,10 @@ private struct ArchivedValue: View {
                 Text(verbatim: "\(seconds) s (Unix) [\(zone)]")
             }
         case .photo(let id):
-            ArchivedPhotoLink(id: id, reader: reader)
+            if let reader { ArchivedPhotoLink(id: id, reader: reader) }
+            else {
+                FormPhotoPreview(id: id, preview: photos?.preview, thumbnail: photos?.thumbnail, height: 160)
+            }
         }
     }
 

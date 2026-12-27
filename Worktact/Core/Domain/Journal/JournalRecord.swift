@@ -102,6 +102,7 @@ struct JournalRecord: Codable, Equatable, Sendable, Identifiable {
 
     enum Change: Sendable {
         case edit(JournalDraft)
+        case migrate(confirmedVersion: UUID, entry: FormEntry)
         case delete
     }
 
@@ -115,6 +116,18 @@ struct JournalRecord: Codable, Equatable, Sendable, Identifiable {
         case .delete:
             return try Self(id: id, profile: profile, revision: revision + 1, created: created,
                             modified: now, deleted: true, draft: draft)
+        case .migrate(let confirmedVersion, let entry):
+            // Check all historical links before changing only the versioned form.
+            // An ordinary edit still requires its original schema in JournalContext.
+            try context.check(draft, prior: draft)
+            guard let original = draft.form, let target = context.templates[original.version.templateID]
+            else { throw JournalIssue.missingLink }
+            var next = draft
+            next.form = try original.checkedTransfer(to: target, confirmedVersion: confirmedVersion, proposed: entry)
+            guard context.files.isSuperset(of: next.attachmentIDs.union(target.current.defaultPhotoIDs))
+            else { throw JournalIssue.missingLink }
+            return try Self(id: id, profile: profile, revision: revision + 1, created: created,
+                            modified: now, deleted: false, draft: next)
         case .edit(let replacement):
             try context.check(replacement, prior: draft)
             if replacement == draft { return self }

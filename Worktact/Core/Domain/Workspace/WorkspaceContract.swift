@@ -88,6 +88,7 @@ struct WorkspaceSnapshot: Equatable, Sendable {
 
 enum WorkspaceChange: Equatable, Sendable {
     case record(id: UUID, previous: JournalRecord?, draft: JournalDraft)
+    case migrate(previous: JournalRecord, confirmedVersion: UUID, entry: FormEntry)
     case delete(JournalRecord)
     case catalog(previous: JournalItem?, value: JournalItem)
     case form(previous: FormTemplate?, value: FormTemplate)
@@ -120,6 +121,12 @@ enum WorkspaceChange: Equatable, Sendable {
                 guard source.forms.contains(where: { !$0.archived && $0.current == form.version })
                 else { throw JournalIssue.stale }
             }
+        case .migrate(let previous, let confirmedVersion, let entry):
+            guard !source.archived else { throw JournalIssue.archived }
+            guard previous.profile == source.profile, !previous.deleted, let original = previous.draft.form,
+                  let target = source.forms.first(where: { $0.id == original.version.templateID })
+            else { throw JournalIssue.stale }
+            _ = try original.checkedTransfer(to: target, confirmedVersion: confirmedVersion, proposed: entry)
         case .delete(let old):
             guard old.profile == source.profile, !old.deleted else { throw JournalIssue.wrongProfile }
         case .catalog(let previous, let item):

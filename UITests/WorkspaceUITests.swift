@@ -267,6 +267,19 @@ private final class WorkspaceJourney {
         capture("wsOld")
         tap(cancel)
         reveal(button("workspace.record.form"))
+        // Code changed from text to number. A separate transfer may
+        // inspect the original but must never silently coerce Q52.
+        tap(button("workspace.record.migrate"))
+        let warning = app.descendants(matching: .any)
+            .matching(identifier: "workspace.transfer.incompatible").firstMatch
+        reveal(warning, inspect: true)
+        XCTAssertFalse(save.isEnabled)
+        XCTAssertFalse(app.switches["workspace.transfer.confirm"].firstMatch.exists)
+        let preserved = app.staticTexts["Q52"].firstMatch
+        reveal(preserved, inspect: true)
+        capture("wsIncompatible")
+        tap(cancel)
+        reveal(button("workspace.record.form"), towardTop: true)
         tap(cancel)
         waitForOuterDismissal()
     }
