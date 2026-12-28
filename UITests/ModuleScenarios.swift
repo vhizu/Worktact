@@ -35,7 +35,8 @@ func selectFieldKind(_ title: String, in app: XCUIApplication,
 
 /// A fresh simulator store per test. Relaunch must preserve its URL, the
 /// launch flags, and all writes made through the app.
-@MainActor private func openModule(_ app: XCUIApplication, work: Bool, restarting: Bool, production: Bool = false) throws {
+@MainActor private func openModule(_ app: XCUIApplication, work: Bool, restarting: Bool,
+                                   production: Bool = false, english: Bool = false) throws {
     if restarting {
         XCTAssertTrue(app.launchArguments.contains("-SyntheticUITest"))
         let flag = try XCTUnwrap(app.launchArguments.firstIndex(of: "-SyntheticScenario"))
@@ -45,12 +46,14 @@ func selectFieldKind(_ title: String, in app: XCUIApplication,
     } else {
         app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString,
                                work ? "-JournalScenario" : "-PayScenario",
-                               "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+                               "-AppleLanguages", english ? "(en)" : "(ru)",
+                               "-AppleLocale", english ? "en_GB" : "ru_RU"]
         if production { app.launchArguments.append("-ProductionScenario") }
     }
     app.launch()
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "check-foreground")
-    let tab = app.tabBars.buttons[work ? "Работа" : "Заработок"].firstMatch
+    let englishPay = app.launchArguments.contains("en_GB")
+    let tab = app.tabBars.buttons[work ? "Работа" : (englishPay ? "Earnings" : "Заработок")].firstMatch
     XCTAssertTrue(tab.waitForExistence(timeout: 25), "check-profile")
     if work || app.launchArguments.contains("-ProductionScenario") {
         XCTAssertTrue(app.buttons["shift.break.start"].firstMatch.waitForExistence(timeout: 15), "check-work-active")
@@ -82,8 +85,9 @@ func selectFieldKind(_ title: String, in app: XCUIApplication,
 }
 
 extension XCTestCase {
-    @MainActor func openPayHome(_ app: XCUIApplication, restarting: Bool, production: Bool = false) throws {
-        try openModule(app, work: false, restarting: restarting, production: production)
+    @MainActor func openPayHome(_ app: XCUIApplication, restarting: Bool, production: Bool = false,
+                                english: Bool = false) throws {
+        try openModule(app, work: false, restarting: restarting, production: production, english: english)
     }
 
     @MainActor func openWorkspace(_ app: XCUIApplication, restarting: Bool) throws {

@@ -12,6 +12,21 @@ private extension XCTestCase {
     }
 }
 
+final class FinanceLanguageUITests: XCTestCase {
+    @MainActor
+    func testUnavailableForecastKeepsItsLocalizedStatusInBothLanguages() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        for english in [false, true] {
+            try openPayHome(app, restarting: false, production: true, english: english)
+            let ui = FinanceFlow(app: app, test: self)
+            ui.checkMissingForecast(english: english)
+            app.terminate()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 20), "check-terminated")
+        }
+    }
+}
+
 final class FinanceProductionUITests: XCTestCase {
     @MainActor
     func testProductionConsentDistinguishesUnknownActualAndFutureBeforeOnePosting() throws {
@@ -121,6 +136,7 @@ final class FinanceUITests: XCTestCase {
         ui.capture("financeSetup")
         ui.rounding()
         ui.captureRounding()
+        ui.capturePayGuidance()
         ui.add("Добавить надбавку", "Процент от часовой ставки")
         ui.enter("Night", id: "pay.addition.name")
         ui.enter("20", label: "Процент")
@@ -507,6 +523,29 @@ private final class FinanceFlow {
         XCTAssertTrue((row.value ?? "").isEmpty)
         showFullRow(field)
         capture(screen)
+    }
+
+    func checkMissingForecast(english: Bool) {
+        let status = english ? "Insufficient information" : "Недостаточно данных"
+        let row = item("pay.total.forecastNet")
+        check(row, up: false, line: #line) {
+            $0.contains(status) && !$0.contains("₽") && !$0.contains("RUB") && !$0.contains(where: { $0.isNumber })
+        }
+        frameForEvidence(row)
+        if english { capture("payUnavailableEN") }
+        else { capture("payUnavailableRU") }
+    }
+
+    func capturePayGuidance() {
+        let order = label("Сначала складываются основные суммы, затем надбавки сверху вниз. После них применяются удержания в указанном порядке.")
+        let calendar = label("Расчётный период и даты выплат задаются отдельно. Оплата перерыва берётся из его записи.")
+        guard reveal(order, nearby: true) != nil else { return }
+        frameForEvidence(order)
+        capture("financeOrderGuidance")
+        guard reveal(calendar, nearby: true) != nil else { return }
+        frameForEvidence(calendar)
+        capture("financePeriodGuidance")
+        reveal(app.buttons["Добавить надбавку"].firstMatch, up: true, nearby: true)
     }
 
     func captureRounding() {

@@ -19,6 +19,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'multiple', 'targetA', 'actionA', 'numberedLiteral', 'numberedChoice', 'numberedRest', 'numberedResumed', 'restTarget', 'readyB', 'afterB', 'selected', 'returnedA', 'history', 'correction',
            'custom', 'split', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
            'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail', 'cycleMonth',
+           'payUnavailableEN', 'payUnavailableRU', 'financeOrderGuidance', 'financePeriodGuidance',
            'financeNight', 'financeUnpaid', 'financeDiscard', 'financeFixed', 'financePiece', 'financeCombined',
            'financeDeduction', 'financeVersions', 'financeConflict', 'financeResolved', 'financePeriod',
            'financeConflictNames', 'financeConflictReason', 'financeDeductionPaused',

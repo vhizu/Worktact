@@ -12,7 +12,7 @@ import sys
 
 
 CLASSES = {
-    'foundation': ['FoundationUITests'],
+    'foundation': ['FoundationUITests', 'FinanceLanguageUITests'],
     'settlement': 'FinanceCalendarUITests FinanceFutureUITests FinanceProductionUITests'.split(),
     'rates': 'FinanceFixedUITests FinanceUITests FinanceConflictingUITests'.split(),
     'journal': 'WorkspaceUITests WorkspaceInventoryUITests TodayTransferUITests'.split(),
@@ -26,6 +26,7 @@ SCREENS = {
         ' summary builder review calendar multiple targetA actionA numberedLiteral numberedChoice numberedRest numberedResumed'
         ' restTarget readyB afterB selected returnedA history'
         ' correction custom split apply consent upcoming'
+        ' payUnavailableEN payUnavailableRU'
         ' totals projection intervals payRules payInput template'
         ' field typeInput typeBase monthDetail cycleMonth'
     ).split(),
@@ -40,6 +41,7 @@ SCREENS = {
         ' financeDeduction financeVersions financeConflict financeResolved financeBasis financeSetup'
         ' financeConflictNames financeConflictReason financeDeductionPaused'
         ' financeConflictConfirmed financeRuleBefore financeRulePaused financeRuleResumed'
+        ' financeOrderGuidance financePeriodGuidance'
         ' financeRounding financeBreakChoice financeAddBreak financeFixedRetained financePieceSelected financeTimeSelected financeHoursSelected'
     ).split(),
     'journal': (

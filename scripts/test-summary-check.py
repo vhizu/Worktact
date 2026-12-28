@@ -139,7 +139,7 @@ def check_matrix():
     def fetch(path, raw=False):
         return data[path]
 
-    assert validate("sample", runs, fetch) == (units, ui, 134)
+    assert validate("sample", runs, fetch) == (units, ui, 138)
     for bad in [runs[1:], runs + runs[:1], runs[:-1] + runs[:1]]:
         try:
             validate("sample", bad, fetch)
@@ -185,6 +185,8 @@ with redirect_stdout(progress):
         b"untrusted-line/WorkspaceUITests.swift:38: error: untrusted-line\n",
         b"untrusted-line/FoundationUITests.swift:32: error: Failed to type untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:31: error: XCTAssertTrue failed - check-keyboard-action untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:32: error: XCTAssertTrue failed - check-rule-enabled untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:33: error: XCTAssertTrue failed - check-rule-state untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:9999: error: Failed to tap untrusted-line\n",
         b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
         b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n",
@@ -199,6 +201,10 @@ assert progress.getvalue().splitlines() == [
     "UI diagnostic typing",
     "Issue WorkspaceUITests.swift:31",
     "UI diagnostic keyboard-action",
+    "Issue FinanceUITests.swift:32",
+    "UI diagnostic rule-disabled",
+    "Issue FinanceUITests.swift:33",
+    "UI diagnostic rule-transition",
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
     "UI testWorkspaceWorkflow passed"
 ]

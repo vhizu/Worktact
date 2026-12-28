@@ -2,6 +2,15 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to e5890cd
+
+Both reviewers accepted the P38 and P41 source changes. Native evidence is still required for each size.
+
+- P41-01. Open two isolated production scenarios without entered quantities, in Russian and English. Check the localized unavailable net forecast, reject numbers and currency, and capture the full row in both appearances across the pair of devices.
+- P38-02. Capture both complete paragraphs about calculation order and the payment calendar. Verify the final words. Retain the original rounding screenshot and every subsequent check.
+- P38-03. Distinguish disabled controls and failed transitions using fixed, source-defined diagnostics. Synthetic tests reject any accompanying runtime text.
+- Require 563 ordinary methods, 23 UI methods and 138 images per size. See the [paired matrix](SIMULATOR_MATRIX.md).
+
 ## Follow-up to 208b087
 
 The source checks of P37 and UI-WS-13 passed. Native acceptance remains open.
