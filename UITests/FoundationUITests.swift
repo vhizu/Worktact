@@ -81,14 +81,28 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
-    private func openNameField(in app: XCUIApplication, scrollToField: Bool = false) -> XCUIElement {
+    private func openNameField(in app: XCUIApplication, id: String? = nil) -> XCUIElement {
         let field = app.descendants(matching: .any).matching(NSPredicate(
-            format: "label == %@ AND (elementType == %d OR elementType == %d)",
-            "Название", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
+            format: "%K == %@ AND (elementType == %d OR elementType == %d)",
+            id == nil ? "label" : "identifier", id ?? "Название",
+            XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
         )).firstMatch
-        if scrollToField { reveal(field, in: app) }
+        if id != nil { reveal(field, in: app) }
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
+        if id != nil {
+            // The editor moves the focused field when the keyboard appears.
+            // Wait for its actual position before sending text to the control.
+            let keyboard = app.keyboards.firstMatch
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 12), "check-editor-keyboard")
+            let done = WorkspaceViewport(app).keyboardDone()
+            let deadline = Date.now.addingTimeInterval(8)
+            while field.frame.maxY > min(done.frame.minY, keyboard.frame.minY) && Date.now < deadline {
+                RunLoop.current.run(until: Date.now.addingTimeInterval(0.15))
+            }
+            XCTAssertTrue(field.isHittable, "check-editor-focus")
+            XCTAssertLessThanOrEqual(field.frame.maxY, min(done.frame.minY, keyboard.frame.minY), "check-editor-clearance")
+        }
         return field
     }
 
@@ -332,13 +346,13 @@ final class FoundationUITests: XCTestCase {
         let save = app.buttons["editor.save"]
         XCTAssertTrue(save.waitForExistence(timeout: 8))
         XCTAssertFalse(save.isEnabled)
-        let field = openNameField(in: app, scrollToField: true)
+        let field = openNameField(in: app, id: "builder.type.name")
         field.typeText("Split")
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         capture(app, "typeInput")
         let keyboard = app.keyboards.firstMatch
         if keyboard.exists {
-            let done = app.buttons["editor.keyboard.done"].firstMatch
+            let done = WorkspaceViewport(app).keyboardDone()
             XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-type-done")
             XCTAssertLessThanOrEqual(field.frame.maxY, done.frame.minY, "check-type-clearance")
             done.tap()
@@ -483,7 +497,7 @@ final class FoundationUITests: XCTestCase {
         let option = app.buttons["Почасовая"].firstMatch
         XCTAssertTrue(option.waitForExistence(timeout: 8), "check-trial-method")
         option.tap()
-        let rate = openNameField(in: app, scrollToField: true)
+        let rate = openNameField(in: app, id: "pay.base.name")
         rate.typeText("Rate")
         let inputKeyboard = app.keyboards.firstMatch
         if inputKeyboard.exists {
@@ -493,7 +507,7 @@ final class FoundationUITests: XCTestCase {
                 RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
             }
             XCTAssertTrue(rate.isHittable && rate.frame.maxY <= edge, "check-pay-keyboard")
-            let done = app.buttons["editor.keyboard.done"].firstMatch
+            let done = WorkspaceViewport(app).keyboardDone()
             XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-pay-done")
             XCTAssertLessThanOrEqual(rate.frame.maxY, done.frame.minY, "check-pay-clearance")
         }
@@ -510,8 +524,9 @@ final class FoundationUITests: XCTestCase {
         XCTAssertFalse(save.exists)
         capture(app, "template")
         tapAction("forms.template.add", in: app)
-        XCTAssertTrue(save.waitForExistence(timeout: 10), "check-trial-field")
-        XCTAssertFalse(save.isEnabled)
+        let fieldSave = app.buttons["forms.field.save"]
+        XCTAssertTrue(fieldSave.waitForExistence(timeout: 10), "check-trial-field")
+        XCTAssertFalse(fieldSave.isEnabled)
         capture(app, "field")
     }
 

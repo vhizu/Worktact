@@ -53,11 +53,11 @@ struct BuilderTypeEditor: View {
             Section {
                 MonoRow(title: Text(verbatim: profile), symbol: "briefcase", detail: Text(verbatim: zone))
                 let blank = draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                MonoField("Название", text: $draft.name, issue: blank && draft != original ? "Введите название" : nil)
+                MonoField("Название", text: $draft.name, issue: blank && draft != original ? "Введите название" : nil,
+                          inputID: "builder.type.name")
                     .focused($keyboard, equals: .name)
                     .submitLabel(.done)
                     .onSubmit { keyboard = nil }
-                    .accessibilityIdentifier("builder.type.name")
                     .id(Field.name)
                 ColorPicker("Цвет", selection: color, supportsOpacity: false)
                     .frame(minHeight: Mono.minimumTarget)

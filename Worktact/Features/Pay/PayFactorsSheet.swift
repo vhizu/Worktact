@@ -56,6 +56,7 @@ struct PayFactorsSheet: View {
             Section {
                 Button("Проверить изменения", systemImage: "equal.circle") { check() }
                     .disabled(calculating || draft == initial)
+                    .accessibilityIdentifier("pay.inputs.calculate")
                 if calculating { ProgressView() }
                 if let error { MonoWarning(error) }
                 ForEach(Array(conflicts.enumerated()), id: \.offset) { _, name in
@@ -66,18 +67,21 @@ struct PayFactorsSheet: View {
                     PayReviewLine("Расчёт на момент") {
                         PayEventText(instant: preview.consent.asOf, zone: TimeZone(identifier: draft.version.zone) ?? .gmt)
                     }
+                    .accessibilityIdentifier("pay.inputs.instant")
                     ForEach(Array(next.conflicts.enumerated()), id: \.offset) { _, conflict in
                         PayOverlapNotice(conflict: conflict)
                     }
-                    amounts("До изменения", preview.before)
-                    amounts("После изменения", next)
+                    amounts("До изменения", preview.before, id: "before")
+                    amounts("После изменения", next, id: "after")
                     if preview.consent.active {
                         Toggle("Учитывать продолжение смены до сохранения", isOn: $allowAccrual)
+                            .accessibilityIdentifier("pay.inputs.accrual")
                             .onChange(of: allowAccrual) { _, _ in confirmed = false }
                         Text("Суммы могут измениться с ходом смены. Новая доплата или изменение направления расчёта потребует повторной проверки.")
                             .font(Mono.detail)
                     }
                     Toggle("Подтверждаю изменения расчёта за этот период", isOn: $confirmed)
+                        .accessibilityIdentifier("pay.inputs.confirm")
                 }
             }
         }
@@ -90,12 +94,14 @@ struct PayFactorsSheet: View {
         }
     }
 
-    @ViewBuilder private func amounts(_ title: LocalizedStringKey, _ value: PayProjection) -> some View {
+    @ViewBuilder private func amounts(_ title: LocalizedStringKey, _ value: PayProjection, id: String) -> some View {
         Text(title).font(Mono.action)
         PayAmountRow("Начислено до удержаний", value.actual.settlement.gross)
+            .accessibilityIdentifier("pay.inputs.\(id).gross")
         PayAmountRow("Удержано", value.actual.settlement.deductions)
         PayAmountRow("Ожидается на руки", value.actual.settlement.net)
         PayAmountRow("Прогноз с учётом факта", value.combined?.settlement.gross)
+            .accessibilityIdentifier("pay.inputs.\(id).forecast")
     }
 
     private func dismissKeyboard() {

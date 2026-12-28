@@ -38,7 +38,7 @@ struct FormEntrySheet: View {
                 MonoEditorSheet(
                     title, hasChanges: creating || input.wrappedValue.modified,
                     isValid: input.wrappedValue.issues.isEmpty && picking == nil,
-                    keyboardDone: { workspaceDismissKeyboard() }, save: commit
+                    actionID: "forms.entry", keyboardDone: { workspaceDismissKeyboard() }, save: commit
                 ) {
                     FormResponseRows(
                         profileName: profileName, zone: zone, title: sourceTitle, version: source.version.number,
@@ -157,11 +157,9 @@ private struct FormResponseRows: View {
                     }
                     FormValueControl(
                         field: field, input: input(field.id), zone: zone,
-                        purpose: version == nil ? .preview : .entry, photos: photos, picking: $picking
+                        purpose: version == nil ? .preview : .entry, photos: photos, picking: $picking,
+                        issue: reviewed || draft[field.id] != .missing ? draft.issues[field.id] : nil
                     )
-                    if let issue = draft.issues[field.id], reviewed || draft[field.id] != .missing {
-                        MonoNotice(.error, issue.message)
-                    }
                 }
                 .id(field.id)
                 .accessibilityIdentifier("forms.input.\(field.id)")

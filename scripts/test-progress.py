@@ -21,6 +21,27 @@ def emit(message):
     print(message, flush=True)
 
 
+# Emit a source-defined category even when a runner timeout later prevents
+# the xcresult export. No runner-supplied descriptions or UI values.
+diagnostics = (
+    ('check-keyboard-action', 'keyboard-action'),
+    ('check-editor-keyboard', 'keyboard-missing'),
+    ('check-editor-focus', 'editor-focus'),
+    ('check-editor-clearance', 'editor-clearance'),
+    ('check-clearance', 'keyboard-overlap'),
+    ('check-reveal', 'unreachable-control'),
+    ('Failed to get matching snapshot', 'accessibility-snapshot'),
+    ('Timed out waiting for AX loaded notification', 'accessibility-start'),
+    ('Failed to synthesize event', 'input-event'),
+    ('has keyboard focus', 'input-focus'),
+    ('Failed to type', 'typing'),
+    ('Failed to tap', 'tap'),
+    ('not hittable', 'hit-target'),
+    ('XCTAssertEqual failed', 'expected-value'),
+    ('XCTAssertTrue failed', 'condition'),
+)
+
+
 def monitor(lines):
     last = None
     for data in lines:
@@ -50,6 +71,11 @@ def monitor(lines):
             for filename, digits in re.findall(r"([A-Za-z0-9_]+\.swift):([1-9][0-9]{0,3})\b", line):
                 if int(digits) <= locations.get(filename, 0):
                     emit("Issue " + filename + ":" + digits)
+                    if filename.endswith('UITests.swift'):
+                        for pattern, category in diagnostics:
+                            if pattern in line:
+                                emit("UI diagnostic " + category)
+                                break
 
 
 if __name__ == "__main__":

@@ -2,6 +2,15 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to bd5d645
+
+Independent reviews confirmed the payroll boundary checks and the selected filter label after reopening. The following regressions still need both simulator sizes and independent review. Finance and Workspace remain open.
+
+- UI-WS-13. [Run 35](https://github.com/vhizu/Worktact/actions/runs/52356818304) on 13c47f2 passed 558 of 560 Pro checks. The two failures involved saving a nested field and a corrected signed value. Each child now has its own toolbar identifiers. Verify the precision warning above the keyboard, retention of the second answer and the move between two saved versions. Check the field before and after keyboard dismissal.
+- [Run 32](https://github.com/vhizu/Worktact/actions/runs/52343614985) reached eight successful Compact cases and two failures before timing out. Recheck focus and clearance in the split shift editor and keyboard dismissal in the clock field editor.
+- UI-FIN-07. Exercise the separate production inputs screen on a running shift. Confirm the calculation instant, previously unknown values, separate actual and expected quantities, invalidation of consent, a single posting and restored amounts after relaunch.
+- Follow the [paired matrix](SIMULATOR_MATRIX.md) on this candidate. Require all 559 ordinary methods, 21 UI methods per size and 112 images per size. Do not combine revisions. Integration work that depends on these modules is blocked until acceptance.
+
 ## Follow-up to c66c32e
 
 Technical checks passed the premium boundary, including the first cent, and reselection from page two of archived and active shift history. UI review found that Save still compared only the filter values. Selecting a new label for the same ID could leave Save disabled. The payroll model is unchanged. UI-WS-12 now compares the selected row at presentation with the one explicitly chosen. Verify both the enabled state and the selected label after reopening. Native tests and independent review remain required.
@@ -12,7 +21,7 @@ Independent checks passed receipt retry, visible answers and reselection in an a
 
 - UI-FIN-07. A premium that starts after preview requires review even when the threshold was previously unknown, is being removed, or remains unchanged while units change. Check both sides of every amount as well as the difference.
 - UI-WS-12. A historical shift pinned in a reopened filter can predate the sheet itself. Only an explicit selection from a verified current page may replace its label. Revalidate the selected shift when applying.
-- The current paired matrix requires 559 ordinary methods, 20 UI methods on each size, and 106 images per size. Both gates remain open pending native evidence and independent review.
+- This checkpoint required 559 ordinary methods, 20 UI methods on each size, and 106 images per size. Both gates remain open pending native evidence and independent review.
 
 ## Follow-up to f43ac85
 

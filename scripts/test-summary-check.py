@@ -139,7 +139,7 @@ def check_matrix():
     def fetch(path, raw=False):
         return data[path]
 
-    assert validate("sample", runs, fetch) == (units, ui, 106)
+    assert validate("sample", runs, fetch) == (units, ui, 112)
     for bad in [runs[1:], runs + runs[:1], runs[:-1] + runs[:1]]:
         try:
             validate("sample", bad, fetch)
@@ -147,7 +147,7 @@ def check_matrix():
             continue
         raise AssertionError("Accepted invalid batch")
     for key, wrong in [("runs/100", dict(data["runs/100"], head_sha="different")),
-                       ("runs/100", dict(data["runs/100"], run_number=5)),
+                       ("runs/100", dict(data["runs/100"], run_number=data["runs/101"]["run_number"])),
                        ("runs/100", dict(data["runs/100"], conclusion="failure")),
                        ("runs/100/jobs", dict(jobs=[])), ("runs/100/artifacts", dict(artifacts=[])),
                        ("jobs/1/logs", ""), ("jobs/2/logs", data["jobs/2/logs"] + "\nUI testUnknown passed")]:
@@ -157,6 +157,18 @@ def check_matrix():
             except ValueError:
                 continue
             raise AssertionError("Accepted invalid evidence")
+    for i, run in enumerate(runs):
+        route = "runs/" + run
+        for j, other in enumerate(runs):
+            if i == j:
+                continue
+            duplicate = data["runs/" + other]["run_number"] + len(groups)
+            with patch.dict(data, {route: dict(data[route], run_number=duplicate)}):
+                try:
+                    validate("sample", runs, fetch)
+                except ValueError:
+                    continue
+                raise AssertionError("Accepted two distinct runs from the same UI group")
 
 
 check_matrix()
@@ -171,6 +183,9 @@ with redirect_stdout(progress):
         b"Worktact step WorkspaceUITests.swift:9999\n",
         b"Worktact step WorkspaceUITests.swift:22 untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:38: error: untrusted-line\n",
+        b"untrusted-line/FoundationUITests.swift:32: error: Failed to type untrusted-line\n",
+        b"untrusted-line/WorkspaceUITests.swift:31: error: XCTAssertTrue failed - check-keyboard-action untrusted-line\n",
+        b"untrusted-line/WorkspaceUITests.swift:9999: error: Failed to tap untrusted-line\n",
         b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
         b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n",
         b"Test case 'WorkspaceUITests.testWorkspaceWorkflow()' passed on 'untrusted-line' (89.7 seconds)\n",
@@ -180,6 +195,10 @@ assert progress.getvalue().splitlines() == [
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost started",
     "Step FinanceUITests.swift:19",
     "Issue WorkspaceUITests.swift:38",
+    "Issue FoundationUITests.swift:32",
+    "UI diagnostic typing",
+    "Issue WorkspaceUITests.swift:31",
+    "UI diagnostic keyboard-action",
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
     "UI testWorkspaceWorkflow passed"
 ]

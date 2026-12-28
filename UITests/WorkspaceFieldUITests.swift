@@ -78,7 +78,7 @@ final class WorkspaceChoiceFieldUITests: XCTestCase {
         ui.publishAndOpen()
         ui.picker("Mode", showing: "Q2")
         ui.photoButton()
-        XCTAssertFalse(ui.save.isEnabled)
+        XCTAssertFalse(ui.entrySave.isEnabled)
     }
 }
 
@@ -115,7 +115,8 @@ private struct FieldEditor {
     let test: XCTestCase
     var app: XCUIApplication { viewport.app }
     var screen: CGRect { viewport.bounds }
-    var save: XCUIElement { button("editor.save") }
+    var entrySave: XCUIElement { app.buttons["forms.entry.save"] }
+    private var fieldSave: XCUIElement { app.buttons["forms.field.save"] }
 
     func create() {
         viewport.section("Шаблоны", up: false, fieldEditor: true)
@@ -138,7 +139,7 @@ private struct FieldEditor {
     }
 
     func saveField() {
-        command("editor.save")
+        command("forms.field.save")
         let kind = button("forms.field.type")
         XCTAssertTrue(kind.waitForNonExistence(timeout: 8))
     }
@@ -148,13 +149,16 @@ private struct FieldEditor {
         XCTAssertTrue(button("editor.cancel").waitForNonExistence(timeout: 15))
         tap("workspace.template.fill")
         reveal(button("forms.check"))
-        XCTAssertTrue(save.exists)
+        XCTAssertTrue(entrySave.waitForExistence(timeout: 8))
     }
 
     func preview() {
         tap("forms.template.preview", up: true)
         XCTAssertTrue(button("forms.preview.close").waitForExistence(timeout: 8))
+        let save = button("editor.save")
         XCTAssertFalse(save.exists && save.isHittable)
+        XCTAssertFalse(entrySave.exists)
+        XCTAssertFalse(fieldSave.exists)
     }
 
     func closeTrial() {
@@ -219,7 +223,7 @@ private struct FieldEditor {
     }
 
     func configureOptions() throws {
-        XCTAssertFalse(save.isEnabled)
+        XCTAssertFalse(fieldSave.isEnabled)
         let prefix = "forms.choice.name."
         func addOption(excluding previous: String) throws -> (XCUIElement, String) {
             tap("Добавить вариант")
@@ -236,13 +240,14 @@ private struct FieldEditor {
         let (second, secondID) = try addOption(excluding: firstID)
         XCTAssertNotEqual(firstID, secondID)
         second.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "check-keyboard")
         second.typeText("Q1")
-        XCTAssertFalse(save.isEnabled)
+        XCTAssertFalse(fieldSave.isEnabled)
         second.typeText(XCUIKeyboardKey.delete.rawValue)
         second.typeText("2")
         dismissKeyboard()
         XCTAssertEqual(second.value as? String, "Q2")
-        XCTAssertTrue(save.isEnabled)
+        XCTAssertTrue(fieldSave.isEnabled)
         XCTAssertLessThan(first.frame.midY, second.frame.midY)
         let id = String(secondID.dropFirst(prefix.count))
         tap("Начальное значение")
@@ -311,6 +316,7 @@ private struct FieldEditor {
         } else {
             field.tap()
         }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "check-keyboard", line: line)
         field.typeText(text)
         XCTAssertEqual(field.value as? String, expected ?? text, line: line)
         dismissKeyboard()

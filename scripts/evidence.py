@@ -24,11 +24,13 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'financeHourly', 'financeReceipt', 'financeSalary', 'financeEffective', 'financeRestored', 'financeHistory',
            'financeRestoredActual', 'financeRestoredForecast',
            'financeFutureReplacement', 'financeFutureWithdrawal', 'financeNewForecast',
-           'financeBasis', 'financeSetup', 'financeRounding', 'wsTemplates', 'wsTemplateName', 'wsFields',
+           'financeBasis', 'financeSetup', 'financeRounding',
+           'financeInputsBefore', 'financeInputsAfter', 'financeInputsReset', 'financeInputsConsent',
+           'wsTemplates', 'wsTemplateName', 'wsFields',
            'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsRevision', 'wsDone', 'wsOld',
            'wsFilter', 'wsExport', 'wsRepeat', 'wsArchive', 'wsArchivedEntry', 'wsIncompatible',
            'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred',
-           'wsFieldEditorKeyboard', 'wsInvalidWeight',
+           'wsFieldEditorKeyboard', 'wsFieldReady', 'wsInvalidWeight', 'wsPrecision',
            'wsItemCode', 'wsItemOptions', 'wsItemIdentity', 'wsItemResult',
            'wsFieldText', 'wsFieldPhoto', 'wsFieldDate', 'wsFieldTime', 'wsFieldInstant', 'wsFieldChoice', 'wsFieldDrag')
 if len(sys.argv) > 2:

@@ -125,7 +125,8 @@ for failure in result.get('testFailures', []):
                       'check-type-clearance', 'check-pay-done', 'check-pay-clearance', 'XCTAssertLessThanOrEqual',
                       'check-next-month', 'check-next-days', 'check-rest-date', 'check-work-date',
                       'check-work-active', 'check-module-open', 'check-keyboard', 'check-ready',
-                      'check-focus', 'check-clearance',
+                      'check-focus', 'check-clearance', 'check-keyboard-action',
+                      'check-editor-focus', 'check-editor-keyboard', 'check-editor-clearance',
                       'check-trial-discard', 'check-trial-forms', 'check-trial-field',
                       'check-profile-ready', 'Failed to scroll', 'Failed to synthesize event', 'Failed to get matching snapshot'):
         if condition in text:

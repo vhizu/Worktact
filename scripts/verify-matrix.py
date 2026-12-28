@@ -29,7 +29,7 @@ def request(endpoint, raw=False):
 
 
 def validate(sha, runs, fetch=request):
-    require(len(runs) == len(groups) and len(set(runs)) == len(groups), 'Supply four distinct runs')
+    require(len(runs) == len(groups) and len(set(runs)) == len(groups), 'Supply one distinct run per group')
     require(all(re.fullmatch(r'[1-9]\d*', run) for run in runs), 'Expected run IDs')
     units = sum(len(re.findall(r'^\s*@Test\b', f.read_text(encoding='utf-8'), re.M))
                 for f in Path('Tests').rglob('*.swift'))

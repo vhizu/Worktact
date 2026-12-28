@@ -25,7 +25,7 @@ struct WorkspaceTransferSheet: View {
     var body: some View {
         MonoEditorSheet("Перенос записи", hasChanges: draft.modified,
                         isValid: draft.ready && picking == nil,
-                        keyboardDone: { workspaceDismissKeyboard() }, save: commit) {
+                        actionID: "workspace.transfer", keyboardDone: { workspaceDismissKeyboard() }, save: commit) {
             Section {
                 LabeledContent("Профиль") { Text(verbatim: profileName) }
                 LabeledContent("Исходный шаблон") { Text(verbatim: titles.title(draft.source.version)) }

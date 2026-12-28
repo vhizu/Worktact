@@ -156,6 +156,8 @@ struct MonoEditorSheet<Content: View>: View {
     private let hasChanges: Bool
     private let isValid: Bool
     private let previewOnly: Bool
+    // A child sheet and its presenter can coexist in the accessibility tree.
+    private let actionID: String
     private let keyboardDone: (() -> Void)?
     private let save: @MainActor () async -> LocalizedStringKey?
     private let content: Content
@@ -165,6 +167,7 @@ struct MonoEditorSheet<Content: View>: View {
         hasChanges: Bool,
         isValid: Bool,
         previewOnly: Bool = false,
+        actionID: String = "editor",
         keyboardDone: (() -> Void)? = nil,
         save: @escaping @MainActor () async -> LocalizedStringKey?,
         @ViewBuilder content: () -> Content
@@ -173,6 +176,7 @@ struct MonoEditorSheet<Content: View>: View {
         self.hasChanges = hasChanges
         self.isValid = isValid
         self.previewOnly = previewOnly
+        self.actionID = actionID
         self.keyboardDone = keyboardDone
         self.save = save
         self.content = content()
@@ -217,7 +221,7 @@ struct MonoEditorSheet<Content: View>: View {
                             .labelStyle(.iconOnly)
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .accessibilityIdentifier("editor.cancel")
+                    .accessibilityIdentifier(actionID + ".cancel")
                     .disabled(saving)
                 }
                 if !previewOnly {
@@ -230,7 +234,7 @@ struct MonoEditorSheet<Content: View>: View {
                                     .labelStyle(.iconOnly)
                                     .frame(minWidth: 44, minHeight: 44)
                             }
-                            .accessibilityIdentifier("editor.save")
+                            .accessibilityIdentifier(actionID + ".save")
                             .disabled(!isValid || !hasChanges)
                         }
                     }
@@ -249,7 +253,7 @@ struct MonoEditorSheet<Content: View>: View {
                         showingFailure = false
                         submit(retrying: true)
                     }
-                    .accessibilityIdentifier("editor.retry")
+                    .accessibilityIdentifier(actionID + ".retry")
                 }
                 Button("Продолжить редактирование", role: .cancel) { showingFailure = false }
             } message: { message in

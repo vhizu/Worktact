@@ -12,10 +12,11 @@ import sys
 
 
 CLASSES = {
-    'foundation': 'FoundationUITests WorkspaceClockFieldUITests WorkspaceArchiveUITests'.split(),
-    'settlement': 'FinanceCalendarUITests FinanceFutureUITests WorkspaceTextFieldUITests WorkspaceChoiceFieldUITests'.split(),
+    'foundation': ['FoundationUITests'],
+    'settlement': 'FinanceCalendarUITests FinanceFutureUITests FinanceProductionUITests'.split(),
     'rates': 'FinanceFixedUITests FinanceUITests FinanceConflictingUITests'.split(),
     'journal': 'WorkspaceUITests WorkspaceInventoryUITests TodayTransferUITests'.split(),
+    'fields': 'WorkspaceClockFieldUITests WorkspaceArchiveUITests WorkspaceTextFieldUITests WorkspaceChoiceFieldUITests'.split(),
 }
 SCREENS = {
     'foundation': (
@@ -27,13 +28,12 @@ SCREENS = {
         ' correction custom split apply consent upcoming'
         ' totals projection intervals payRules payInput template'
         ' field typeInput typeBase monthDetail cycleMonth'
-        ' wsArchive wsArchivedEntry wsFieldDate wsFieldTime wsFieldInstant'
     ).split(),
     'settlement': (
         'financePeriod financeHourly financeReceipt financeSalary financeEffective financeRestored'
         ' financeRestoredActual financeRestoredForecast'
-        ' financeHistory financeFutureReplacement financeFutureWithdrawal financeNewForecast wsFieldText wsFieldPhoto'
-        ' wsFieldChoice wsFieldDrag'
+        ' financeHistory financeFutureReplacement financeFutureWithdrawal financeNewForecast'
+        ' financeInputsBefore financeInputsAfter financeInputsReset financeInputsConsent'
     ).split(),
     'rates': (
         'financeNight financeUnpaid financeDiscard financeFixed financePiece financeCombined'
@@ -42,10 +42,14 @@ SCREENS = {
     ).split(),
     'journal': (
         'wsTemplates wsTemplateName wsFields wsStructure wsTrial wsEmpty wsTyping'
-        ' wsFieldEditorKeyboard wsInvalidWeight'
+        ' wsFieldEditorKeyboard wsFieldReady wsInvalidWeight wsPrecision'
         ' wsBinding wsRevision wsDone wsOld wsFilter wsExport'
         ' wsRepeat wsIncompatible wsToday wsSigned wsTransfer wsTransferred'
         ' wsItemCode wsItemOptions wsItemIdentity wsItemResult'
+    ).split(),
+    'fields': (
+        'wsArchive wsArchivedEntry wsFieldDate wsFieldTime wsFieldInstant'
+        ' wsFieldText wsFieldPhoto wsFieldChoice wsFieldDrag'
     ).split(),
 }
 
@@ -95,7 +99,7 @@ def expected_screens(screens, group):
 def selection():
     if os.getenv('GITHUB_ACTIONS') == 'true':
         # Opt in on the candidate commit only. The fixed workflow has two
-        # device-size jobs and no dispatch inputs. Four consecutive run
+        # device-size jobs and no dispatch inputs. Five consecutive run
         # numbers on the same SHA cover all groups, including the push.
         title = subprocess.check_output(['git', 'log', '-1', '--format=%s']).decode().strip()
         if title.endswith(' [matrix]'):

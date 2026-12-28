@@ -98,7 +98,10 @@ struct WorkspaceViewport {
     }
 
     private func unobstructed(_ frame: CGRect) -> Bool {
-        if frame.midY < bounds.maxY - 125 || app.buttons["editor.cancel"].firstMatch.exists { return true }
+        if frame.midY < bounds.maxY - 125 || app.buttons.matching(NSPredicate(
+            format: "identifier IN %@",
+            ["editor.cancel", "forms.field.cancel", "forms.entry.cancel", "workspace.transfer.cancel"] as NSArray
+        )).count > 0 { return true }
         let bar = app.tabBars.firstMatch
         return !bar.exists || frame.midY <= bar.frame.minY - 8
     }
@@ -308,15 +311,19 @@ private final class WorkspaceJourney {
         print("Worktact step WorkspaceUITests.swift:\(#line)")
         if !check.waitForExistence(timeout: 10) { reveal(check) }
         XCTAssertTrue(check.exists, "check-module-open")
-        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(entrySave.waitForExistence(timeout: 8))
+        XCTAssertFalse(entrySave.isEnabled)
         let weight = app.textFields["Weight"].firstMatch
         let batch = app.textFields["Batch"].firstMatch
         reveal(weight)
         type("-0,259", into: weight, evidence: "wsInvalidWeight")
+        let precision = precisionWarning
+        reveal(precision, inspect: true)
+        capture("wsPrecision")
         enter(batch, "B17")
         // The extra digit must not be silently rounded, even when all
         // required fields have an answer.
-        XCTAssertFalse(save.isEnabled)
+        XCTAssertFalse(entrySave.isEnabled)
         reveal(weight, towardTop: true, centered: true)
         // Place the insertion point after the extra digit, even when a
         // large text size puts the field's centre inside the number.
@@ -326,8 +333,9 @@ private final class WorkspaceJourney {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "check-keyboard")
         weight.typeText(XCUIKeyboardKey.delete.rawValue)
         XCTAssertEqual(weight.value as? String, "-0,25")
+        capture("wsSigned")
         print("Worktact step WorkspaceUITests.swift:\(#line)")
-        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-ready")
+        XCTAssertTrue(entrySave.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-ready")
         let done = viewport.keyboardDone()
         visible(done)
         let edge = min(done.frame.minY, keyboard.frame.minY)
@@ -337,10 +345,17 @@ private final class WorkspaceJourney {
         }
         XCTAssertTrue(weight.isHittable, "check-focus")
         XCTAssertLessThanOrEqual(weight.frame.maxY, edge, "check-clearance")
-        capture("wsSigned")
         done.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
-        command(save)
+        reveal(batch)
+        XCTAssertEqual(batch.value as? String, "B17")
+        XCTAssertTrue(precision.waitForNonExistence(timeout: 8))
+        tap(check, towardTop: true)
+        let valid = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@", "Значения прошли проверку."
+        )).firstMatch
+        reveal(valid, inspect: true)
+        command(entrySave)
         let shift = button("workspace.record.shift")
         reveal(shift)
         let selected = shift.label + " " + (shift.value as? String ?? "")
@@ -372,14 +387,17 @@ private final class WorkspaceJourney {
         let consent = app.switches["workspace.transfer.confirm"].firstMatch
         reveal(consent, inspect: true)
         XCTAssertFalse(consent.isEnabled)
-        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(transferSave.waitForExistence(timeout: 8))
+        XCTAssertFalse(transferSave.isEnabled)
         let batch = app.textFields["Batch"].firstMatch
         enter(batch, "A03", towardTop: true)
-        XCTAssertFalse(save.isEnabled)
+        XCTAssertFalse(transferSave.isEnabled)
         toggle(consent)
-        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        XCTAssertTrue(transferSave.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         capture("wsTransfer")
-        commitOuter()
+        command(transferSave)
+        XCTAssertTrue(transferCancel.waitForNonExistence(timeout: 15))
+        waitForOuterDismissal()
         return id
     }
 
@@ -425,6 +443,8 @@ private final class WorkspaceJourney {
         tap(button("forms.template.preview"), towardTop: true)
         visible(button("forms.preview.close"))
         XCTAssertFalse(save.exists && save.isHittable)
+        XCTAssertFalse(entrySave.exists)
+        XCTAssertFalse(fieldSave.exists)
         let trial = answer(countID, "Count")
         enter(trial, "997")
         reveal(trial)
@@ -449,13 +469,15 @@ private final class WorkspaceJourney {
         tap(button("forms.template.add"))
         let title = input("forms.field.name", label: "Название поля")
         reveal(title)
-        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(fieldSave.waitForExistence(timeout: 8))
+        XCTAssertFalse(fieldSave.isEnabled)
         type(name, into: title, evidence: number ? nil : "wsFieldEditorKeyboard")
         if number {
             chooseNumber()
             toggle(app.switches["Обязательное поле"].firstMatch)
         }
-        command(save)
+        if !number { capture("wsFieldReady") }
+        command(fieldSave)
         XCTAssertTrue(title.waitForNonExistence(timeout: 8))
         reveal(button("forms.template.add"), towardTop: true)
     }
@@ -463,23 +485,25 @@ private final class WorkspaceJourney {
     private func chooseNumber() {
         tap(button("forms.field.type"))
         selectFieldKind("Число", in: app)
-        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        XCTAssertTrue(fieldSave.wait(for: \.isEnabled, toEqual: true, timeout: 8))
     }
 
     func enterRecord(count: String, code: String, underTimer: Bool) {
         tap(button("workspace.template.fill"))
         // The standalone response sheet appears above a journal draft.
         reveal(button("forms.check"))
-        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(entrySave.waitForExistence(timeout: 8))
+        XCTAssertFalse(entrySave.isEnabled)
         let quantity = answer(countID, "Count")
         reveal(quantity)
         XCTAssertNotEqual(quantity.value as? String, "997")
         type(count, into: quantity)
-        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        XCTAssertTrue(entrySave.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         let value = answer(codeID, "Code")
         if underTimer {
             reveal(value)
             value.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "check-keyboard")
             value.typeText("Q5")
             XCTAssertEqual(value.value as? String, "Q5")
             let keyboard = app.keyboards.firstMatch
@@ -501,7 +525,7 @@ private final class WorkspaceJourney {
         } else {
             enter(value, code)
         }
-        command(save)
+        command(entrySave)
         let shift = button("workspace.record.shift")
         reveal(shift)
         let selected = shift.label + " " + (shift.value as? String ?? "")
@@ -522,7 +546,7 @@ private final class WorkspaceJourney {
         // Reusing this ID with a numeric type must not reinterpret the text in v1.
         tap(button("forms.template.field." + codeID))
         chooseNumber()
-        command(save)
+        command(fieldSave)
         XCTAssertTrue(button("forms.field.type").waitForNonExistence(timeout: 8))
         let version = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@", "Изменения создадут новую версию"
@@ -572,7 +596,8 @@ private final class WorkspaceJourney {
         visible(cancel)
         tap(button("workspace.record.form"))
         reveal(button("forms.check"))
-        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(entrySave.waitForExistence(timeout: 8))
+        XCTAssertFalse(entrySave.isEnabled)
         let number = answer(countID, "Count")
         reveal(number)
         XCTAssertEqual(number.value as? String, "0")
@@ -580,7 +605,7 @@ private final class WorkspaceJourney {
         reveal(code)
         XCTAssertEqual(code.value as? String, "Q52")
         capture("wsOld")
-        command(cancel)
+        command(app.buttons["forms.entry.cancel"])
         reveal(button("workspace.record.form"))
         // Code changed from text to number. A separate transfer may
         // inspect the original but must never silently coerce Q52.
@@ -588,12 +613,13 @@ private final class WorkspaceJourney {
         let warning = app.descendants(matching: .any)
             .matching(identifier: "workspace.transfer.incompatible").firstMatch
         reveal(warning, inspect: true)
-        XCTAssertFalse(save.isEnabled)
+        XCTAssertTrue(transferSave.waitForExistence(timeout: 8))
+        XCTAssertFalse(transferSave.isEnabled)
         XCTAssertFalse(app.switches["workspace.transfer.confirm"].firstMatch.exists)
         let preserved = app.staticTexts["Q52"].firstMatch
         reveal(preserved, inspect: true)
         capture("wsIncompatible")
-        command(cancel)
+        command(transferCancel)
         reveal(button("workspace.record.form"), towardTop: true)
         command(cancel)
         waitForOuterDismissal()
@@ -643,6 +669,16 @@ private final class WorkspaceJourney {
 
     private var save: XCUIElement { button("editor.save") }
     private var cancel: XCUIElement { button("editor.cancel") }
+    private var precisionWarning: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@", "Слишком много знаков после запятой"
+        )).firstMatch
+    }
+
+    private var fieldSave: XCUIElement { app.buttons["forms.field.save"] }
+    private var entrySave: XCUIElement { app.buttons["forms.entry.save"] }
+    private var transferSave: XCUIElement { app.buttons["workspace.transfer.save"] }
+    private var transferCancel: XCUIElement { app.buttons["workspace.transfer.cancel"] }
 
     private func button(_ id: String, label: String? = nil) -> XCUIElement {
         guard let label else { return app.buttons[id].firstMatch }
@@ -691,6 +727,7 @@ private final class WorkspaceJourney {
 
     private func type(_ text: String, into field: XCUIElement, evidence: String? = nil) {
         field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "check-keyboard")
         field.typeText(text)
         XCTAssertEqual(field.value as? String, text)
         let keyboard = app.keyboards.firstMatch
@@ -702,6 +739,13 @@ private final class WorkspaceJourney {
                 RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
             }
             capture(evidence)
+            if evidence == "wsInvalidWeight" {
+                let warning = precisionWarning
+                XCTAssertTrue(warning.waitForExistence(timeout: 8))
+                XCTAssertGreaterThan(warning.frame.height, 0)
+                XCTAssertGreaterThanOrEqual(warning.frame.minY, entrySave.frame.maxY)
+                XCTAssertLessThanOrEqual(warning.frame.maxY, field.frame.minY)
+            }
             XCTAssertTrue(field.isHittable, "check-focus")
             XCTAssertLessThanOrEqual(field.frame.maxY, min(done.frame.minY, keyboard.frame.minY), "check-clearance")
         }

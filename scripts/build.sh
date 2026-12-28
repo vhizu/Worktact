@@ -37,7 +37,7 @@ print(max(choices))')
   xcrun simctl boot "$simulator"
   echo "Building the simulator application and all test targets"
   xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
-    -quiet build-for-testing
+    COMPILER_INDEX_STORE_ENABLE=NO -quiet build-for-testing
   xcrun simctl bootstatus "$simulator" >/dev/null
   # Never compete for AX snapshots with another clone on the same host.
   group=$(python3 -I -B scripts/ui-plan.py group)

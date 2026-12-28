@@ -3,7 +3,7 @@ import Foundation
 
 /// Only used inside a fresh, UUID-scoped simulator test container.
 enum SimulatorScenarios {
-    static func seed(_ repository: any FoundationRepository & TrackingRepository & WorkspaceStorage,
+    static func seed(_ repository: any FoundationRepository & TrackingRepository & WorkspaceStorage & PayStorage,
                      initial: FoundationState) async throws {
         let args = ProcessInfo.processInfo.arguments
         guard args.contains("-SyntheticUITest"), initial == FoundationState(),
@@ -30,6 +30,9 @@ enum SimulatorScenarios {
             var preferences = saved.preferences
             preferences.modules = journal ? [.workspace] : [.earnings]
             _ = try await repository.commit(.configure(preferences), revision: saved.revision)
+            if !journal && args.contains("-ProductionScenario") {
+                try await productionFixture(repository, profile: a.id)
+            }
             if journal {
                 let result = try await repository.refreshTracking()
                 guard let policy = result.snapshot.policies[a.id] else { throw StoreFailure.invalid }
@@ -62,6 +65,32 @@ enum SimulatorScenarios {
                                           conflictsAccepted: index == 1)
             result = try await repository.perform(command, revision: result.state.revision)
         }
+    }
+
+    /// Create the same posted rule, calendar and running shift a user
+    /// would have before opening the separate production inputs screen.
+    static func productionFixture(_ repository: any PayStorage & TrackingRepository, profile: UUID) async throws {
+        let first = try await repository.payPage(profile, request: .init())
+        guard let day = WorkCalendar(timeZone: .gmt).localDay(containing: first.now) else { throw StoreFailure.invalid }
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: .repeatingDays(anchor: day, length: 7),
+                                             payments: [])
+        let period = PayEvent(id: calendar.id, profile: profile, recorded: first.now, entry: .calendar(calendar, credit: .end))
+        _ = try await repository.savePay(period, expected: first.revision)
+        let page = try await repository.payPage(profile, request: .init())
+        let currency = try PayCurrency("RUB")
+        let price = try PayMoney(amount: PayNumber("5"), currency: currency)
+        let line = try PayComponent<PayBase>(id: UUID(), formula: .piece(price, unit: "Q"))
+        let rules = try PayRules(currency: currency, rounding: .init(scale: 2, mode: .nearestEven),
+                                 overlap: .reject, bases: [line], additions: [], deductions: [])
+        let version = PayTimeline.Version(id: UUID(), effective: page.now, rules: rules, zone: "UTC", night: nil,
+                                          specialDays: [], labels: [.init(component: line.id, text: "Sample Q")])
+        let change = PayTimeline.Change(id: UUID(), recorded: page.now, retiring: nil, replacement: version, historicalReason: nil)
+        let event = PayEvent(id: change.id, profile: profile, recorded: page.now, entry: .change(change))
+        _ = try await repository.savePay(event, expected: page.revision)
+        let state = try await repository.refreshTracking()
+        guard let policy = state.snapshot.policies[profile] else { throw StoreFailure.invalid }
+        let operation = TrackingOperation.start(plan: nil, at: state.snapshot.asOf, until: nil)
+        _ = try await repository.perform(TrackingCommand(policy: policy, operation: operation), revision: state.state.revision)
     }
 
     private static func transferFixture(_ repository: any WorkspaceStorage, profile: UUID,

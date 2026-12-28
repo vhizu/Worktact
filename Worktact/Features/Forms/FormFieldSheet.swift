@@ -34,7 +34,7 @@ struct FormFieldSheet: View {
     var body: some View {
         let issue = draft.issue
         MonoEditorSheet(title, hasChanges: original != draft, isValid: issue == nil && choosingPhoto == nil,
-                        keyboardDone: { workspaceDismissKeyboard() }) {
+                        actionID: "forms.field", keyboardDone: { workspaceDismissKeyboard() }) {
             guard let proposed = try? draft.checkedField() else {
                 return draft.issue?.message ?? FormInputIssue.mismatch.message
             }

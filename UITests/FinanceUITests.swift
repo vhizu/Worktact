@@ -12,6 +12,45 @@ private extension XCTestCase {
     }
 }
 
+final class FinanceProductionUITests: XCTestCase {
+    @MainActor
+    func testProductionConsentDistinguishesUnknownActualAndFutureBeforeOnePosting() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        try openPayHome(app, restarting: false, production: true)
+        let ui = FinanceFlow(app: app, test: self)
+        ui.open("pay.inputs")
+        ui.enter("3", label: "Фактическая выработка")
+        ui.enter("2", label: "Ожидаемая дополнительная выработка")
+        XCTAssertFalse(ui.save.isEnabled)
+        let start = Date.now
+        ui.tap("pay.inputs.calculate")
+        ui.reviewInstant(since: start)
+        ui.findLabel("До изменения")
+        ui.expectUnknown("pay.inputs.before.gross")
+        ui.capture("financeInputsBefore")
+        ui.expectUnknown("pay.inputs.before.forecast")
+        ui.findLabel("После изменения")
+        ui.money("pay.inputs.after.gross", "15")
+        ui.money("pay.inputs.after.forecast", "25")
+        ui.capture("financeInputsAfter")
+        XCTAssertFalse(ui.save.isEnabled)
+        ui.turnOn("pay.inputs.confirm")
+        XCTAssertTrue(ui.save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        ui.changeAccrualAfterConfirmation()
+        XCTAssertFalse(ui.save.isEnabled)
+        ui.capture("financeInputsReset")
+        ui.turnOn("pay.inputs.confirm")
+        XCTAssertTrue(ui.save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        ui.capture("financeInputsConsent")
+        ui.commit(events: 3)
+        try openPayHome(app, restarting: true)
+        ui.money("pay.total.gross", "15")
+        ui.money("pay.total.forecast", "25")
+        ui.checkEvents(3)
+    }
+}
+
 final class FinanceFutureUITests: XCTestCase {
     @MainActor
     func testFinanceFutureReplacementAndWithdrawalHaveSeparateReviews() throws {
@@ -427,6 +466,26 @@ private final class FinanceFlow {
         dialog(kind, line: line)
     }
 
+    func reviewInstant(since start: Date, line: UInt = #line) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let firstYear = calendar.component(.year, from: start)
+        check(item("pay.inputs.instant"), up: false, line: line) { text in
+            let year = calendar.component(.year, from: .now)
+            return text.contains("Расчёт на момент") &&
+                (text.contains(String(firstYear)) || text.contains(String(year))) &&
+                text.range(of: #"[0-9]{1,2}:[0-9]{2}:[0-9]{2}"#, options: .regularExpression) != nil
+        }
+    }
+
+    func changeAccrualAfterConfirmation(line: UInt = #line) {
+        toggle("pay.inputs.accrual", enabled: true, up: true, line: line)
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: false, timeout: 8))
+        let confirm = app.switches["pay.inputs.confirm"].firstMatch
+        let row = reveal(confirm, line: line)
+        XCTAssertEqual(row?.value, "0", line: line)
+    }
+
     func turnOn(_ key: String, line: UInt = #line) {
         toggle(key, enabled: true, up: false, line: line)
     }
@@ -459,8 +518,10 @@ private final class FinanceFlow {
                                    XCUIElement.ElementType.textView.rawValue)
         let field = app.descendants(matching: .any).matching(selector).firstMatch
         press(field, up: up, line: line)
-        field.typeText(text)
         let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 12), "check-editor-keyboard", line: line)
+        XCTAssertTrue(field.isHittable, "check-editor-focus", line: line)
+        field.typeText(text)
         if keyboard.exists {
             let done = WorkspaceViewport(app).keyboardDone(line: line)
             XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 8))

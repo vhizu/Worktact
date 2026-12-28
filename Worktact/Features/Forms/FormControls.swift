@@ -141,6 +141,7 @@ struct FormValueControl: View {
     let purpose: FormPhotoAccess.Purpose
     let photos: FormPhotoAccess?
     @Binding var picking: UUID?
+    var issue: FormInputIssue? = nil
     @State private var photoFailure: LocalizedStringKey?
 
     private var accessibleLabel: Text {
@@ -150,6 +151,7 @@ struct FormValueControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Mono.Space.small) {
             control
+            if let issue, !isNumber { MonoNotice(.error, issue.message) }
             if input != .missing {
                 Button("Очистить значение", role: .destructive) {
                     input = .missing
@@ -160,6 +162,11 @@ struct FormValueControl: View {
                 .frame(minHeight: Mono.minimumTarget)
             }
         }
+    }
+
+    private var isNumber: Bool {
+        if case .number = field.kind { return true }
+        return false
     }
 
     @ViewBuilder private var control: some View {
@@ -176,6 +183,9 @@ struct FormValueControl: View {
                 .accessibilityLabel(accessibleLabel)
         case .number(let rule):
             FormNumericDetails(rule: rule)
+            // Keep the reason beside the focused value, above the keyboard.
+            // The clear action must never separate the input and its error.
+            if let issue { MonoNotice(.error, issue.message) }
             TextField("Введите число", text: $input.text)
                 .keyboardType(.numbersAndPunctuation)
                 .textFieldStyle(.roundedBorder)
