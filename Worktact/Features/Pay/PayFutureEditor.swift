@@ -16,10 +16,11 @@ struct PayFutureList: View {
                         Label("Запланированные правила", systemImage: "calendar.badge.clock")
                         Spacer()
                         Text(versions.count, format: .number)
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        Image(systemName: expanded ? "chevron.down" : "chevron.forward")
                             .accessibilityHidden(true)
                     }.frame(minHeight: Mono.minimumTarget)
                 }
+                .accessibilityValue(expanded ? Text("Развёрнуто") : Text("Свёрнуто"))
                 .accessibilityIdentifier("pay.future")
                 if expanded {
                     ForEach(versions) { version in

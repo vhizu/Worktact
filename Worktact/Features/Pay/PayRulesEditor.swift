@@ -123,7 +123,11 @@ struct PayRulesEditor: View {
                 }
                 Section {
                     Text("Сначала складываются основные суммы, затем надбавки сверху вниз. После них применяются удержания в указанном порядке.")
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("Расчётный период и даты выплат задаются отдельно. Оплата перерыва берётся из его записи.")
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                 }.font(Mono.detail)
                 if let version {
                     PayCheckView(version: version, source: initialSource, sample: $sample, outcome: outcome)
@@ -140,6 +144,12 @@ struct PayRulesEditor: View {
         }
         .environment(\.timeZone, zone)
         .environment(\.calendar, calendar)
+        .onChange(of: sample.breaks.map(\.id)) { old, new in
+            // Date edits and deletion must leave the user's scroll position alone.
+            if new.count > old.count, let added = new.last, !old.contains(added) {
+                scroll.scrollTo(added, anchor: .center)
+            }
+        }
         .onChange(of: draft) {
             if future != nil { verification = PayFutureCheck() }
         }

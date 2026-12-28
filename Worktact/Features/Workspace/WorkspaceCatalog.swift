@@ -77,8 +77,8 @@ struct WorkspaceItemSheet: View {
             Section {
                 LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
                 MonoField("Название", text: $detail.title,
-                          issue: !changed || detail.title.isFormLabel ? nil : FormInputIssue.title.message)
-                    .accessibilityIdentifier("workspace.item.title")
+                          issue: !changed || detail.title.isFormLabel ? nil : FormInputIssue.title.message,
+                          inputID: "workspace.item.title")
                 if kind == .object {
                     MonoField("Инвентарный код", text: Binding(
                         get: { detail.assetCode ?? "" }, set: { detail.assetCode = $0.isEmpty ? nil : $0 }

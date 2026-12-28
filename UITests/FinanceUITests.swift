@@ -128,7 +128,7 @@ final class FinanceUITests: XCTestCase {
         ui.turnOn("Ночные часы")
         ui.enter("22:00", label: "Начало ночи")
         ui.enter("06:00", label: "Конец ночи")
-        ui.tapButton("Работа и перерывы")
+        ui.tapButton("pay.sample.work")
         ui.tap("pay.sample.overnight")
         ui.money("pay.estimate.net", "4760.00")
         ui.capture("financeNight")
@@ -137,8 +137,8 @@ final class FinanceUITests: XCTestCase {
         ui.money("pay.estimate.deducted", "0.00")
 
         // The editor inserts a 30-minute break halfway through the example, inside the night band.
-        ui.tapButton("Добавить перерыв", up: true)
-        ui.choose("pay.sample.breakPaid", "Не оплачивается")
+        ui.tapButton("pay.sample.addBreak", up: true)
+        ui.selectUnpaidBreak()
         ui.money("pay.estimate.net", "4550.00")
         ui.capture("financeUnpaid")
         ui.money("pay.estimate.base", "4025.00")
@@ -459,6 +459,17 @@ private final class FinanceFlow {
             tap(control, up: up, line: line)
         }
         select(label(option), line: line)
+    }
+
+    func selectUnpaidBreak() {
+        let match = NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@",
+                                "pay.sample.breakPaid", "Оплата перерыва", "Оплата перерыва,")
+        let picker = app.buttons.matching(match).firstMatch
+        check(picker, up: false, line: #line) { $0.contains("Выберите") }
+        capture("financeBreakChoice")
+        press(picker)
+        select(label("Не оплачивается"), line: #line)
+        check(picker, up: false, line: #line) { $0.contains("Не оплачивается") }
     }
 
     func add(_ title: String, _ kind: String, line: UInt = #line) {

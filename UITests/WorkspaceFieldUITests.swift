@@ -47,7 +47,7 @@ final class WorkspaceTextFieldUITests: XCTestCase {
         ui.tap(gate)
         ui.tap("Удалить поле")
         XCTAssertTrue(ui.message("Старые записи сохранят поле").waitForExistence(timeout: 8))
-        ui.command("Удалить поле")
+        ui.command("Удалить из черновика")
         ui.reveal(ui.button(memo), up: true)
         XCTAssertFalse(ui.button(gate).exists)
         XCTAssertFalse(ui.button("Изменить порядок").exists)

@@ -32,8 +32,8 @@ struct WorkspaceChecklistSheet: View {
             Section {
                 LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
                 MonoField("Название чек-листа", text: $draft.schema.title,
-                          issue: !changed || draft.schema.title.isFormLabel ? nil : FormInputIssue.title.message)
-                    .accessibilityIdentifier("workspace.checklist.title")
+                          issue: !changed || draft.schema.title.isFormLabel ? nil : FormInputIssue.title.message,
+                          inputID: "workspace.checklist.title")
                 if version == Int.max { MonoWarning("Невозможно создать следующую версию.") }
                 if version > 0, valid {
                     LabeledContent("Версия после сохранения") { Text(version + 1, format: .number) }

@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Удалить из черновика": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить из черновика"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from draft"
+          }
+        }
+      }
+    },
     "Влияние на начисления изменилось. Проверьте расчёт заново и подтвердите новые суммы.": {
       "extractionState": "manual",
       "localizations": {

@@ -2,6 +2,15 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to ec0a578
+
+The independent technical review passed the production scenario, partial amounts, revised shift labels and the two-step record save. The interface review confirmed the separate editor actions in source. Native evidence is outstanding.
+
+- UI-FIN-08. On [run 34](https://github.com/vhizu/Worktact/actions/runs/52354226548) Pro, 555 of 556 tests passed. Night earnings reached 4,760 RUB, then the break picker could not be reached. Use sibling form rows, scroll to the newly inserted picker and verify its value before and after selection. Check 4,550 RUB after the unpaid break and zero postings after restart.
+- UI-FIN-09. Two Pro images truncated the deduction explanation. Check the entire text, values, date contrast and the announced state of the planned rules on both sizes.
+- UI-WS-13. Check both edges of the corrected input before dismissal. Filter and journal search now use separate input identifiers. Distinguish removal from a draft from a saved change.
+- Run the [paired matrix](SIMULATOR_MATRIX.md) for a single revision. Require all 559 ordinary methods, 21 UI methods and 113 named images per size. Finance and Workspace remain open.
+
 ## Follow-up to bd5d645
 
 Independent reviews confirmed the payroll boundary checks and the selected filter label after reopening. The following regressions still need both simulator sizes and independent review. Finance and Workspace remain open.
@@ -9,7 +18,7 @@ Independent reviews confirmed the payroll boundary checks and the selected filte
 - UI-WS-13. [Run 35](https://github.com/vhizu/Worktact/actions/runs/52356818304) on 13c47f2 passed 558 of 560 Pro checks. The two failures involved saving a nested field and a corrected signed value. Each child now has its own toolbar identifiers. Verify the precision warning above the keyboard, retention of the second answer and the move between two saved versions. Check the field before and after keyboard dismissal.
 - [Run 32](https://github.com/vhizu/Worktact/actions/runs/52343614985) reached eight successful Compact cases and two failures before timing out. Recheck focus and clearance in the split shift editor and keyboard dismissal in the clock field editor.
 - UI-FIN-07. Exercise the separate production inputs screen on a running shift. Confirm the calculation instant, previously unknown values, separate actual and expected quantities, invalidation of consent, a single posting and restored amounts after relaunch.
-- Follow the [paired matrix](SIMULATOR_MATRIX.md) on this candidate. Require all 559 ordinary methods, 21 UI methods per size and 112 images per size. Do not combine revisions. Integration work that depends on these modules is blocked until acceptance.
+- At this checkpoint the matrix required 559 ordinary methods, 21 UI methods per size and 112 images per size. Do not combine revisions. Integration work that depends on these modules is blocked until acceptance.
 
 ## Follow-up to c66c32e
 

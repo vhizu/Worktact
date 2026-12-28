@@ -81,7 +81,7 @@ struct FormFieldSheet: View {
         .disabled(choosingPhoto != nil)
         .interactiveDismissDisabled(choosingPhoto != nil || draft != original)
         .confirmationDialog("Удалить поле из черновика?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Удалить поле", role: .destructive) {
+            Button("Удалить из черновика", role: .destructive) {
                 failure = apply(nil)
                 if failure == nil { dismiss() }
             }

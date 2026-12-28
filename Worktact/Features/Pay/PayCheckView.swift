@@ -49,9 +49,13 @@ struct PayCheckView: View {
                 .font(Mono.detail)
             LabeledContent("Начало работы") {
                 Text(sample.work.start, format: .dateTime.day().month().year().hour().minute())
+                    .foregroundStyle(Mono.ink)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             LabeledContent("Окончание работы") {
                 Text(sample.work.end, format: .dateTime.day().month().year().hour().minute())
+                    .foregroundStyle(Mono.ink)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             PayCheckFields(sample: $sample, keys: keys)
             if !keys.isEmpty {
@@ -110,7 +114,7 @@ private struct PayCheckSummary: View {
                 }
             }.accessibilityElement(children: .combine)
                 .accessibilityIdentifier("pay.estimate.net")
-            LabeledContent("Оплачиваемое время") { duration(result.paidMilliseconds) }
+            LabeledContent("Оплачиваемое время") { duration(result.paidMilliseconds).foregroundStyle(Mono.ink) }
             total("Основная оплата", estimate.base)
                 .accessibilityIdentifier("pay.estimate.base")
             ForEach(estimate.lines.filter { $0.group == .base }, id: \.id) { line in detail(line) }
@@ -127,8 +131,14 @@ private struct PayCheckSummary: View {
 
     private func total(_ title: LocalizedStringKey, _ amount: PayMoney?) -> some View {
         LabeledContent(title) {
-            if let amount { Text(verbatim: money(amount)).monospacedDigit() }
-            else { Text("Неполные данные") }
+            if let amount {
+                Text(verbatim: money(amount))
+                    .monospacedDigit()
+                    .foregroundStyle(Mono.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Неполные данные").foregroundStyle(Mono.ink)
+            }
         }.font(Mono.action)
     }
 
@@ -175,6 +185,7 @@ struct PayLineDetail: View {
             }
         }
         .font(Mono.detail)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 
@@ -205,7 +216,10 @@ struct PayLineDetail: View {
         case .proportion(let share):
             LabeledContent("Доля", value: shareText(share, id: id))
         case .quantity(let value): LabeledContent("Выработка", value: value.decimal.description)
-        case .subtotal(let amount): LabeledContent("База расчёта", value: money(amount))
+        case .subtotal(let amount):
+            LabeledContent("База расчёта") {
+                Text(verbatim: money(amount)).monospacedDigit().foregroundStyle(Mono.ink)
+            }
         }
     }
 

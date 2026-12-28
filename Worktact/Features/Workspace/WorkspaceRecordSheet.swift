@@ -55,8 +55,8 @@ struct WorkspaceRecordSheet: View {
             context
             Section {
                 MonoField("Заголовок", text: $draft.value.title,
-                          issue: draft.value.title.isEmpty || draft.value.title.isFormLabel ? nil : FormInputIssue.title.message)
-                    .accessibilityIdentifier("workspace.record.title")
+                          issue: draft.value.title.isEmpty || draft.value.title.isFormLabel ? nil : FormInputIssue.title.message,
+                          inputID: "workspace.record.title")
                 TextField("Текст записи", text: $draft.value.text, axis: .vertical)
                     .lineLimit(3...12)
                     .accessibilityIdentifier("workspace.record.text")

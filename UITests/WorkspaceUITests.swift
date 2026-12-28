@@ -120,8 +120,16 @@ struct WorkspaceViewport {
     }
 
     func input(_ id: String?, label: String) -> XCUIElement {
-        let match = id.map { NSPredicate(format: "identifier == %@ OR label == %@", $0, label) }
-            ?? NSPredicate(format: "label == %@", label)
+        let match: NSPredicate
+        if let id, id.hasPrefix("forms.input.") {
+            // The generated answer ID is on the containing section.
+            match = NSPredicate(format: "identifier == %@ OR label == %@", id, label)
+        } else if let id {
+            // A search field with the same label can exist behind the filter sheet.
+            match = NSPredicate(format: "identifier == %@", id)
+        } else {
+            match = NSPredicate(format: "label == %@", label)
+        }
         let text = NSPredicate(format: "elementType == %d OR elementType == %d",
                                XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
         let query = NSCompoundPredicate(andPredicateWithSubpredicates: [match, text])
@@ -333,16 +341,19 @@ private final class WorkspaceJourney {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "check-keyboard")
         weight.typeText(XCUIKeyboardKey.delete.rawValue)
         XCTAssertEqual(weight.value as? String, "-0,25")
-        capture("wsSigned")
-        print("Worktact step WorkspaceUITests.swift:\(#line)")
-        XCTAssertTrue(entrySave.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-ready")
         let done = viewport.keyboardDone()
         visible(done)
         let edge = min(done.frame.minY, keyboard.frame.minY)
         let deadline = Date.now.addingTimeInterval(6)
-        while weight.frame.maxY > edge && Date.now < deadline {
+        let top = entrySave.frame.maxY
+        while (weight.frame.maxY > edge || weight.frame.minY < top) && Date.now < deadline {
             RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
         }
+        capture("wsSigned")
+        XCTAssertTrue(precision.waitForNonExistence(timeout: 8))
+        print("Worktact step WorkspaceUITests.swift:\(#line)")
+        XCTAssertTrue(entrySave.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-ready")
+        XCTAssertGreaterThanOrEqual(weight.frame.minY, top)
         XCTAssertTrue(weight.isHittable, "check-focus")
         XCTAssertLessThanOrEqual(weight.frame.maxY, edge, "check-clearance")
         done.tap()
