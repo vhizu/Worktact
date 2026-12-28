@@ -89,12 +89,18 @@ struct FormEntry: Identifiable, Codable, Equatable, Sendable {
         )
     }
 
+    /// Validate the entire proposed answer set once, without constructing
+    /// transient partial answers or changing the frozen schema.
+    func replacingAnswers(_ values: [FormAnswer]) throws -> Self {
+        try Self(id: id, version: version, answers: values)
+    }
+
     /// Clearing a value is an explicit edit. Other values, including archived choices, survive.
     func editing(_ fieldID: UUID, to value: FormValue?) throws -> Self {
         guard version.schema.fields.contains(where: { $0.id == fieldID }) else { throw FormProblem.unknownField(fieldID) }
         var changed = answers.filter { $0.fieldID != fieldID }
         if let value { changed.append(FormAnswer(fieldID: fieldID, value: value)) }
-        return try Self(id: id, version: version, answers: changed)
+        return try replacingAnswers(changed)
     }
 
     /// Explicit migration preserves every answer, never silently filling new required fields.

@@ -49,10 +49,16 @@ struct ModuleWorkspaceAudit {
             if reminders[rule.id] == nil, try previous(event) != nil { throw StoreFailure.damaged }
         default: break
         }
+        // Audit the same source edges against the checked revision prefix.
+        // Never use workspaceHead to decide which version was current here.
+        var links = WorkspaceWriter.Links(event.value)
+        if let record { links.include(record.draft) }
+        let priorRule = links.reminder.flatMap { reminders[$0] }
+        if let priorRule { links.include(priorRule.destination) }
         let snapshot = try WorkspaceSnapshot(profile: profile.id, profileName: profile.name, zone: zone,
-            generation: event.number - 1, shifts: shifts, catalog: Array(catalog.values),
-            forms: Array(forms.values), checklists: Array(checklists.values), runs: [priorRun].compactMap { $0 },
-            reminders: Array(reminders.values))
+            generation: event.number - 1, shifts: shifts, catalog: links.catalog.compactMap { catalog[$0] },
+            forms: links.forms.compactMap { forms[$0] }, checklists: links.checklists.compactMap { checklists[$0] },
+            runs: [priorRun].compactMap { $0 }, reminders: [priorRule].compactMap { $0 })
         let tx = WorkspaceTransaction(snapshot: snapshot, head: record, shifts: Set(shifts.map(\.id)),
                                       files: event.value.fileIDs)
         try tx.verify(event)

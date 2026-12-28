@@ -14,8 +14,25 @@ struct WorkspaceWriter {
         var shift: UUID?
         var run: ChecklistKey?
         var files = Set<UUID>()
+        var catalog = Set<UUID>()
+        var forms = Set<UUID>()
+        var checklists = Set<UUID>()
+        var reminder: UUID?
 
-        init() {}
+        /// Include the persisted edge as well as its replacement. A frozen
+        /// reference may point to a renamed or archived catalog entry.
+        mutating func include(_ draft: JournalDraft) {
+            if let id = draft.object?.reference?.id { catalog.insert(id) }
+            if let id = draft.category?.id { catalog.insert(id) }
+            if let id = draft.form?.version.templateID { forms.insert(id) }
+        }
+
+        mutating func include(_ destination: WorkspaceReminder.Destination) {
+            switch destination {
+            case .form(let id): forms.insert(id)
+            case .checklist(let id): checklists.insert(id)
+            }
+        }
 
         init(_ change: WorkspaceChange) {
             switch change {
@@ -23,23 +40,40 @@ struct WorkspaceWriter {
                 record = id
                 shift = draft.shift
                 files = draft.attachmentIDs.union(draft.form?.version.defaultPhotoIDs ?? [])
+                include(draft)
             case .migrate(let previous, _, let entry):
                 var updated = previous.draft
                 updated.form = entry
                 self = Links(.record(id: previous.id, previous: previous, draft: updated))
             case .delete(let previous): self = Links(WorkspaceEvent.Revision.record(previous))
-            case .catalog(_, let item): files = Set(item.detail.files)
-            case .form(_, let template): files = template.current.defaultPhotoIDs
+            case .catalog(_, let item): self = Links(WorkspaceEvent.Revision.catalog(item))
+            case .form(_, let template): self = Links(WorkspaceEvent.Revision.form(template))
             case .run(_, let run): self = Links(WorkspaceEvent.Revision.run(run))
-            case .checklist, .reminder: break
+            case .checklist(_, let list): self = Links(WorkspaceEvent.Revision.checklist(list))
+            case .reminder(let previous, let rule):
+                reminder = rule?.id ?? previous?.id
+                if let rule { include(rule.destination) }
             }
         }
 
         init(_ revision: WorkspaceEvent.Revision) {
             files = revision.fileIDs
             shift = revision.shiftID
-            if case .record(let row) = revision { record = row.id }
-            if case .run(let row) = revision { run = row.id }
+            switch revision {
+            case .record(let row):
+                record = row.id
+                include(row.draft)
+            case .catalog(let item): catalog.insert(item.id)
+            case .form(let template): forms.insert(template.id)
+            case .checklist(let list): checklists.insert(list.id)
+            case .run(let row):
+                run = row.id
+                checklists.insert(row.id.template)
+            case .reminder(let rule):
+                reminder = rule.id
+                include(rule.destination)
+            case .removeReminder(let id): reminder = id
+            }
         }
     }
 
@@ -128,8 +162,10 @@ struct WorkspaceWriter {
             guard try Int.fetchOne(ledger.db, sql: "SELECT 1 FROM workspacePhoto WHERE id=? AND profile=?",
                                    arguments: [id, profile.id]) == 1 else { throw JournalIssue.missingLink }
         }
+        var required = links
+        if let head { required.include(head.draft) }
         let snapshot = try ledger.snapshot(profile: profile, shifts: shifts, suggested: nil,
-                                           scope: .edit(links.run))
+                                           scope: .edit(required))
         return WorkspaceTransaction(snapshot: snapshot, head: head, shifts: Set(shifts.map(\.id)), files: links.files)
     }
 }

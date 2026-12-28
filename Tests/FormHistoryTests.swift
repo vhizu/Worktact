@@ -3,6 +3,20 @@ import Testing
 @testable import Worktact
 
 struct FormHistoryTests {
+    @Test func replaceManyFieldsAtomicallyPreservingSchemaAndIdentity() throws {
+        let fields = (0..<800).map { FormField(label: "Field \($0)", kind: .line, required: $0 == 0) }
+        let template = try FormTemplate(profileID: UUID(), schema: FormDraft(title: "Batch", fields: fields))
+        let original = fields.map { FormAnswer(fieldID: $0.id, value: .text("A")) }
+        let saved = try template.makeEntry(original, basedOn: template.current.id)
+        let answers = fields.dropLast().map { FormAnswer(fieldID: $0.id, value: .text("B")) }
+        let edited = try saved.replacingAnswers(answers.reversed())
+        #expect(edited.id == saved.id && edited.version == saved.version)
+        #expect(edited.answers == answers)
+        #expect(throws: FormProblem.self) { try saved.replacingAnswers(Array(answers.dropFirst())) }
+        #expect(throws: FormProblem.self) { try saved.replacingAnswers(answers + answers.prefix(1)) }
+        #expect(saved.answers == original)
+    }
+
     @Test func archiveBoundaryRejectsRepeatedAnswerPropertiesAndExtraData() throws {
         let value = FormValue.text("a:,[]\\\"{}🙂")
         let stored = try JSONEncoder().encode(value)

@@ -91,7 +91,7 @@ struct WorkspaceLedger {
     /// Resolve only the run identities needed by an editor, history page or
     /// notification projection. Records are never joined into the catalog.
     enum Scope {
-        case edit(ChecklistKey?)
+        case edit(WorkspaceWriter.Links)
         case page(including: ChecklistKey?)
         case reminders(shifts: Set<UUID>)
     }
@@ -121,23 +121,47 @@ struct WorkspaceLedger {
                     """, arguments: [profile.id, shift])
             }
             rows = relevant
-        case .page(let run), .edit(let run):
+        case .edit(var links):
+            // Scope every lookup to the same transaction and owner. In
+            // particular, never replay today's catalog against older events.
+            try Task.checkCancellation()
+            rows = []
+            if let id = links.reminder,
+               case .reminder(let prior)? = try head(profile: profile.id, kind: "reminder", target: id.uuidString) {
+                reminders.append(prior)
+                links.include(prior.destination)
+            }
+            if let run = links.run,
+               case .run(let prior)? = try head(profile: profile.id, kind: "run", target: run.storageKey) {
+                runs.append(prior)
+            }
+            for id in links.catalog {
+                if case .catalog(let item)? = try head(profile: profile.id, kind: "catalog", target: id.uuidString) {
+                    catalog.append(item)
+                }
+            }
+            for id in links.forms {
+                if case .form(let item)? = try head(profile: profile.id, kind: "form", target: id.uuidString) {
+                    forms.append(item)
+                }
+            }
+            for id in links.checklists {
+                if case .checklist(let item)? = try head(profile: profile.id, kind: "checklist", target: id.uuidString) {
+                    lists.append(item)
+                }
+            }
+        case .page(let run):
             rows = try Row.fetchAll(db, sql: """
                 SELECT kind,target FROM workspaceHead WHERE profile=? AND kind IN ('catalog','form','checklist','reminder')
                 ORDER BY kind,occurred DESC,target
                 """, arguments: [profile.id])
-            if case .page = scope {
-                guard let published else { throw StoreFailure.invalid }
-                runs = try runPage(profile.id, generation: published, group: .all, after: nil).rows
-            }
-            // Replay checks exactly the previous identity, regardless of how
-            // many unrelated lists are still open elsewhere in this profile.
+            guard let published else { throw StoreFailure.invalid }
+            runs = try runPage(profile.id, generation: published, group: .all, after: nil).rows
             if let run, !runs.contains(where: { $0.id.storageKey == run.storageKey }),
                case .run(let value)? = try head(profile: profile.id, kind: "run", target: run.storageKey) {
                 runs.append(value)
             }
-            if case .page = scope, let run,
-               runs.contains(where: { $0.id.storageKey == run.storageKey && $0.id != run }) {
+            if let run, runs.contains(where: { $0.id.storageKey == run.storageKey && $0.id != run }) {
                 throw JournalIssue.stale
             }
         }

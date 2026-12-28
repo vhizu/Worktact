@@ -213,23 +213,16 @@ struct WorkspaceRecordDraft: Equatable, Sendable {
         source: FormEntrySource, answers: [FormAnswer], in snapshot: WorkspaceSnapshot
     ) throws {
         guard source.version.profileID == snapshot.profile else { throw JournalIssue.wrongProfile }
-        let ordered = try source.version.schema.validatedAnswers(answers)
+        try Task.checkCancellation()
         switch source {
         case .new(let version):
             guard value.form == nil, original?.draft.form == nil,
                   let template = snapshot.forms.first(where: { $0.current == version && !$0.archived })
             else { throw JournalIssue.stale }
-            value.form = try template.makeEntry(ordered, basedOn: version.id)
+            value.form = try template.makeEntry(answers, basedOn: version.id)
         case .editing(let entry):
             guard value.form == entry else { throw JournalIssue.stale }
-            let old = Dictionary(uniqueKeysWithValues: entry.answers.map { ($0.fieldID, $0.value) })
-            let new = Dictionary(uniqueKeysWithValues: ordered.map { ($0.fieldID, $0.value) })
-            var revised = entry
-            for field in entry.version.schema.fields where old[field.id] != new[field.id] {
-                try Task.checkCancellation()
-                revised = try revised.editing(field.id, to: new[field.id])
-            }
-            value.form = revised
+            value.form = try entry.replacingAnswers(answers)
         }
     }
 
