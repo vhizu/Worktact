@@ -35,7 +35,17 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
                                request: request, now: now, archiveGaps: state.archiveGaps?[owner] ?? []) { period in
                 let reader = TrackingWriter(state: state, now: now, in: db, includingArchived: true)
                 let page = try reader.page(for: [owner], range: period.range)
-                return try page.earnings(profile: owner, coverage: period.coverage)
+                let versions = Set(page.shifts.compactMap { $0.planned?.typeVersion })
+                var types = [UUID: UUID]()
+                // Only historical versions actually present on this page. A
+                // later rename must not split the same type into two totals.
+                for version in versions {
+                    try Task.checkCancellation()
+                    types[version] = try UUID.fetchOne(db, sql: """
+                        SELECT typeID FROM shiftTypeVersion WHERE version=? AND profile=?
+                        """, arguments: [version, owner])
+                }
+                return try page.earnings(profile: owner, coverage: period.coverage, types: types)
             }
         }
     }

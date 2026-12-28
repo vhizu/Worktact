@@ -47,8 +47,7 @@ struct PayCorrectionPeriods {
             }
 
             if case .custom(let first, _) = calendar.scheme {
-                let anchor = try clock.dayInterval(on: first).start
-                guard let period = try calendar.period(containing: anchor) else { throw PayCorrectionIssue.noPeriods }
+                guard let period = try calendar.period(including: first) else { throw PayCorrectionIssue.noPeriods }
                 try include(period)
             } else {
                 for date in Set(boundaries) {

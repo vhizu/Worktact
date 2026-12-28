@@ -10,10 +10,45 @@ struct PayAttribution: Sendable {
         let version: UUID
         var milliseconds: Int64
         var timedGross: PayMoney?
+        var shiftType: PayShiftIdentity = .untyped
     }
 
     let projection: PayProjection
     let rows: [Row]
+
+    /// Label each type by its last name in this period. Individual rows
+    /// retain the original snapshot. Names are never grouping keys.
+    func typeNames(reserving none: String) -> [PayShiftIdentity: String] {
+        var names = [PayShiftIdentity: String]()
+        var codes = [PayShiftIdentity: String]()
+        for row in rows {
+            switch row.shiftType {
+            case .untyped:
+                names[.untyped] = none
+                continue
+            case .type(let id): codes[row.shiftType] = id.uuidString
+            case .version(let id): codes[row.shiftType] = "V-" + id.uuidString
+            }
+            names[row.shiftType] = row.name
+        }
+        let locale = Locale(identifier: "en_US_POSIX")
+        func key(_ label: String) -> String {
+            label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                .folding(options: [.caseInsensitive, .widthInsensitive], locale: locale)
+        }
+        let labels = Dictionary(grouping: names.keys, by: { key(names[$0] ?? "") })
+        let prefixes = Dictionary(grouping: codes.values, by: { $0.prefix(8) })
+        let reserved = labels.keys.contains { $0.hasPrefix("#") }
+        for (id, code) in codes {
+            guard let name = names[id] else { continue }
+            let label = key(name)
+            guard reserved || label.isEmpty || label == key(none) || labels[label]?.count != 1 else { continue }
+            let short = code.prefix(8)
+            names[id] = "#" + (prefixes[short]?.count == 1 ? String(short) : code) + " · " + name
+        }
+        return names
+    }
+
     /// Includes gross adjustments. Never apportions a salary, piece, fixed
     /// payment or percentage of a subtotal across the individual shifts.
     let nonTimedGross: PayMoney?
@@ -31,6 +66,8 @@ struct PayAttribution: Sendable {
         guard let calendar = page.window.calendar else { throw PayBook.Issue.unknownPeriod }
         let clock = try PayPostingTime.clock(calendar.zone)
         let currency = projection.bucket.currency
+        var types = [UUID: PayShiftIdentity]()
+        for fact in page.work.facts { types[fact.id] = fact.shiftType }
         var shifts: [(id: UUID, span: WorkInterval)] = []
         _ = try page.work.work(at: page.now) { origin, work, future in
             if !future, case .fact(let id) = origin { shifts.append((id, work.interval)) }
@@ -77,7 +114,8 @@ struct PayAttribution: Sendable {
                         let zero = PayMoney(amount: .zero, currency: currency)
                         result.append(Row(day: civil.day, name: page.labels[.fact(shift.id)] ?? "",
                                           shift: shift.id, version: version.id, milliseconds: 0,
-                                          timedGross: expected == nil ? nil : zero))
+                                          timedGross: expected == nil ? nil : zero,
+                                          shiftType: types[shift.id] ?? .untyped))
                     }
                     totalTime += duration
                     result[position].milliseconds += duration

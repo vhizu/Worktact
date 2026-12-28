@@ -21,6 +21,10 @@ struct PayWindow: Sendable {
     let choices: [PayBucket]
     let due: [PayDueRule.Occurrence]?
 
+    func isCurrent(at instant: Date) -> Bool {
+        period?.coverage.contains(instant) == true
+    }
+
     init(profile: WorkProfile, book: PayBook, request: PayRequest, now: Date) throws {
         guard profile.id == book.profile else { throw PayBook.Issue.wrongProfile }
         let preferred = book.timeline.active.last { $0.effective <= now }?.rules.currency.code
@@ -51,9 +55,8 @@ struct PayWindow: Sendable {
             choices = []
             return
         }
-        let clock = try PayPostingTime.clock(calendar.zone)
         func find(_ day: LocalDay) throws -> PayPeriodCalendar.Period? {
-            try calendar.period(containing: clock.dayInterval(on: day).start)
+            try calendar.period(including: day)
         }
         let resolved: PayPeriodCalendar.Period?
         if case let .custom(first, _) = calendar.scheme {

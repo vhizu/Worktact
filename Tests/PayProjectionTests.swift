@@ -139,6 +139,39 @@ struct PayProjectionTests {
         #expect(try report(book, period, now: 10).actual.hourlyAverage == nil)
     }
 
+    @Test func todayNeverPresentsAPastOrFutureOneOffStatementAsCurrent() throws {
+        var (book, _) = try start()
+        let user = WorkProfile(id: profile, name: "Test", zone: "UTC")
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: .custom(first: first, last: first), payments: [])
+        try book.append(.init(id: calendar.id, profile: profile, recorded: at(-1), entry: .calendar(calendar, credit: .end)))
+        for hour in [-1, 0, 23, 24, 36] {
+            let window = try PayWindow(profile: user, book: book, request: .init(), now: at(hour))
+            #expect(window.calendar?.id == calendar.id)
+            #expect(window.isCurrent(at: at(hour)) == (0..<24).contains(hour))
+        }
+    }
+
+    @Test func overflowingReceiptRejectsAtomicallyOnWriteAndReplay() throws {
+        for allocated in [false, true] {
+            var (book, bucket) = try start()
+            func event(_ text: String, _ code: String) throws -> PayEvent {
+                let value = try PayMoney(amount: PayNumber(text), currency: PayCurrency(code))
+                let split = allocated && code == "RUB"
+                let payment = PaySettlement.Payment(id: UUID(), amount: value, allocations: split ? [bucket.id: value.amount] : [:])
+                let receipt = PayEvent.Receipt(payment: payment, received: at(1), purpose: "Test", destinations: split ? [bucket] : [])
+                return PayEvent(id: payment.id, profile: profile, recorded: at(1), entry: .receipt(receipt))
+            }
+            try book.append(event("999999999999999999", "RUB"))
+            try book.append(event("1", "EUR"))
+            let original = book
+            let overflow = try event("1", "RUB")
+            #expect(throws: PayError.precisionLimit) { try book.append(overflow) }
+            #expect(book == original)
+            #expect(throws: PayError.precisionLimit) { try PayBook(profile: profile, replay: original.history + [overflow]) }
+            try book.append(event("0.99999999", "RUB"))
+        }
+    }
+
     @Test func receiptsAndAdjustmentsAreScopedAndReplayIsValidated() throws {
         var (book, period) = try start()
         try add("50", to: &book)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PayStatistics: View {
     let page: PayPage
+    @Environment(\.locale) private var locale
     @State private var stats: Analysis?
     @State private var grouping = Grouping.calendar
     @State private var failed = false
@@ -19,17 +20,19 @@ struct PayStatistics: View {
     struct Analysis: Sendable {
         let value: PayProjection
         let days: [Group<LocalDay>]
-        let types: [Group<String>]
+        let types: [Group<PayShiftIdentity>]
+        let names: [PayShiftIdentity: String]
         let periodAmount: PayMoney?
         let factTimes: [UUID: String]
         let versions: [UUID: PayTimeline.Version]
 
-        @concurrent static func build(_ page: PayPage) async throws -> Analysis {
+        @concurrent static func build(_ page: PayPage, none: String) async throws -> Analysis {
             let distribution = try PayAttribution(page: page)
             let value = distribution.projection
-            func groups<Key: Comparable & Hashable & Sendable>(_ field: KeyPath<PayAttribution.Row, Key>) throws -> [Group<Key>] {
+            func groups<Key: Hashable & Sendable>(_ field: KeyPath<PayAttribution.Row, Key>,
+                                                  by precedes: (Key, Key) -> Bool) throws -> [Group<Key>] {
                 let parts = Dictionary(grouping: distribution.rows, by: { $0[keyPath: field] })
-                return try parts.keys.sorted().map { key in
+                return try parts.keys.sorted(by: precedes).map { key in
                     try Task.checkCancellation()
                     let entries = parts[key] ?? []
                     var amount: PayNumber? = .zero
@@ -59,7 +62,9 @@ struct PayStatistics: View {
                 }
             }
             let versions = Dictionary(uniqueKeysWithValues: value.actual.components.map { ($0.version.id, $0.version) })
-            return try Analysis(value: value, days: groups(\.day), types: groups(\.name),
+            let names = distribution.typeNames(reserving: none)
+            let types = try groups(\.shiftType) { (names[$0] ?? "") < (names[$1] ?? "") }
+            return try Analysis(value: value, days: groups(\.day, by: <), types: types, names: names,
                                 periodAmount: distribution.nonTimedGross, factTimes: times, versions: versions)
         }
     }
@@ -103,7 +108,7 @@ struct PayStatistics: View {
                             }
                         case .type:
                             ForEach(stats.types) { group in
-                                row(group, stats) { shiftType(group.id) }
+                                row(group, stats) { shiftType(stats.names[group.id] ?? "") }
                             }
                         }
                     } header: {
@@ -121,7 +126,8 @@ struct PayStatistics: View {
         .task(id: refresh) {
             failed = false
             do {
-                let result = try await Analysis.build(page)
+                let none = String(localized: "Без типа смены", locale: locale)
+                let result = try await Analysis.build(page, none: none)
                 try Task.checkCancellation()
                 stats = result
             } catch { if !Task.isCancelled { failed = true } }
@@ -143,8 +149,8 @@ struct PayStatistics: View {
                         .id(page.readID)
                 } label: {
                     VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                        if grouping == .calendar { shiftType(entry.name) }
-                        else { PayDateText(day: entry.day) }
+                        if grouping == .type { PayDateText(day: entry.day) }
+                        shiftType(entry.name)
                         if let time = analysis.factTimes[entry.shift] {
                             PayReviewLine("Фактическое время смены") { Text(verbatim: time) }
                         }

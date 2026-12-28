@@ -40,8 +40,17 @@ struct PayPeriodCalendar: Identifiable, Sendable, Equatable, Codable {
             _ = try clock.dayInterval(on: anchor)
         case let .custom(first, last):
             guard first <= last else { throw Problem.invalidRule }
-            _ = try clock.dayInterval(on: first)
-            _ = try clock.dayInterval(on: last)
+            // A skipped boundary is valid only if the date range contains
+            // real time. Do not shift any date or reminder into another day.
+            for edge in [first, last] {
+                do { _ = try clock.dayInterval(on: edge) }
+                catch WorkCalendar.ResolutionError.nonexistentDay {
+                    guard first < last, let adjacent = edge.adding(days: edge == first ? 1 : -1) else {
+                        throw WorkCalendar.ResolutionError.nonexistentDay(edge)
+                    }
+                    _ = try clock.dayInterval(on: adjacent)
+                }
+            }
         }
         var seen = Set<UUID>()
         for payment in payments {
@@ -76,11 +85,18 @@ struct PayPeriodCalendar: Identifiable, Sendable, Equatable, Codable {
     func period(containing instant: Date) throws -> Period? {
         let calendar = try clock()
         guard let day = calendar.localDay(containing: instant) else { throw Problem.invalidDate }
+        guard let result = try period(including: day) else { return nil }
+        guard result.coverage.contains(instant) else { throw Problem.invalidDate }
+        return result
+    }
+
+    /// A nominal boundary can be a skipped civil date. Keep the original
+    /// label as the ledger key and resolve the period's complete preimage.
+    func period(including day: LocalDay) throws -> Period? {
+        let calendar = try clock()
         guard let (first, last) = try boundaries(containing: day) else { return nil }
         let coverage = try calendar.coverage(from: first, through: last)
-        guard let range = coverage.envelope, coverage.contains(instant) else {
-            throw Problem.invalidDate
-        }
+        guard let range = coverage.envelope else { throw WorkCalendar.ResolutionError.nonexistentDay(day) }
         return Period(calendar: id, first: first, last: last, range: range, coverage: coverage)
     }
 

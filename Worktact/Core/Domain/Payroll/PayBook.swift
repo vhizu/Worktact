@@ -13,11 +13,8 @@ struct PayBucket: Identifiable, Equatable, Sendable, Codable {
     let currency: PayCurrency
 
     func resolve(in calendar: PayPeriodCalendar) throws -> PayPeriodCalendar.Period {
-        guard self.calendar == calendar.id, let tz = TimeZone(identifier: calendar.zone) else {
-            throw PayBook.Issue.unknownPeriod
-        }
-        let day = try WorkCalendar(timeZone: tz).dayInterval(on: first)
-        guard let result = try calendar.period(containing: day.start), result.first == first else {
+        guard self.calendar == calendar.id,
+              let result = try calendar.period(including: first), result.first == first else {
             throw PayBook.Issue.unknownPeriod
         }
         return result
@@ -81,6 +78,8 @@ struct PayBook: Sendable, Equatable {
     private var inputs: [EntryKey: UUID] = [:]
     private var assignedUnits: [UUID: EntryKey] = [:]
     private var reserved = Set<UUID>()
+    private var unmatched = [String: PayNumber]()
+    private var paid = [UUID: PayNumber]()
 
     init(profile: UUID) {
         self.profile = profile
@@ -208,8 +207,16 @@ struct PayBook: Sendable, Equatable {
                   payment.id == event.id,
                   Set(receipt.destinations.map(\.id)) == Set(payment.allocations.keys)
             else { throw Issue.invalidReceipt }
-            _ = try payment.unallocated()
+            // Validate every aggregate before mutating the ledger. A payment
+            // that fits alone can still overflow a period or the global pool.
+            let code = payment.amount.currency.code
+            let balance = try (unmatched[code] ?? .zero).adding(payment.unallocated())
+            let totals = try payment.allocations.map { id, amount in
+                (id, try (paid[id] ?? .zero).adding(amount))
+            }
             try check(receipt.destinations, currency: payment.amount.currency, eventID: event.id)
+            unmatched[code] = balance
+            for (id, total) in totals { paid[id] = total }
             register(receipt.destinations)
             receipts.append(receipt)
         case let .adjustment(value, date, destination):

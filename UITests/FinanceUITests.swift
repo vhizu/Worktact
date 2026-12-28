@@ -225,8 +225,8 @@ final class FinanceCalendarUITests: XCTestCase {
         ui.capture("financeHourly")
         ui.confirmVersion()
         ui.commit(events: 2)
-        ui.money("pay.total.forecast", "0", up: true)
         ui.money("pay.total.paid", "0", up: true)
+        ui.money("pay.total.forecast", "0", up: true)
         ui.money("pay.total.gross", "0", up: true)
 
         ui.open("pay.receipt")
@@ -594,8 +594,8 @@ private final class FinanceFlow {
     }
 
     func checkSettlement(forecast: String, up: Bool, line: UInt = #line) {
-        let amounts = [("pay.total.gross", "0"), ("pay.total.paid", "125.5"),
-                       ("pay.total.overpaid", "125.5"), ("pay.total.forecast", forecast)]
+        let amounts = [("pay.total.gross", "0"), ("pay.total.forecast", forecast),
+                       ("pay.total.paid", "125.5"), ("pay.total.overpaid", "125.5")]
         for (key, value) in up ? Array(amounts.reversed()) : amounts {
             money(key, value, up: up, line: line)
         }

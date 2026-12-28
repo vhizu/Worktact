@@ -155,9 +155,7 @@ struct PayCalendarSample: Equatable, Sendable {
 
     @concurrent func preview() async throws -> Preview {
         try Task.checkCancellation()
-        let clock = try PayPostingTime.clock(calendar.zone)
-        let start = try clock.dayInterval(on: day).start
-        guard let period = try calendar.period(containing: start) else { throw PayCalendarIssue.sample }
+        guard let period = try calendar.period(including: day) else { throw PayCalendarIssue.sample }
         let dates = try calendar.dueDates(for: period)
         try Task.checkCancellation()
         return Preview(sample: self, period: period, dates: dates)

@@ -26,6 +26,7 @@ struct PayWorkSource: Sendable {
         let id: UUID
         let link: String?
         let stage: Stage
+        var shiftType: PayShiftIdentity = .untyped
     }
 
     let profile: UUID

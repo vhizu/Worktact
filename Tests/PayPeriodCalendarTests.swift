@@ -8,6 +8,36 @@ struct PayPeriodCalendarTests {
         try #require(LocalDay(year: year, month: month, day: day))
     }
 
+    @Test func nominalBoundarySurvivesASkippedDateInReportingAndNavigation() throws {
+        let zone = "Pacific/Apia"
+        let owner = WorkProfile(name: "Test", zone: zone)
+        let skipped = try day(2011, 12, 30)
+        #expect(throws: WorkCalendar.ResolutionError.nonexistentDay(skipped)) {
+            try PayPeriodCalendar(id: UUID(), zone: zone, scheme: .custom(first: skipped, last: skipped), payments: [])
+        }
+        let last = try day(2011, 12, 31)
+        let stamp = try WorkCalendar(timeZone: #require(TimeZone(identifier: zone))).dayInterval(on: last).start
+        let schemes: [PayPeriodCalendar.Scheme] = [
+            .custom(first: skipped, last: last), .monthly(startDay: 30),
+            .repeatingDays(anchor: try day(2011, 12, 28), length: 2)
+        ]
+        for scheme in schemes {
+            let calendar = try PayPeriodCalendar(id: UUID(), zone: zone, scheme: scheme, payments: [])
+            let period = try #require(try calendar.period(containing: stamp))
+            #expect(period.first == skipped)
+            let bucket = PayBucket(id: UUID(), calendar: calendar.id, first: skipped, currency: try PayCurrency("RUB"))
+            #expect(try bucket.resolve(in: calendar) == period)
+            var book = PayBook(profile: owner.id)
+            try book.append(.init(id: calendar.id, profile: owner.id, recorded: stamp, entry: .calendar(calendar, credit: .end)))
+            let window = try PayWindow(profile: owner, book: book, request: .init(day: skipped), now: stamp)
+            #expect(window.period == period)
+            if let earlier = window.earlier {
+                let previous = try PayWindow(profile: owner, book: book, request: .init(day: earlier), now: stamp)
+                #expect(previous.later == skipped)
+            }
+        }
+    }
+
     @Test func monthEndsDoNotDriftAndPaymentsAreSeparate() throws {
         let first = PayDueRule(id: UUID(), label: "A", date: .relative(to: .first, days: 14), reminder: nil)
         let time = try #require(WallTime(hour: 9, minute: 15))

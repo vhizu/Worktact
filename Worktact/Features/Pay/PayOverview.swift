@@ -38,6 +38,7 @@ struct PayOverview: View {
         if !value.actual.missingEligibility.isEmpty {
             MonoWarning("Укажите, когда применяются доплаты. Основная оплата показана в деталях.")
         }
+        if value.forecastIssue != .archived { forecast }
         Section("Расчёты с работодателем") {
             PayAmountRow("Удержано", actual.deductions)
             PayAmountRow("Ожидается на руки", actual.net)
@@ -55,7 +56,6 @@ struct PayOverview: View {
             Text("Остаток равен сумме после удержаний за вычетом выплат, отнесённых к этому периоду.")
                 .font(Mono.detail).foregroundStyle(Mono.muted)
         }
-        if value.forecastIssue != .archived { forecast }
     }
 
     private var forecast: some View {

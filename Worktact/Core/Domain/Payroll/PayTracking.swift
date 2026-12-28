@@ -1,5 +1,16 @@
 import Foundation
 
+/// A frozen plan may refer to a type version absent from the local catalogue.
+/// Never merge it with a namesake, an untyped extra or a catalogue ID.
+enum PayShiftIdentity: Hashable, Sendable {
+    case untyped, type(UUID), version(UUID)
+
+    static func resolve(_ version: UUID?, types: [UUID: UUID]) -> Self {
+        guard let version else { return .untyped }
+        return types[version].map(Self.type) ?? .version(version)
+    }
+}
+
 extension TrackingPage {
     /// Value this source at the same instant as this tracking snapshot.
     func earnings(profile: UUID) throws -> (PayWorkSource, [PayWorkSource.Origin: String]) {
@@ -9,7 +20,8 @@ extension TrackingPage {
     /// Civil periods may have disjoint coverage after a clock change. Only a
     /// pending break that could affect this coverage blocks its valuation.
     /// Keep the original work intervals for PayProjection to clip exactly once.
-    func earnings(profile: UUID, coverage: IntervalSet) throws -> (PayWorkSource, [PayWorkSource.Origin: String]) {
+    func earnings(profile: UUID, coverage: IntervalSet, types: [UUID: UUID] = [:]) throws
+        -> (PayWorkSource, [PayWorkSource.Origin: String]) {
         try Task.checkCancellation()
         guard asOf.timeIntervalSinceReferenceDate.isFinite, coverage.clipped(to: range) == coverage else {
             throw TrackingError.invalidWindow
@@ -64,7 +76,8 @@ extension TrackingPage {
                     stage = .active(start: start, expectedEnd: deadline, breaks: breaks)
                 } else { throw TrackingError.invalid }
             }
-            facts.append(.init(id: shift.id, link: shift.planned?.id.storageKey, stage: stage))
+            facts.append(.init(id: shift.id, link: shift.planned?.id.storageKey, stage: stage,
+                               shiftType: .resolve(shift.planned?.typeVersion, types: types)))
         }
 
         var result = PayWorkSource(profile: profile, plans: plans, facts: facts)

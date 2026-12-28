@@ -11,13 +11,14 @@ struct TodayIncome: View {
     @State private var failed = false
 
     private struct Read: Equatable {
+        let owner: UUID
         let generation: Int
         let active: Bool
         let running: Bool
     }
 
     var body: some View {
-        let request = Read(generation: session.state.revision, active: scene == .active, running: running)
+        let request = Read(owner: profile.id, generation: session.state.revision, active: scene == .active, running: running)
         MonoCard {
             Label("Заработок за период", systemImage: "chart.bar").font(Mono.action)
             Text(verbatim: profile.name).font(Mono.detail)
@@ -31,7 +32,7 @@ struct TodayIncome: View {
             }
         }
         .task(id: request) {
-            guard request.active else { return }
+            guard request.active else { screen = nil; return }
             repeat {
                 do {
                     let page = try await session.modules.payPage(profile.id, request: PayRequest())
@@ -44,20 +45,33 @@ struct TodayIncome: View {
                     screen = nil
                     failed = true
                 }
-                do { try await Task.sleep(for: .seconds(request.running ? 15 : 60)) }
+                var delay: TimeInterval = request.running ? 15 : 60
+                if let page = screen?.page, let span = page.window.period?.coverage.spans.first(where: { $0.contains(page.now) }) {
+                    delay = min(delay, max(0.1, span.end.timeIntervalSinceNow))
+                }
+                do { try await Task.sleep(for: .seconds(delay)) }
                 catch { return }
             } while !Task.isCancelled
         }
     }
 
     @ViewBuilder private func content(_ screen: PayScreen) -> some View {
-        if screen.page.window.calendar == nil {
+        if !screen.page.window.isCurrent(at: screen.page.now) || !screen.page.window.isCurrent(at: Date.now) {
             Text("Выберите расчётный период")
         } else if !screen.page.work.pendingBreaks.isEmpty {
             MonoWarning("Уточните окончание перерыва в истории смен, чтобы рассчитать заработок.")
         } else if screen.page.book.timeline.active.isEmpty {
             Text("Настройте оплату")
         } else if let value = screen.value, let total = value.actual.settlement.gross {
+            if let period = screen.page.window.period {
+                PayReviewLine("Расчётный период") {
+                    PayDateText(day: period.first)
+                    PayDateText(day: period.last)
+                }
+            }
+            if !value.actual.uncovered.spans.isEmpty {
+                MonoWarning("Для части отработанного времени нет правил оплаты.")
+            }
             PayOperationAmount(money: total).font(Mono.display)
                 .accessibilityIdentifier("today.income.gross")
             Text("Оценка до удержаний").font(Mono.detail)

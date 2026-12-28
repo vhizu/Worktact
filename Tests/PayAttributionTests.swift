@@ -97,6 +97,29 @@ struct PayAttributionTests {
         return result
     }
 
+    @Test func namesAreNotIdentitiesAndDifferentVersionsCanShareOneType() throws {
+        let a = UUID(uuidString: "AAAAAAAA-0000-4000-8000-000000000001")!
+        let b = UUID(uuidString: "AAAAAAAA-0000-4000-8000-000000000002")!
+        let v1 = UUID(), v2 = UUID(), other = UUID()
+        let types = [v1: a, v2: a, other: b]
+        var facts = [closed(span(1, 2)), closed(span(2, 4)), closed(span(5, 6)), closed(span(7, 8))]
+        facts[0].shiftType = .resolve(v1, types: types)
+        facts[1].shiftType = .resolve(other, types: types)
+        facts[2].shiftType = .resolve(v2, types: types)
+        let names = [facts[0].id: "X", facts[1].id: "X", facts[2].id: " x ", facts[3].id: "X"]
+        let result = try report([version("100")], facts: facts, names: names)
+        let groups = Dictionary(grouping: result.rows, by: \.shiftType)
+        #expect(groups.count == 3)
+        #expect(groups[.type(a)]?.count == 2)
+        #expect(groups[.type(b)]?.first?.timedGross?.amount.decimal == 200)
+        #expect(groups[.untyped]?.first?.timedGross?.amount.decimal == 100)
+        let titles = result.typeNames(reserving: "None")
+        #expect(titles[.untyped] == "None")
+        #expect(titles[.type(a)] == "#" + a.uuidString + " ·  x ")
+        #expect(titles[.type(b)] == "#" + b.uuidString + " · X")
+        #expect(PayShiftIdentity.resolve(a, types: [:]) != .type(a))
+    }
+
     @Test func controlAndUnpaidBreakAcrossNight() throws {
         let rule = try version("350", marks: [.night])
         let work = span(20, 32)
