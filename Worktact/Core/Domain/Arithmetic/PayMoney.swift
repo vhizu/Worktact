@@ -38,9 +38,20 @@ struct PayNumber: Sendable, Equatable, Codable {
     }
 
     func encode(to encoder: Encoder) throws {
+        // A derived receipt total may be wider than a stored entry.
+        _ = try Self.checked(decimal)
         var value = decimal
         var container = encoder.singleValueContainer()
         try container.encode(NSDecimalString(&value, Self.locale))
+    }
+
+    /// Display and reports only. This is the only path for an older
+    /// collection of valid payments to exceed the individual entry limit.
+    /// Both operands align exactly within Decimal's 38 significant digits.
+    init(reporting total: PayReceiptTotal, deductedFrom net: PayNumber? = nil) throws {
+        let value = net.map { $0.decimal - total.decimal } ?? total.decimal
+        guard !value.isNaN, value.exponent >= -8 else { throw PayError.precisionLimit }
+        decimal = value == 0 ? 0 : value
     }
 
     // Two bounded values need at most 27 aligned digits, including carry.

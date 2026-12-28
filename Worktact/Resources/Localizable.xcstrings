@@ -1,6 +1,125 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Сумма прежних выплат превышает лимит этого периода. Новые выплаты можно отнести к другим периодам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сумма прежних выплат превышает лимит этого периода. Новые выплаты можно отнести к другим периодам."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier payments exceed the limit for this period. New payments can be allocated to other periods."
+          }
+        }
+      }
+    },
+    "Данные обновились. Сохранить черновик, если профиль, период и история оплаты не изменились?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные обновились. Сохранить черновик, если профиль, период и история оплаты не изменились?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data has changed. Save the draft if the profile, period and pay history are unchanged?"
+          }
+        }
+      }
+    },
+    "Сумма превышает допустимую точность. Проверьте сумму и распределение по периодам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сумма превышает допустимую точность. Проверьте сумму и распределение по периодам."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The total exceeds the precision limit. Review the amount and period allocations."
+          }
+        }
+      }
+    },
+    "Выполняется другая операция. Дождитесь её завершения и повторите попытку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполняется другая операция. Дождитесь её завершения и повторите попытку."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another operation is in progress. Wait for it to finish and try again."
+          }
+        }
+      }
+    },
+    "Данные фильтра изменились. Снимите изменившиеся условия или сбросьте фильтры.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные фильтра изменились. Снимите изменившиеся условия или сбросьте фильтры."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter details have changed. Remove the affected criteria or reset the filters."
+          }
+        }
+      }
+    },
+    "Не распределено по периодам": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не распределено по периодам"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unallocated across periods"
+          }
+        }
+      }
+    },
+    "Сумма прежних выплат превышает лимит. Новые выплаты полностью распределяйте по периодам.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сумма прежних выплат превышает лимит. Новые выплаты полностью распределяйте по периодам."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier payments exceed the limit. Allocate each new payment to periods in full."
+          }
+        }
+      }
+    },
     "Не удалось загрузить операции за период.": {
       "extractionState": "manual",
       "localizations": {

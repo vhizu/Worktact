@@ -1,5 +1,43 @@
 import Foundation
 
+/// Older databases allowed several individually valid payments whose
+/// positive sum exceeds the single-entry limit. Keep their exact total
+/// separate from user-entered money. 28 whole plus 8 fractional digits
+/// fit Decimal exactly, even at the maximum number of archive events.
+struct PayReceiptTotal: Sendable, Equatable {
+    let decimal: Decimal
+    static let zero = Self(exact: 0)
+    private static let entryLimit = Decimal(Int64(1_000_000_000_000_000_000))
+    private static let upperBound = entryLimit * Decimal(Int64(10_000_000_000))
+    var exceedsEntryLimit: Bool { decimal >= Self.entryLimit }
+
+    private init(exact: Decimal) { decimal = exact }
+
+    init(stored text: String) throws {
+        let fields = text.split(separator: ".", omittingEmptySubsequences: false)
+        guard text.utf8.count <= 37, (1...2).contains(fields.count),
+              (1...28).contains(fields[0].utf8.count), fields[0].count == 1 || fields[0].first != "0",
+              fields.count == 1 || (1...8).contains(fields[1].utf8.count),
+              fields.allSatisfy({ $0.utf8.allSatisfy { (48...57).contains($0) } }),
+              let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")), !value.isNaN,
+              value >= 0, value < Self.upperBound else { throw PayError.invalidNumber }
+        decimal = value == 0 ? 0 : value
+    }
+
+    func adding(_ amount: PayNumber, historical: Bool) throws -> Self {
+        guard amount.decimal >= 0 else { throw PayError.invalidNumber }
+        let value = decimal + amount.decimal
+        guard !value.isNaN, value < Self.upperBound,
+              historical || amount == .zero || value < Self.entryLimit else { throw PayError.precisionLimit }
+        return Self(exact: value)
+    }
+
+    func subtracting(_ amount: Self) throws -> Self {
+        guard amount.decimal <= decimal else { throw PayError.invalidNumber }
+        return Self(exact: decimal - amount.decimal)
+    }
+}
+
 /// The ledger receives an already reconciled actual calculation. The caller
 /// resolves versions, profile ownership and the requested reporting period.
 struct PaySettlement: Equatable, Sendable {
@@ -73,10 +111,14 @@ struct PaySettlement: Equatable, Sendable {
     let net: PayMoney?
     let paid: PayMoney
     let balance: PayMoney?
-    let unallocated: PayMoney
+    struct Remainder: Equatable, Sendable {
+        let amount: PayReceiptTotal
+        let currency: PayCurrency
+    }
+    let unallocated: Remainder
 
     init(period: UUID, currency: PayCurrency, actual: PayEstimate, adjustments: [Adjustment], payments: [Payment],
-         otherUnallocated: PayNumber = .zero) throws {
+         otherUnallocated: PayReceiptTotal = .zero) throws {
         var seen = Set<UUID>()
         func check(_ id: UUID, _ value: PayMoney) throws {
             guard seen.insert(id).inserted else { throw Failure.duplicate }
@@ -90,7 +132,7 @@ struct PaySettlement: Equatable, Sendable {
         }
         var earned = actual.gross?.amount
         var held = actual.deducted?.amount
-        var amountPaid = PayNumber.zero
+        var amountPaid = PayReceiptTotal.zero
         var unmatched = otherUnallocated
         for row in adjustments {
             try check(row.id, row.amount)
@@ -107,18 +149,18 @@ struct PaySettlement: Equatable, Sendable {
         }
         for payment in payments {
             try check(payment.id, payment.amount)
-            unmatched = try unmatched.adding(payment.unallocated())
-            amountPaid = try amountPaid.adding(payment.allocations[period] ?? .zero)
+            unmatched = try unmatched.adding(payment.unallocated(), historical: true)
+            amountPaid = try amountPaid.adding(payment.allocations[period] ?? .zero, historical: true)
         }
         func money(_ value: PayNumber) -> PayMoney { PayMoney(amount: value, currency: currency) }
         gross = earned.map(money)
         deductions = held.map(money)
-        paid = money(amountPaid)
-        unallocated = money(unmatched)
+        paid = try money(PayNumber(reporting: amountPaid))
+        unallocated = Remainder(amount: unmatched, currency: currency)
         if let earned, let held {
             let takeHome = try earned.subtracting(held)
             net = money(takeHome)
-            balance = try money(takeHome.subtracting(amountPaid))
+            balance = try money(PayNumber(reporting: amountPaid, deductedFrom: takeHome))
         } else {
             net = nil
             balance = nil

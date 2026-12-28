@@ -75,11 +75,17 @@ struct PayBook: Sendable, Equatable {
     private var calendarIndex: [UUID: Int] = [:]
     private var windows: [Window: UUID] = [:]
     private var indices: [UUID: Int] = [:]
-    private var inputs: [EntryKey: UUID] = [:]
+    private(set) var inputs: [EntryKey: UUID] = [:]
+    private struct UnitLink: Equatable, Sendable {
+        let bucket: PayBucket
+        let units: Set<UUID>
+    }
+    private var outsideUnits = [EntryKey: UnitLink]()
+    private var previousInput: PayEvent?
     private var assignedUnits: [UUID: EntryKey] = [:]
     private var reserved = Set<UUID>()
-    private(set) var unmatched = [String: PayNumber]()
-    private var paid = [UUID: PayNumber]()
+    private(set) var unmatched = [String: PayReceiptTotal]()
+    private var paid = [UUID: PayReceiptTotal]()
 
     /// A statement replays only decisions that apply to its civil window,
     /// plus the configuration timeline. Its tail still covers the profile.
@@ -89,7 +95,7 @@ struct PayBook: Sendable, Equatable {
         let recorded: Date
     }
     private(set) var tail: Tail?
-    private(set) var omitted = [String: PayNumber]()
+    private(set) var omitted = [String: PayReceiptTotal]()
     private(set) var knownCurrencies = Set<String>()
     var decisionCount: Int { tail?.count ?? history.count }
     var latest: UUID? { tail?.id ?? history.last?.id }
@@ -102,10 +108,10 @@ struct PayBook: Sendable, Equatable {
             unmatched == other.unmatched && knownCurrencies == other.knownCurrencies
     }
 
-    mutating func scope(to tail: Tail, totals: [String: PayNumber], codes: Set<String>) throws {
+    mutating func scope(to tail: Tail, totals: [String: PayReceiptTotal], codes: Set<String>) throws {
         guard self.tail == nil, tail.count >= history.count, history.last.map({ $0.recorded <= tail.recorded }) ?? true,
               Set(unmatched.keys).isSubset(of: totals.keys) else { throw Issue.stale }
-        var outside = [String: PayNumber]()
+        var outside = [String: PayReceiptTotal]()
         for (code, amount) in totals {
             let rest = try amount.subtracting(unmatched[code] ?? .zero)
             guard rest.decimal >= 0 else { throw Issue.stale }
@@ -131,7 +137,7 @@ struct PayBook: Sendable, Equatable {
 
     mutating func priorPayments(_ amount: PayNumber, for destination: PayBucket) throws {
         guard buckets[destination.id] == destination, amount.decimal >= 0, receipts.isEmpty else { throw Issue.stale }
-        paid[destination.id] = amount
+        paid[destination.id] = try PayReceiptTotal.zero.adding(amount, historical: true)
     }
 
     init(profile: UUID) {
@@ -154,9 +160,35 @@ struct PayBook: Sendable, Equatable {
 
     func factors(for bucket: PayBucket, version: UUID) -> (id: UUID, value: PayInputs)? {
         let key = EntryKey(period: bucket.id, version: version)
-        guard buckets[bucket.id] == bucket, let id = inputs[key], let index = indices[id],
-              case let .factors(value, _, _) = history[index].entry else { return nil }
+        guard buckets[bucket.id] == bucket, let id = inputs[key],
+              let event = indices[id].map({ history[$0] }) ?? previousInput, event.id == id,
+              case let .factors(value, _, _) = event.entry else { return nil }
         return (id, value)
+    }
+
+    /// A single previous answer is sufficient to validate a replacement.
+    /// Other periods contribute only the unit IDs needed to detect reuse.
+    mutating func observeHead(_ event: PayEvent, editing: Bool = false, matching: Set<UUID>? = nil) throws {
+        guard event.profile == profile, tail != nil,
+              case let .factors(value, bucket, _) = event.entry else { throw Issue.stale }
+        let key = EntryKey(period: bucket.id, version: value.version)
+        if let current = inputs[key] {
+            guard current == event.id else { throw Issue.stale }
+            return
+        }
+        if editing {
+            guard previousInput == nil, buckets[bucket.id] == bucket else { throw Issue.stale }
+            previousInput = event
+            inputs[key] = event.id
+        } else {
+            let all = value.units
+            let units = matching.map { all.intersection($0) } ?? all
+            if !units.isEmpty { outsideUnits[key] = UnitLink(bucket: bucket, units: units) }
+        }
+    }
+
+    mutating func checkCurrentUnits() throws {
+        assignedUnits = try assignments(using: timeline)
     }
 
     func period(for bucket: PayBucket) throws -> PayPeriodCalendar.Period {
@@ -198,16 +230,23 @@ struct PayBook: Sendable, Equatable {
     /// rebuild and check the new set before committing the timeline.
     private func assignments(using next: PayTimeline) throws -> [UUID: EntryKey] {
         var result = [UUID: EntryKey]()
-        for (key, id) in inputs {
-            guard let index = indices[id], case .factors(let input, let bucket, _) = history[index].entry,
-                  !input.units.isEmpty else { continue }
+        func include(_ key: EntryKey, bucket: PayBucket, units: Set<UUID>) throws {
+            guard !units.isEmpty else { return }
             let period = try period(for: bucket)
             guard period.coverage.spans.contains(where: { span in
                 next.slices(in: span).contains { $0.version?.id == key.version }
-            }) else { continue }
-            for unit in input.units {
+            }) else { return }
+            for unit in units {
                 guard result.updateValue(key, forKey: unit) == nil else { throw Issue.duplicate }
             }
+        }
+        for (key, id) in inputs {
+            guard let event = indices[id].map({ history[$0] }) ?? previousInput, event.id == id,
+                  case .factors(let input, let bucket, _) = event.entry else { throw Issue.stale }
+            try include(key, bucket: bucket, units: input.units)
+        }
+        for (key, link) in outsideUnits {
+            try include(key, bucket: link.bucket, units: link.units)
         }
         return result
     }
@@ -215,7 +254,7 @@ struct PayBook: Sendable, Equatable {
     /// An identical command can be retried after a lost response. Conflicting
     /// IDs, stale edits, corrupt references and out-of-order time fail closed.
     @discardableResult
-    mutating func append(_ event: PayEvent) throws -> Bool {
+    mutating func append(_ event: PayEvent, historical: Bool = false) throws -> Bool {
         guard event.profile == profile else { throw Issue.wrongProfile }
         if let index = indices[event.id] {
             guard history[index] == event else { throw Issue.duplicate }
@@ -263,9 +302,9 @@ struct PayBook: Sendable, Equatable {
             // Validate every aggregate before mutating the ledger. A payment
             // that fits alone can still overflow a period or the global pool.
             let code = payment.amount.currency.code
-            let balance = try (unmatched[code] ?? .zero).adding(payment.unallocated())
+            let balance = try (unmatched[code] ?? .zero).adding(payment.unallocated(), historical: historical)
             let totals = try payment.allocations.map { id, amount in
-                (id, try (paid[id] ?? .zero).adding(amount))
+                (id, try (paid[id] ?? .zero).adding(amount, historical: historical))
             }
             try check(receipt.destinations, currency: payment.amount.currency, eventID: event.id)
             unmatched[code] = balance

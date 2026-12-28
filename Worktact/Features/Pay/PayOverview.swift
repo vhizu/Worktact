@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PayOverview: View {
+    @Environment(\.locale) private var locale
     let value: PayProjection
     let asOf: Date
 
@@ -44,6 +45,9 @@ struct PayOverview: View {
             PayAmountRow("Ожидается на руки", actual.net)
             PayAmountRow("Выплачено за период", actual.paid)
                 .accessibilityIdentifier("pay.total.paid")
+            if actual.paid.amount.decimal >= Decimal(Int64(1_000_000_000_000_000_000)) {
+                MonoWarning("Сумма прежних выплат превышает лимит этого периода. Новые выплаты можно отнести к другим периодам.")
+            }
             if let balance = actual.balance, balance.amount.decimal < 0 {
                 PayReviewLine("Переплата") {
                     Text(-balance.amount.decimal, format: .currency(code: balance.currency.code).precision(.fractionLength(0...8)))
@@ -55,6 +59,16 @@ struct PayOverview: View {
             }
             Text("Остаток равен сумме после удержаний за вычетом выплат, отнесённых к этому периоду.")
                 .font(Mono.detail).foregroundStyle(Mono.muted)
+            if actual.unallocated.amount.decimal > 0 {
+                PayReviewLine("Не распределено по периодам") {
+                    Text(verbatim: actual.unallocated.amount.decimal.description
+                        .replacingOccurrences(of: ".", with: locale.decimalSeparator ?? ".") + " " + actual.unallocated.currency.code)
+                        .monospacedDigit().accessibilityIdentifier("pay.total.unallocated")
+                }
+                if actual.unallocated.amount.exceedsEntryLimit {
+                    MonoWarning("Сумма прежних выплат превышает лимит. Новые выплаты полностью распределяйте по периодам.")
+                }
+            }
         }
     }
 

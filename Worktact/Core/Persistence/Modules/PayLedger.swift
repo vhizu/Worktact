@@ -31,7 +31,7 @@ struct PayLedger {
         while true {
             let page = try history(profile: profile, after: result.history.count, limit: 32)
             for decision in page {
-                guard try result.append(decision) else { throw StoreFailure.damaged }
+                guard try result.append(decision, historical: true) else { throw StoreFailure.damaged }
             }
             if page.count < 32 { return result }
         }
@@ -39,7 +39,7 @@ struct PayLedger {
 
     /// Run inside the caller's write transaction. Checking the previous
     /// decision prevents an edit based on a stale preview from being posted.
-    func insert(_ event: PayEvent, after book: PayBook) throws -> PayBook {
+    func insert(_ event: PayEvent, after book: PayBook, restoring: Bool = false) throws -> PayBook {
         guard event.profile == book.profile else { throw PayBook.Issue.wrongProfile }
         let last = try UUID.fetchOne(db, sql: """
             SELECT id FROM payDecision WHERE profile=? ORDER BY ordinal DESC LIMIT 1
@@ -52,7 +52,7 @@ struct PayLedger {
             return book
         }
         var result = book
-        guard try result.append(event) else { return result }
+        guard try result.append(event, historical: restoring) else { return result }
         let kind: String
         var date: Date?
         var currency: String?
@@ -98,6 +98,19 @@ struct PayLedger {
                 INSERT INTO payPosting(profile,decision,period,amount) VALUES(?,?,?,?)
                 """, arguments: [event.profile, event.id, bucket.id, amount?.decimal.description])
         }
+        if case .factors = event.entry { try indexFactors(event) }
         return result
+    }
+
+    func indexFactors(_ event: PayEvent) throws {
+        guard case let .factors(input, bucket, replacing) = event.entry else { throw StoreFailure.damaged }
+        let head = try UUID.fetchOne(db, sql: """
+            SELECT decision FROM payFactorHead WHERE profile=? AND period=? AND version=?
+            """, arguments: [event.profile, bucket.id, input.version])
+        guard head == replacing else { throw StoreFailure.damaged }
+        try db.execute(sql: """
+            INSERT INTO payFactorHead(profile,period,version,decision,hasUnits) VALUES(?,?,?,?,?)
+            ON CONFLICT(profile,period,version) DO UPDATE SET decision=excluded.decision, hasUnits=excluded.hasUnits
+            """, arguments: [event.profile, bucket.id, input.version, event.id, input.units.isEmpty ? 0 : 1])
     }
 }

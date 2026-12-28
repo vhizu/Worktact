@@ -78,6 +78,7 @@ enum ModuleSchema {
             DELETE FROM workspaceIdentity;
             DELETE FROM workspaceHead;
             DELETE FROM workspaceRevision;
+            DELETE FROM payFactorHead;
             DELETE FROM payRemainder;
             DELETE FROM payPosting;
             DELETE FROM payWindow;
@@ -99,7 +100,7 @@ enum ModuleSchema {
             """)
         let ledger = PayLedger(db: db)
         for owner in try UUID.fetchAll(db, sql: "SELECT id FROM profile") {
-            var totals = [String: PayNumber]()
+            var totals = [String: PayReceiptTotal]()
             var cursor = 0
             while true {
                 try Task.checkCancellation()
@@ -112,12 +113,46 @@ enum ModuleSchema {
                     guard case .receipt(let receipt) = event.entry else { throw StoreFailure.damaged }
                     let code = receipt.payment.amount.currency.code
                     guard try row.decode(forColumn: "currency") == code else { throw StoreFailure.damaged }
-                    totals[code] = try (totals[code] ?? .zero).adding(receipt.payment.unallocated())
+                    totals[code] = try (totals[code] ?? .zero).adding(receipt.payment.unallocated(), historical: true)
                     cursor = try row.decode(forColumn: "ordinal")
                 }
                 if rows.count < 32 { break }
             }
             for (code, total) in totals { try ledger.setRemainder(owner, code: code, total: total) }
+        }
+    }
+
+    static let factorMigration = "pay-factor-heads-v8"
+
+    /// One replaceable pointer per version and period. The immutable input
+    /// stays in payDecision, including every superseded forecast.
+    static func installFactors(in db: Database) throws {
+        try db.execute(sql: """
+            CREATE TABLE payFactorHead (
+                profile BLOB NOT NULL, period BLOB NOT NULL, version BLOB NOT NULL,
+                decision BLOB NOT NULL UNIQUE, hasUnits INTEGER NOT NULL CHECK(hasUnits IN (0,1)),
+                PRIMARY KEY(profile,period,version),
+                FOREIGN KEY(profile,decision) REFERENCES payDecision(profile,id),
+                FOREIGN KEY(profile,period) REFERENCES payWindow(profile,id),
+                FOREIGN KEY(decision,period) REFERENCES payPosting(decision,period)
+            );
+            CREATE INDEX pay_factor_units ON payFactorHead(profile,hasUnits,decision);
+            """)
+        let ledger = PayLedger(db: db)
+        for owner in try UUID.fetchAll(db, sql: "SELECT id FROM profile") {
+            var cursor = 0
+            while true {
+                try Task.checkCancellation()
+                let rows = try Row.fetchAll(db, sql: """
+                    SELECT ordinal,id,payload FROM payDecision
+                    WHERE profile=? AND kind='factors' AND ordinal>? ORDER BY ordinal LIMIT 32
+                    """, arguments: [owner, cursor])
+                for row in rows {
+                    try ledger.indexFactors(ledger.decode(row, owner: owner))
+                    cursor = try row.decode(forColumn: "ordinal")
+                }
+                if rows.count < 32 { break }
+            }
         }
     }
 

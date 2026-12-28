@@ -33,7 +33,7 @@ struct MigrationTests {
         #expect(initial == FoundationState())
         try inspect { db in
             let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
-            #expect(count == 7)
+            #expect(count == 8)
             #expect(try integer(db, "SELECT COUNT(*) FROM payRemainder") == 0)
             #expect(try integer(db, "SELECT COUNT(*) FROM workspacePause") == 0)
             #expect(try integer(db, "SELECT COUNT(*) FROM profileArchiveGap") == 0)
@@ -55,6 +55,7 @@ struct MigrationTests {
         try inspect { db in
             let sql = """
                 DROP INDEX pay_history;
+                DROP TABLE payFactorHead;
                 DROP TABLE payRemainder;
                 DROP TABLE workspacePause;
                 DROP TABLE profileArchiveGap;
@@ -75,7 +76,7 @@ struct MigrationTests {
                 DROP TABLE trackingPolicy;
                 DROP TABLE archiveSize;
                 DROP TABLE archiveTotal;
-                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3','pay-workspace-v4','profile-archives-v5','workspace-pauses-v6','pay-remainder-v7');
+                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3','pay-workspace-v4','profile-archives-v5','workspace-pauses-v6','pay-remainder-v7','pay-factor-heads-v8');
                 CREATE TABLE actualShift(test INTEGER);
                 INSERT INTO actualShift VALUES(42);
                 """
@@ -109,6 +110,7 @@ struct MigrationTests {
         try inspect { db in
             let sql = """
                 DROP INDEX pay_history;
+                DROP TABLE payFactorHead;
                 DROP TABLE payRemainder;
                 DROP TABLE workspacePause;
                 DROP TABLE profileArchiveGap;
@@ -120,7 +122,7 @@ struct MigrationTests {
                 DROP TABLE payPosting;
                 DROP TABLE payWindow;
                 DROP TABLE payDecision;
-                DELETE FROM grdb_migrations WHERE identifier IN ('pay-workspace-v4','profile-archives-v5','workspace-pauses-v6','pay-remainder-v7');
+                DELETE FROM grdb_migrations WHERE identifier IN ('pay-workspace-v4','profile-archives-v5','workspace-pauses-v6','pay-remainder-v7','pay-factor-heads-v8');
                 CREATE TABLE workspacePhoto(test INTEGER);
                 INSERT INTO workspacePhoto VALUES(24);
                 """
@@ -152,10 +154,11 @@ struct MigrationTests {
         try inspect { db in
             let sql = """
                 DROP INDEX pay_history;
+                DROP TABLE payFactorHead;
                 DROP TABLE payRemainder;
                 DROP TABLE workspacePause;
                 DROP TABLE profileArchiveGap;
-                DELETE FROM grdb_migrations WHERE identifier IN ('profile-archives-v5','workspace-pauses-v6','pay-remainder-v7');
+                DELETE FROM grdb_migrations WHERE identifier IN ('profile-archives-v5','workspace-pauses-v6','pay-remainder-v7','pay-factor-heads-v8');
                 CREATE TABLE profileArchiveGap(test INTEGER);
                 INSERT INTO profileArchiveGap VALUES(37);
                 """
@@ -197,9 +200,10 @@ struct MigrationTests {
             // The conflicting trigger must fail after the new table and first trigger were created.
             let sql = """
                 DROP INDEX pay_history;
+                DROP TABLE payFactorHead;
                 DROP TABLE payRemainder;
                 DROP TABLE workspacePause;
-                DELETE FROM grdb_migrations WHERE identifier IN ('workspace-pauses-v6','pay-remainder-v7');
+                DELETE FROM grdb_migrations WHERE identifier IN ('workspace-pauses-v6','pay-remainder-v7','pay-factor-heads-v8');
                 CREATE TRIGGER workspace_pause_close BEFORE UPDATE ON configuration
                 BEGIN SELECT RAISE(ABORT,'synthetic conflict'); END;
                 """
@@ -250,9 +254,10 @@ struct MigrationTests {
         let ready = try await source.savePay(event, expected: page.revision)
         try inspect { db in
             let sql = """
+                DROP TABLE payFactorHead;
                 DROP TABLE payRemainder;
                 DROP INDEX pay_history;
-                DELETE FROM grdb_migrations WHERE identifier='pay-remainder-v7';
+                DELETE FROM grdb_migrations WHERE identifier IN ('pay-remainder-v7','pay-factor-heads-v8');
                 CREATE INDEX pay_history ON payDecision(recorded);
                 """
             try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
@@ -311,6 +316,37 @@ struct MigrationTests {
             let value = try integer(db, "SELECT id FROM cardLayout")
             #expect(count == 0)
             #expect(value == 41)
+        }
+    }
+
+    @Test func eighthMigrationRollsBackItsTableAndRetriesWithoutChangingTheProfile() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        let initial = try await store.open()
+        let owner = WorkProfile(name: "Test", zone: "UTC")
+        let saved = try await store.commit(.save(owner), revision: initial.revision)
+        try inspect { db in
+            let sql = """
+                DROP TABLE payFactorHead;
+                DELETE FROM grdb_migrations WHERE identifier='pay-factor-heads-v8';
+                CREATE INDEX pay_factor_units ON payDecision(recorded);
+                """
+            try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        let retry = LocalRepository(root: root)
+        await #expect(throws: (any Error).self) { try await retry.open() }
+        try inspect { db in
+            let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
+            let partial = try integer(db, "SELECT COUNT(*) FROM sqlite_master WHERE name='payFactorHead'")
+            #expect(count == 7 && partial == 0)
+            #expect(try integer(db, "SELECT COUNT(*) FROM profile") == 1)
+            try #require(sqlite3_exec(db, "DROP INDEX pay_factor_units", nil, nil, nil) == SQLITE_OK)
+        }
+        let result = try await retry.open()
+        #expect(result == saved)
+        try inspect { db throws -> Void in
+            #expect(try integer(db, "SELECT COUNT(*) FROM grdb_migrations") == 8)
+            #expect(try integer(db, "SELECT COUNT(*) FROM payFactorHead") == 0)
         }
     }
 

@@ -21,7 +21,7 @@ struct Diagnostics: Sendable {
 
     // Count installed database migrations, independently of the backup file format.
     // MigrationTests checks this value against the live migration ledger.
-    private static let databaseSchemaVersion = 7
+    private static let databaseSchemaVersion = 8
 
     var report: String {
         """

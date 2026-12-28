@@ -108,7 +108,6 @@ struct PayCorrectionReview: Sendable {
         try Task.checkCancellation()
         let version = try draft.proposal(on: page)
         let end = draft.end(in: page.book)
-        let (event, _) = try candidate(draft, replacement: version, page: page, recorded: page.now)
         let source: PayPage
         if page.book.tail != nil, let read {
             let request = PayRequest(calendar: page.window.calendar?.id, day: page.window.period?.first,
@@ -118,6 +117,7 @@ struct PayCorrectionReview: Sendable {
                   source.window.period == page.window.period, source.now == page.now,
                   source.book.sameSource(as: page.book) else { throw PayCorrectionIssue.stale }
         } else { source = page }
+        let (event, _) = try candidate(draft, replacement: version, page: source, recorded: page.now)
         let scope = try PayCorrectionPeriods(page: source, start: version.effective, end: end)
         var impacts: [Impact] = []
 

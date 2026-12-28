@@ -75,7 +75,7 @@ enum ModuleBackup {
             case .pay(let event):
                 guard !workspaceStarted, lastPhoto == nil else { throw StoreFailure.damaged }
                 let prior = book ?? PayBook(profile: profile.id)
-                let next = try PayLedger(db: db).insert(event, after: prior)
+                let next = try PayLedger(db: db).insert(event, after: prior, restoring: true)
                 // Ordinary writes permit exact retries. An archive must never
                 // silently collapse two records into a single stored event.
                 guard next.history.count > prior.history.count else { throw StoreFailure.damaged }

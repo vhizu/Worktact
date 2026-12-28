@@ -10,18 +10,18 @@ extension PayLedger {
         return event
     }
 
-    func setRemainder(_ owner: UUID, code: String, total: PayNumber) throws {
+    func setRemainder(_ owner: UUID, code: String, total: PayReceiptTotal) throws {
         try db.execute(sql: """
             INSERT INTO payRemainder(profile,currency,amount) VALUES(?,?,?)
             ON CONFLICT(profile,currency) DO UPDATE SET amount=excluded.amount
             """, arguments: [owner, code, total.decimal.description])
     }
 
-    func remainders(_ owner: UUID) throws -> [String: PayNumber] {
-        var totals = [String: PayNumber]()
+    func remainders(_ owner: UUID) throws -> [String: PayReceiptTotal] {
+        var totals = [String: PayReceiptTotal]()
         for row in try Row.fetchAll(db, sql: "SELECT currency,amount FROM payRemainder WHERE profile=?", arguments: [owner]) {
             let code: String = try row.decode(forColumn: "currency")
-            let amount = try PayNumber(row.decode(forColumn: "amount"))
+            let amount = try PayReceiptTotal(stored: row.decode(forColumn: "amount"))
             guard amount.decimal >= 0, try PayCurrency(code).code == code else { throw StoreFailure.damaged }
             totals[code] = amount
         }
@@ -37,7 +37,7 @@ extension PayLedger {
     }
 
     private enum Scope {
-        case calendars, configuration, period(UUID, Int), assignments
+        case calendars, configuration, period(UUID, Int)
     }
 
     /// Keep decision order across the configuration and the selected
@@ -56,9 +56,6 @@ extension PayLedger {
             case .configuration:
                 rows = try Row.fetchAll(db, sql: "\(fields) AND kind IN ('calendar','change') \(order)",
                                         arguments: [owner, cursor])
-            case .assignments:
-                rows = try Row.fetchAll(db, sql: "\(fields) AND kind IN ('calendar','change','factors') \(order)",
-                                        arguments: [owner, cursor])
             case .period(let calendar, let day):
                 rows = try Row.fetchAll(db, sql: """
                     \(fields) AND (kind IN ('calendar','change') OR id IN (
@@ -71,7 +68,7 @@ extension PayLedger {
             for row in rows {
                 try Task.checkCancellation()
                 let ordinal: Int = try row.decode(forColumn: "ordinal")
-                guard ordinal > cursor, try book.append(decode(row, owner: owner)) else { throw StoreFailure.damaged }
+                guard ordinal > cursor, try book.append(decode(row, owner: owner), historical: true) else { throw StoreFailure.damaged }
                 cursor = ordinal
             }
             if rows.count < 32 { return book }
@@ -82,36 +79,52 @@ extension PayLedger {
         try replay(owner, scope: .calendars)
     }
 
-    /// A change of rules can make previously hidden unit assignments live
-    /// again. Replay their decisions for that cross-period invariant, but
-    /// never replay receipts or adjustments from unrelated periods.
+    /// Include hidden assignments too. Withdrawing a rule can reactivate
+    /// a previously hidden unit. A quantity without IDs needs no scan.
+    private func unitHeads(_ owner: UUID, matching units: Set<UUID>? = nil, book: inout PayBook) throws {
+        if units?.isEmpty == true { return }
+        var cursor: UUID?
+        while true {
+            try Task.checkCancellation()
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT h.decision AS id,h.period,h.version,d.payload
+                FROM payFactorHead h JOIN payDecision d ON d.profile=h.profile AND d.id=h.decision
+                WHERE h.profile=? AND h.hasUnits=1 AND h.decision>COALESCE(?,X'')
+                ORDER BY h.decision LIMIT 32
+                """, arguments: [owner, cursor])
+            for row in rows {
+                let event = try decode(row, owner: owner)
+                guard case let .factors(value, target, _) = event.entry, !value.units.isEmpty,
+                      try row.decode(forColumn: "period") == target.id,
+                      try row.decode(forColumn: "version") == value.version else { throw StoreFailure.damaged }
+                try book.observeHead(event, matching: units)
+                cursor = event.id
+            }
+            if rows.count < 32 { break }
+        }
+    }
+
     func forWrite(_ event: PayEvent) throws -> PayBook {
         let owner = event.profile
         guard let tail = try tail(owner) else { return PayBook(profile: owner) }
         let destinations: [PayBucket]
-        let scope: Scope
         var replacement: UUID?
         var posting = false
         switch event.entry {
         case .calendar:
-            scope = .configuration
             destinations = []
         case .change(let change):
-            scope = .assignments
             destinations = []
             replacement = change.replacement?.id
         case .factors(_, let target, _):
-            scope = .assignments
             destinations = [target]
         case .receipt(let value):
-            scope = .configuration
             destinations = value.destinations
             posting = true
         case .adjustment(_, _, let target):
-            scope = .configuration
             destinations = [target]
         }
-        var book = try replay(owner, scope: scope)
+        var book = try replay(owner, scope: .configuration)
         try book.scope(to: tail, totals: remainders(owner), codes: [])
         // Check namespaces also for decisions omitted by this read.
         if try UUID.fetchOne(db, sql: "SELECT id FROM payWindow WHERE id=?", arguments: [event.id]) != nil {
@@ -151,6 +164,24 @@ extension PayLedger {
             } else if try Int.fetchOne(db, sql: "SELECT 1 FROM payDecision WHERE id=?", arguments: [target.id]) != nil {
                 throw PayBook.Issue.duplicate
             }
+        }
+        switch event.entry {
+        case .change:
+            try unitHeads(owner, book: &book)
+        case .factors(let input, let target, _):
+            if let row = try Row.fetchOne(db, sql: """
+                SELECT d.id,d.payload FROM payFactorHead h JOIN payDecision d
+                ON h.profile=d.profile AND h.decision=d.id
+                WHERE h.profile=? AND h.period=? AND h.version=?
+                """, arguments: [owner, target.id, input.version]) {
+                let head = try decode(row, owner: owner)
+                guard case let .factors(old, bucket, _) = head.entry, old.version == input.version,
+                      bucket == target else { throw StoreFailure.damaged }
+                try book.observeHead(head, editing: true)
+            }
+            try unitHeads(owner, matching: input.units, book: &book)
+            try book.checkCurrentUnits()
+        default: break
         }
         return book
     }
@@ -198,6 +229,7 @@ extension PayLedger {
                 try references(owner, calendar: item.calendar, from: 0, currency: item.currency.code, book: &book)
             }
         case .future:
+            try unitHeads(owner, book: &book)
             for calendar in book.calendars {
                 let clock = try PayPostingTime.clock(calendar.zone)
                 guard let today = clock.localDay(containing: now) else { throw PayBook.Issue.invalidTime }

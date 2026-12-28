@@ -9,6 +9,8 @@ struct ModuleAudit {
     private var decisions = 0
     private var windows = 0
     private var postings = 0
+    private var factors = 0
+    private var balances = 0
     private var images = 0
     private var revisions = 0
     private var heads = 0
@@ -46,6 +48,7 @@ struct ModuleAudit {
 
     func verifyCounts() throws {
         for (table, expected) in [("payDecision", decisions), ("payWindow", windows), ("payPosting", postings),
+                                  ("payFactorHead", factors), ("payRemainder", balances),
                                   ("workspacePhoto", images), ("workspaceRevision", revisions),
                                   ("workspaceHead", heads), ("workspaceIdentity", identities),
                                   ("workspacePhotoLink", links)] {
@@ -74,13 +77,23 @@ struct ModuleAudit {
             let ordinal = book.history.count + 1
             guard let event = try payload(PayEvent.self, in: "payDecision", profile: profile,
                                           ordinal: ordinal) else { break }
-            guard event.profile == profile, try book.append(event) else { throw StoreFailure.damaged }
+            guard event.profile == profile, try book.append(event, historical: true) else { throw StoreFailure.damaged }
             try paymentIndexes(event, ordinal: ordinal)
             decisions += 1
             try emit(.pay(event))
         }
         windows += book.buckets.count
         guard try PayLedger(db: db).remainders(profile) == book.unmatched else { throw StoreFailure.damaged }
+        balances += book.unmatched.count
+        for (key, id) in book.inputs {
+            try Task.checkCancellation()
+            guard let bucket = book.buckets[key.period], let input = book.factors(for: bucket, version: key.version),
+                  try Int.fetchOne(db, sql: """
+                      SELECT 1 FROM payFactorHead WHERE profile=? AND period=? AND version=? AND decision=? AND hasUnits=?
+                      """, arguments: [profile, key.period, key.version, id, input.value.units.isEmpty ? 0 : 1]) == 1
+            else { throw StoreFailure.damaged }
+            factors += 1
+        }
     }
 
     private mutating func paymentIndexes(_ event: PayEvent, ordinal: Int) throws {

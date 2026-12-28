@@ -13,6 +13,8 @@ struct WorkspaceReplayTests {
             try db.execute(sql: "CREATE TABLE profile(id BLOB PRIMARY KEY NOT NULL)")
             try db.execute(sql: "INSERT INTO profile(id) VALUES(?)", arguments: [owner.id])
             try ModuleSchema.install(in: db)
+            try ModuleSchema.installBalances(in: db)
+            try ModuleSchema.installFactors(in: db)
         }
         return queue
     }

@@ -15,6 +15,7 @@ struct ModuleLedgerTests {
             try db.execute(sql: "INSERT INTO profile(id) VALUES(?),(?)", arguments: [profile, other])
             try ModuleSchema.install(in: db)
             try ModuleSchema.installBalances(in: db)
+            try ModuleSchema.installFactors(in: db)
         }
         return queue
     }
@@ -51,6 +52,114 @@ struct ModuleLedgerTests {
             try audit.pay(profile: f.profile.id) { if case .pay(let event) = $0 { inspected.append(event) } }
             try audit.verifyCounts()
             #expect(inspected == replay.history)
+        }
+    }
+
+    @Test func scopedPreviewChecksReactivatedUnitsAndRetainsOnlyLatestInputs() throws {
+        let owner = WorkProfile(id: profile, name: "Test", zone: "UTC")
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: .repeatingDays(anchor: day, length: 1), payments: [])
+        let price = try PayMoney(amount: PayNumber("10"), currency: PayCurrency("EUR"))
+        let line = PayComponent<PayBase>(id: UUID(), formula: .fixed(price, basis: .perUnit("Q")))
+        let rules = try PayRules(currency: price.currency, rounding: .init(scale: 2, mode: .nearestEven), overlap: .reject,
+                                 bases: [line], additions: [], deductions: [])
+        func rate(_ hour: Int) -> PayTimeline.Version {
+            .init(id: UUID(), effective: Date(timeIntervalSinceReferenceDate: Double(hour * 3600)),
+                  rules: rules, zone: "UTC", night: nil, specialDays: [], labels: [.init(component: line.id, text: "Base")])
+        }
+        func event(_ value: PayTimeline.Version) -> PayEvent {
+            let change = PayTimeline.Change(id: UUID(), recorded: now, retiring: nil, replacement: value, historicalReason: nil)
+            return PayEvent(id: change.id, profile: profile, recorded: now, entry: .change(change))
+        }
+        let first = rate(1), target = rate(20), last = rate(48)
+        let unit = UUID()
+        func input(_ rate: PayTimeline.Version, _ bucket: PayBucket, _ units: [UUID], after id: UUID? = nil) -> PayEvent {
+            let fields = PayInputs(version: rate.id, fields: [.units("Q", earned: [], remaining: units)])
+            return PayEvent(id: UUID(), profile: profile, recorded: now, entry: .factors(fields, destination: bucket, replacing: id))
+        }
+        let a = try PayBucket(id: UUID(), calendar: calendar.id, first: #require(day.adding(days: 1)), currency: price.currency)
+        let b = try PayBucket(id: UUID(), calendar: calendar.id, first: #require(day.adding(days: 2)), currency: price.currency)
+        let assignment = input(last, b, [unit])
+        let queue = try database()
+        try queue.write { db in
+            let ledger = PayLedger(db: db)
+            let start = PayEvent(id: calendar.id, profile: profile, recorded: now, entry: .calendar(calendar, credit: .end))
+            for item in [start, event(first), input(first, a, [unit]), event(target), event(last), assignment] {
+                _ = try ledger.insert(item, after: ledger.forWrite(item))
+            }
+            let request = PayRequest(day: day, currency: "EUR", inventory: .future)
+            func preview() throws -> PayPage {
+                let book = try ledger.statement(owner, request: request, now: now)
+                return try PayPage(profile: owner, book: book, workRevision: 1, request: request, now: now) { _ in
+                    (PayWorkSource(profile: profile, plans: [], facts: []), [:])
+                }
+            }
+            let proposal = PayFutureChange(target: target, replacement: nil)
+            let full = try ledger.read(profile: profile)
+            #expect(full.history.count == 6)
+            #expect(try preview().book.history.count == 4)
+            #expect(throws: PayFutureIssue.conflictingInputs) { try proposal.candidate(page: preview(), id: UUID()) }
+            let release = input(last, b, [], after: assignment.id)
+            let prior = try ledger.forWrite(release)
+            #expect(prior.history.count == 4 && prior.inputs.count == 1)
+            _ = try ledger.insert(release, after: prior)
+            let stale = input(last, b, [unit], after: assignment.id)
+            #expect(throws: PayBook.Issue.stale) { try ledger.insert(stale, after: ledger.forWrite(stale)) }
+            try db.execute(sql: "DROP TABLE payFactorHead")
+            try ModuleSchema.installFactors(in: db)
+            let withdrawal = try proposal.candidate(page: preview(), id: UUID()).event
+            _ = try ledger.insert(withdrawal, after: ledger.forWrite(withdrawal))
+            let duplicate = input(last, b, [unit], after: release.id)
+            #expect(throws: PayBook.Issue.duplicate) { try ledger.insert(duplicate, after: ledger.forWrite(duplicate)) }
+            let result = try ledger.read(profile: profile)
+            #expect(result.history == full.history + [release, withdrawal])
+            var audit = ModuleAudit(db: db)
+            try audit.pay(profile: profile) { _ in }
+            try audit.verifyCounts()
+        }
+    }
+
+    @Test func writingQuantityDoesNotReplayUnrelatedPeriodsOrOldAnswers() throws {
+        let owner = WorkProfile(id: profile, name: "Test", zone: "UTC")
+        let first = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: .repeatingDays(anchor: first, length: 1), payments: [])
+        let price = try PayMoney(amount: PayNumber("10"), currency: PayCurrency("EUR"))
+        let line = PayComponent<PayBase>(id: UUID(), formula: .piece(price, unit: "Q"))
+        let rules = try PayRules(currency: price.currency, rounding: .init(scale: 2, mode: .nearestEven), overlap: .reject,
+                                 bases: [line], additions: [], deductions: [])
+        let version = PayTimeline.Version(id: UUID(), effective: now, rules: rules, zone: "UTC", night: nil, specialDays: [],
+                                          labels: [.init(component: line.id, text: "Rate")])
+        let change = PayTimeline.Change(id: UUID(), recorded: now, retiring: nil, replacement: version, historicalReason: nil)
+        let start = PayEvent(id: calendar.id, profile: profile, recorded: now, entry: .calendar(calendar, credit: .end))
+        let rate = PayEvent(id: change.id, profile: profile, recorded: now, entry: .change(change))
+        let input = try PayInputs(version: version.id, fields: [.quantity("Q", earned: PayNumber("1"), remaining: nil)])
+        let queue = try database()
+        try queue.write { db in
+            let ledger = PayLedger(db: db)
+            var book = try ledger.insert(start, after: PayBook(profile: profile))
+            book = try ledger.insert(rate, after: book)
+            for i in 0...288 {
+                let day = try #require(first.adding(days: i * 30))
+                let bucket = PayBucket(id: UUID(), calendar: calendar.id, first: day, currency: price.currency)
+                let stamp = now.addingTimeInterval(Double(86400 * i * 30))
+                let item = PayEvent(id: UUID(), profile: profile, recorded: stamp,
+                                    entry: .factors(input, destination: bucket, replacing: nil))
+                if i < 288 { book = try ledger.insert(item, after: book); continue }
+                let request = PayRequest(day: day, currency: "EUR")
+                let current = try ledger.statement(owner, request: request, now: stamp)
+                let prior = try ledger.forWrite(item)
+                #expect(current.history == [start, rate] && prior.history == [start, rate])
+                #expect(prior.inputs.isEmpty && prior.decisionCount == 290)
+                _ = try ledger.insert(item, after: prior)
+                let revised = PayEvent(id: UUID(), profile: profile, recorded: stamp,
+                                       entry: .factors(input, destination: bucket, replacing: item.id))
+                let edit = try ledger.forWrite(revised)
+                #expect(edit.inputs.count == 1 && edit.history == [start, rate])
+                _ = try ledger.insert(revised, after: edit)
+                let full = try ledger.read(profile: profile)
+                #expect(full.history == book.history + [item, revised])
+                #expect(full.factors(for: bucket, version: version.id)?.id == revised.id)
+            }
         }
     }
 
@@ -117,6 +226,76 @@ struct ModuleLedgerTests {
             try db.execute(sql: "DROP TABLE payRemainder; DROP INDEX pay_history")
             try ModuleSchema.installBalances(in: db)
             #expect(try ledger.remainders(profile) == complete.unmatched)
+        }
+    }
+
+    @Test func legacyTotalsSurviveMigrationScopedReadsAndArchiveWithoutWeakeningNewWrites() throws {
+        let owner = WorkProfile(id: profile, name: "Test", zone: "UTC")
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: .monthly(startDay: 1), payments: [])
+        let bucket = try PayBucket(id: UUID(), calendar: calendar.id, first: day, currency: PayCurrency("EUR"))
+        let amount = try PayNumber("999999999999999999.00000001")
+        let small = try PayNumber("1")
+        func receipt(_ value: PayNumber, allocated: Bool) -> PayEvent {
+            let money = PayMoney(amount: value, currency: bucket.currency)
+            let payment = PaySettlement.Payment(id: UUID(), amount: money, allocations: allocated ? [bucket.id: value] : [:])
+            let data = PayEvent.Receipt(payment: payment, received: now, purpose: "Test", destinations: allocated ? [bucket] : [])
+            return PayEvent(id: payment.id, profile: profile, recorded: now, entry: .receipt(data))
+        }
+        let files = WorkspaceFiles(directory: URL.temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: files.directory) }
+        let queue = try database()
+        let events = [PayEvent(id: calendar.id, profile: profile, recorded: now, entry: .calendar(calendar, credit: .end)),
+                      receipt(amount, allocated: false), receipt(small, allocated: false),
+                      receipt(amount, allocated: true), receipt(small, allocated: true)]
+        let expected = try PayReceiptTotal(stored: "1000000000000000000.00000001")
+        try queue.write { db in
+            let ledger = PayLedger(db: db)
+            var book = PayBook(profile: profile)
+            for event in events { book = try ledger.insert(event, after: book, restoring: true) }
+            try db.execute(sql: "DROP TABLE payFactorHead; DROP TABLE payRemainder; DROP INDEX pay_history")
+            try ModuleSchema.installBalances(in: db)
+            try ModuleSchema.installFactors(in: db)
+            #expect(try ledger.read(profile: profile) == book)
+            #expect(try ledger.remainders(profile)["EUR"] == expected)
+            let current = try ledger.statement(owner, request: .init(day: day, currency: "EUR"), now: now)
+            #expect(current.receipts.count == 2 && current.unmatched["EUR"] == expected)
+            let work = PayWorkSource(profile: profile, plans: [], facts: [])
+            let projection = try PayProjection(book: current, bucket: bucket, source: work, asOf: now)
+            let actual = projection.actual.settlement
+            #expect(actual.paid.amount.decimal == expected.decimal)
+            #expect(actual.net == nil && actual.balance == nil)
+            let zero = PayMoney(amount: .zero, currency: bucket.currency)
+            let known = PayEstimate(appliedVersion: nil, lines: [], base: zero, gross: zero, deducted: zero, net: zero)
+            let priced = try PaySettlement(period: bucket.id, currency: bucket.currency, actual: known,
+                                           adjustments: [], payments: current.receipts.map(\.payment))
+            #expect(priced.balance?.amount.decimal == -expected.decimal)
+            #expect(throws: PayError.precisionLimit) { try JSONEncoder().encode(actual.paid) }
+            let report = try PayStatement(book: current, bucket: bucket, name: owner.name, source: work, labels: [:], asOf: now)
+            #expect(report.rows.first { $0.kind == .paid }?.amount?.decimal == expected.decimal)
+            let next = try #require(day.adding(days: 31))
+            let request = PayRequest(day: next, currency: "EUR")
+            let other = try ledger.statement(owner, request: request, now: now)
+            let page = try PayPage(profile: owner, book: other, workRevision: 1, request: request, now: now) { _ in
+                (PayWorkSource(profile: profile, plans: [], facts: []), [:])
+            }
+            #expect(try page.projection().actual.settlement.unallocated.amount == expected)
+            for allocated in [false, true] {
+                let extra = receipt(small, allocated: allocated)
+                #expect(throws: PayError.precisionLimit) { try ledger.insert(extra, after: ledger.forWrite(extra)) }
+            }
+            #expect(try ledger.read(profile: profile) == book)
+        }
+        let data = try queue.read { try exported($0, files: files) }
+        #expect(data == events.map(ModuleRecord.pay))
+        let copy = try database()
+        try copy.write { db in
+            try imported(data, db: db, files: files, shift: backupShift)
+            #expect(try exported(db, files: files) == data)
+            #expect(try PayLedger(db: db).remainders(profile)["EUR"] == expected)
+        }
+        for invalid in ["", "-1", "01", "1.", "1e18", "1.000000001", "10000000000000000000000000000"] {
+            #expect(throws: PayError.invalidNumber) { try PayReceiptTotal(stored: invalid) }
         }
     }
 
@@ -580,6 +759,9 @@ extension ModuleLedgerTests {
             "DELETE FROM payPosting WHERE decision IN (SELECT id FROM payDecision WHERE kind='receipt')",
             "UPDATE payPosting SET amount='1.0'",
             "UPDATE payWindow SET firstDay=20010102",
+            "DELETE FROM payFactorHead",
+            "UPDATE payFactorHead SET hasUnits=1",
+            "UPDATE payRemainder SET amount='0.01'",
             "UPDATE workspaceRevision SET ordinal=99 WHERE ordinal=2",
             "UPDATE workspaceRevision SET recorded=0 WHERE kind='catalog'",
             "DELETE FROM workspaceHead WHERE kind='record'",
@@ -643,7 +825,11 @@ extension ModuleLedgerTests {
                 try ModuleSchema.clearForReplacement(in: db)
                 var restore = try ModuleBackup.Restore(profiles: backupOwners, db: db, files: files)
                 for record in pay { try restore.replay(record, validate: checkPhoto, shift: backupShift) }
-                try db.execute(sql: "DELETE FROM payPosting")
+                #expect(throws: (any Error).self) { try db.execute(sql: "DELETE FROM payPosting") }
+                // A corrupt database may have lost rows before opening.
+                // Defer enforcement inside this rollback test so the audit
+                // itself must detect the missing posting before commit.
+                try db.execute(sql: "PRAGMA defer_foreign_keys=ON; DELETE FROM payPosting")
                 try restore.finish(validate: checkPhoto, shift: backupShift)
             }
         }
