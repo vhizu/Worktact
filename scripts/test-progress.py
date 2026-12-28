@@ -24,6 +24,10 @@ def emit(message):
 # Emit a source-defined category even when a runner timeout later prevents
 # the xcresult export. No runner-supplied descriptions or UI values.
 diagnostics = (
+    ('check-action-owner', 'shift-choice'),
+    ('check-date-save-present', 'missing-date-action'),
+    ('check-date-save-enabled', 'invalid-date-draft'),
+    ('check-date-save-reachable', 'date-action-covered'),
     ('check-keyboard-action', 'keyboard-action'),
     ('check-editor-keyboard', 'keyboard-missing'),
     ('check-editor-focus', 'editor-focus'),

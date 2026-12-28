@@ -237,7 +237,10 @@ private final class WorkspaceJourney {
         tap(button("Объекты и категории"))
         for code in ["Q10", "Q20"] {
             tap(button("Добавить объект"))
-            enter(input("workspace.item.title", label: "Название"), "Bench")
+            let title = input("workspace.item.title", label: "Название")
+            reveal(title)
+            type("Bench", into: title, beforeCheck: code == "Q10" ? "wsItemTitle" : nil)
+            XCTAssertEqual(title.value as? String, "Bench")
             let inventory = input("workspace.item.code", label: "Инвентарный код")
             enter(inventory, code)
             XCTAssertTrue(save.isEnabled)
@@ -736,10 +739,17 @@ private final class WorkspaceJourney {
         type(text, into: field)
     }
 
-    private func type(_ text: String, into field: XCUIElement, evidence: String? = nil) {
+    private func type(_ text: String, into field: XCUIElement, evidence: String? = nil, beforeCheck: String? = nil) {
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "check-keyboard")
         field.typeText(text)
+        // A text view may commit its accessibility value a frame after insertion.
+        // Observe the original field without tapping or typing the value twice.
+        let limit = Date.now.addingTimeInterval(8)
+        while (field.value as? String) != text && Date.now < limit {
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
+        }
+        if let beforeCheck { capture(beforeCheck) }
         XCTAssertEqual(field.value as? String, text)
         let keyboard = app.keyboards.firstMatch
         if let evidence {

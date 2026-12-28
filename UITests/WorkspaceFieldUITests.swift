@@ -91,6 +91,7 @@ final class WorkspaceClockFieldUITests: XCTestCase {
         ui.add("Day", type: "Дата", required: true)
         ui.clock(date, day: true, time: false, screen: "wsFieldDate")
         ui.clearDefault(date)
+        ui.verifyClearedDate()
         ui.saveField()
         ui.add("Clock", type: "Время", required: true)
         ui.clock(time, day: false, time: true, screen: "wsFieldTime")
@@ -136,6 +137,13 @@ private struct FieldEditor {
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
             XCTAssertEqual(toggle.value as? String, "1")
         }
+    }
+
+    func verifyClearedDate() {
+        capture("wsDateCleared")
+        XCTAssertTrue(fieldSave.waitForExistence(timeout: 8), "check-date-save-present")
+        XCTAssertTrue(fieldSave.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-date-save-enabled")
+        XCTAssertTrue(fieldSave.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-date-save-reachable")
     }
 
     func saveField() {

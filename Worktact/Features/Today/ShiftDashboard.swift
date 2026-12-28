@@ -23,6 +23,10 @@ struct ShiftDashboard: View {
     private var upcomingVisible: Bool { cards.contains { $0.id == .upcoming } }
     private var progressVisible: Bool { cards.contains { $0.id == .progress } }
 
+    private var names: [UUID: String] {
+        Dictionary(uniqueKeysWithValues: session.state.active.map { ($0.id, $0.name) })
+    }
+
     private var activeIDs: Set<UUID> {
         Set(snapshot.shifts.compactMap { item in
             if case .working = item.phase { return item.id }
@@ -61,17 +65,17 @@ struct ShiftDashboard: View {
 
     @ViewBuilder private func selector(_ overview: ShiftOverview) -> some View {
         MonoCard {
-            if let selected = overview.selected, let owner = session.state.active.first(where: { $0.id == selected.profile }) {
+            if let selected = overview.selected, let caption = overview.actionOwner(for: selected.id, names: names) {
                 if typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: Mono.Space.tight) {
                         Text("Действия для смены")
-                        Text(verbatim: owner.name)
+                        Text(verbatim: caption)
                     }
                     .font(Mono.action)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityElement(children: .combine)
                 } else {
-                    LabeledContent("Действия для смены", value: owner.name)
+                    LabeledContent("Действия для смены", value: caption)
                         .font(Mono.action)
                 }
             } else {
@@ -81,6 +85,7 @@ struct ShiftDashboard: View {
                 if let owner = session.state.active.first(where: { $0.id == item.profile }),
                    let start = item.phase.start {
                     let selected = item.id == overview.selected?.id
+                    let caption = overview.actionOwner(for: item.id, names: names) ?? owner.name
                     let date = ShiftDisplay.stamp(start, zone: item.zone, exact: true)
                     let kindID = item.rest.sessions.first { $0.end == nil }?.kindID
                     let kind = item.rest.policy.kinds.first { $0.id == kindID }
@@ -90,7 +95,7 @@ struct ShiftDashboard: View {
                         selectedID = item.id
                     } label: {
                         HStack(spacing: Mono.Space.small) {
-                            MonoRow(title: Text(verbatim: owner.name), symbol: owner.icon.rawValue,
+                            MonoRow(title: Text(verbatim: caption), symbol: owner.icon.rawValue,
                                     detail: Text(verbatim: description), symbolColor: owner.color.color)
                             Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                                 .accessibilityHidden(true)
@@ -99,7 +104,7 @@ struct ShiftDashboard: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel(Text(verbatim: owner.name))
+                    .accessibilityLabel(Text(verbatim: caption))
                     .accessibilityValue(Text(verbatim: description))
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -115,12 +120,8 @@ struct ShiftDashboard: View {
                   session.state.active.first(where: { $0.id == other.profile })?.name == owner else { return false }
             return ShiftDisplay.stamp(start, zone: other.zone, exact: true) == stamp
         }
-        guard matches.count > 1, let index = matches.firstIndex(where: { $0.id == item.id }) else { return nil }
-        let number = "№ " + String(index + 1)
-        if case .working(_, let deadline?) = item.phase {
-            return "→ " + ShiftDisplay.stamp(deadline, zone: item.zone, exact: true) + " · " + number
-        }
-        return number
+        guard matches.count > 1, case .working(_, let deadline?) = item.phase else { return nil }
+        return "→ " + ShiftDisplay.stamp(deadline, zone: item.zone, exact: true)
     }
 
     private func showLast(_ item: ActualShift) -> Bool {
@@ -133,7 +134,7 @@ struct ShiftDashboard: View {
     @ViewBuilder private func dashboard(_ info: ShiftOverview, actual: WorkProfile, policy: TrackingPolicy) -> some View {
         let layout = cards
         let split = layout.firstIndex { $0.id == .upcoming || $0.id == .mascot || $0.id == .entries } ?? layout.endIndex
-        if let shift = info.selected, shift.profile != profile.id || !progressVisible {
+        if let shift = info.selected, !progressVisible {
             MonoRow(title: Text(verbatim: actual.name), symbol: actual.icon.rawValue,
                     detail: shift.rest.sessions.contains { $0.end == nil } ? Text("Перерыв") : Text("Смена идёт"))
         }
@@ -145,15 +146,23 @@ struct ShiftDashboard: View {
             card(item.id, info: info, actual: actual)
         }
         if let shift = info.selected {
+            let caption = info.active.count > 1 || actual.id != profile.id
+                ? info.actionOwner(for: shift.id, names: names) ?? actual.name : nil
             if info.target != nil {
-                breakControls(shift, policy: policy)
+                breakControls(shift, policy: policy, caption: caption)
             }
-            Button("Смена") { details = ShiftRoute(shift: shift, policy: policy) }
-                .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
-                .accessibilityIdentifier("shift.details")
+            Button {
+                details = ShiftRoute(shift: shift, policy: policy)
+            } label: {
+                actionLabel("Смена", caption)
+            }
+            .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+            .accessibilityIdentifier("shift.details")
             if info.target != nil {
-                Button("Завершить смену", role: .destructive) {
+                Button(role: .destructive) {
                     actions.finish(shift, policy: policy, in: session)
+                } label: {
+                    actionLabel("Завершить смену", caption)
                 }
                 .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
                 .accessibilityIdentifier("shift.finish")
@@ -269,11 +278,23 @@ struct ShiftDashboard: View {
         .accessibilityIdentifier("shift.add")
     }
 
-    @ViewBuilder private func breakControls(_ shift: ActualShift, policy: TrackingPolicy) -> some View {
+    private func actionLabel(_ title: LocalizedStringKey, _ caption: String?, kind: String? = nil) -> some View {
+        VStack(spacing: Mono.Space.tight) {
+            Text(title)
+            if let kind { Text(verbatim: kind).font(Mono.detail) }
+            if let caption { Text(verbatim: caption).font(Mono.detail.weight(.semibold)) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func breakControls(_ shift: ActualShift, policy: TrackingPolicy, caption: String?) -> some View {
         let rules = shift.rest.policy
         if let ongoing = shift.rest.sessions.first(where: { $0.end == nil }) {
-            Button("Закончить перерыв") {
+            Button {
                 actions.request(.edit(ShiftTarget(shift), .finishBreak(ongoing.id)), policy: policy, in: session)
+            } label: {
+                actionLabel("Закончить перерыв", caption)
             }
             .buttonStyle(MonoPrimaryStyle())
             .accessibilityIdentifier("shift.break.end")
@@ -283,10 +304,7 @@ struct ShiftDashboard: View {
                 Button {
                     actions.request(.edit(ShiftTarget(shift), .startBreak(preferred.id)), policy: policy, in: session)
                 } label: {
-                    VStack(spacing: Mono.Space.tight) {
-                        Text("Начать перерыв")
-                        if rules.kinds.count > 1 { Text(verbatim: preferred.name).font(Mono.detail) }
-                    }
+                    actionLabel("Начать перерыв", caption, kind: rules.kinds.count > 1 ? preferred.name : nil)
                 }
                 .buttonStyle(MonoPrimaryStyle())
                 .accessibilityIdentifier("shift.break.start")
@@ -299,9 +317,11 @@ struct ShiftDashboard: View {
                         } label: { Text(verbatim: kind.name) }
                     }
                 } label: {
-                    Label(preferred == nil ? LocalizedStringKey("Начать перерыв") : LocalizedStringKey("Другой вид перерыва"),
-                          systemImage: "chevron.down")
-                        .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                    HStack {
+                        actionLabel(preferred == nil ? "Начать перерыв" : "Другой вид перерыва", caption)
+                        Image(systemName: "chevron.down").accessibilityHidden(true)
+                    }
+                    .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(MonoPrimaryStyle(emphasis: preferred == nil ? .primary : .secondary))
                 .accessibilityIdentifier(preferred == nil ? "shift.break.start" : "shift.break.choose")

@@ -2,6 +2,13 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to 66a0c86
+
+The technical and source UI reviews of the preceding changes passed within scope. Finance and Workspace still need independent native acceptance.
+
+- C36-01. In the compact evidence from [run 36](https://github.com/vhizu/Worktact/actions/runs/52359124313), the selector could scroll off screen while the preferred profile remained in the header. Show the selected owner on each action during simultaneous work, including the break menu. Match the selector's ordinal for identical names. Check the owner before and after switching profiles and capture the action area.
+- C36-02. Both sizes passed nine of ten interface scenarios. The older date editor failed at save after clearing the field. Verify the scoped action from ec0a578 for presence, enabled state and reachability. Capture the cleared date and check the journal title both before and after dismissing the keyboard. Require all subsequent save, reopen and persistence checks.
+
 ## Follow-up to ec0a578
 
 The independent technical review passed the production scenario, partial amounts, revised shift labels and the two-step record save. The interface review confirmed the separate editor actions in source. Native evidence is outstanding.

@@ -34,6 +34,33 @@ struct ShiftOverviewTests {
         #expect(remaining.target != target)
     }
 
+    @Test func actionCaptionsFollowTheSelectedShiftInsteadOfThePreferredProfile() throws {
+        let first = try manual(a)
+        let other = try manual(b)
+        let names = [a: "Sample A", b: "Sample B"]
+        let overview = try ShiftOverview(profile: b, selectedID: first.id, shifts: [first, other], periods: [], now: at(5))
+        let selected = try #require(overview.selected)
+        #expect(overview.actionOwner(for: selected.id, names: names) == "Sample A")
+        #expect(overview.actionOwner(for: other.id, names: names) == "Sample B")
+        #expect(overview.actionOwner(for: selected.id, names: [b: "Sample B"]) == nil)
+        #expect(overview.actionOwner(for: UUID(), names: names) == nil)
+    }
+
+    @Test func overlappingNamesAndMatchingStartTimesHaveStableDistinctCaptions() throws {
+        let first = try manual(a)
+        let other = try manual(b)
+        let third = try manual(a)
+        let names = [a: "Sample", b: "sample"]
+        let shifts = [first, other, third]
+        let initial = try ShiftOverview(profile: a, selectedID: nil, shifts: shifts, periods: [], now: at(5))
+        let next = try ShiftOverview(profile: a, selectedID: other.id, shifts: shifts.reversed(), periods: [], now: at(6))
+        let labels = try shifts.map { try #require(initial.actionOwner(for: $0.id, names: names)) }
+        #expect(Set(labels.map { $0.lowercased() }).count == 3)
+        for (index, value) in shifts.enumerated() {
+            #expect(next.actionOwner(for: value.id, names: names) == labels[index])
+        }
+    }
+
     @Test func activeRestOverridesShiftCountdownAndKeepsSignedOverrun() throws {
         for paid in [false, true] {
             var work = try manual(a, paid: paid, end: at(100))

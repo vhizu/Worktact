@@ -238,6 +238,15 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    private func checkOwner(_ action: XCUIElement, _ expected: String, excluding other: String,
+                            line: UInt = #line) {
+        XCTAssertTrue(action.waitForExistence(timeout: 10), line: line)
+        let label = action.label + " " + (action.value as? String ?? "")
+        XCTAssertTrue(label.contains(expected), "check-action-owner", line: line)
+        XCTAssertFalse(label.contains(other), "check-action-owner", line: line)
+    }
+
+    @MainActor
     func testConcurrentWorkNeedsExplicitTarget() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -257,10 +266,17 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 15), "check-select-a")
         XCTAssertFalse(second.isSelected)
         capture(app, "targetA")
+        let start = app.buttons["shift.break.start"]
+        reveal(start, in: app)
+        checkOwner(start, "Sample A", excluding: "Sample B")
+        capture(app, "actionA")
         tapAction("shift.break.start", in: app)
         let stop = app.buttons["shift.break.end"]
         XCTAssertTrue(stop.waitForExistence(timeout: 20), "check-break-a")
         reveal(stop, in: app)
+        checkOwner(stop, "Sample A", excluding: "Sample B")
+        checkOwner(app.buttons["shift.details"], "Sample A", excluding: "Sample B")
+        checkOwner(app.buttons["shift.finish"], "Sample A", excluding: "Sample B")
         capture(app, "restTarget")
         exposeShift(second, in: app)
         XCTAssertTrue(second.wait(for: \.isEnabled, toEqual: true, timeout: 10), "check-ready-b")
@@ -273,12 +289,15 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["shift.break.start"].waitForExistence(timeout: 15), "check-work-b")
         XCTAssertFalse(app.buttons["shift.break.end"].exists)
         capture(app, "selected")
+        checkOwner(start, "Sample B", excluding: "Sample A")
+        checkOwner(app.buttons["shift.finish"], "Sample B", excluding: "Sample A")
         exposeShift(first, in: app)
         first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(first.wait(for: \.isSelected, toEqual: true, timeout: 15), "check-return-a")
         XCTAssertTrue(stop.waitForExistence(timeout: 15), "check-rest-a")
         XCTAssertFalse(second.isSelected)
         XCTAssertFalse(app.buttons["shift.break.start"].exists)
+        checkOwner(stop, "Sample A", excluding: "Sample B")
         capture(app, "returnedA")
     }
 

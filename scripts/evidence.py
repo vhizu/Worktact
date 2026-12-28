@@ -16,7 +16,7 @@ out.mkdir(exist_ok=True)
 screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings',
            'workspace', 'modules', 'dark', 'light', 'system', 'discard',
            'active', 'break', 'finish', 'completed', 'summary', 'builder', 'review', 'calendar',
-           'multiple', 'targetA', 'restTarget', 'readyB', 'afterB', 'selected', 'returnedA', 'history', 'correction',
+           'multiple', 'targetA', 'actionA', 'restTarget', 'readyB', 'afterB', 'selected', 'returnedA', 'history', 'correction',
            'custom', 'split', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
            'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail', 'cycleMonth',
            'financeNight', 'financeUnpaid', 'financeDiscard', 'financeFixed', 'financePiece', 'financeCombined',
@@ -31,8 +31,8 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'wsFilter', 'wsExport', 'wsRepeat', 'wsArchive', 'wsArchivedEntry', 'wsIncompatible',
            'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred',
            'wsFieldEditorKeyboard', 'wsFieldReady', 'wsInvalidWeight', 'wsPrecision',
-           'wsItemCode', 'wsItemOptions', 'wsItemIdentity', 'wsItemResult',
-           'wsFieldText', 'wsFieldPhoto', 'wsFieldDate', 'wsFieldTime', 'wsFieldInstant', 'wsFieldChoice', 'wsFieldDrag')
+           'wsItemTitle', 'wsItemCode', 'wsItemOptions', 'wsItemIdentity', 'wsItemResult',
+           'wsFieldText', 'wsFieldPhoto', 'wsFieldDate', 'wsDateCleared', 'wsFieldTime', 'wsFieldInstant', 'wsFieldChoice', 'wsFieldDrag')
 if len(sys.argv) > 2:
     plan = runpy.run_path(str(Path(__file__).with_name('ui-plan.py')))
     screens = plan['expected_screens'](screens, sys.argv[2])

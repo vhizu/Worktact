@@ -23,7 +23,7 @@ SCREENS = {
         'welcome editor today settings english cards'
         ' schedule earnings workspace modules dark light'
         ' system discard active break finish completed'
-        ' summary builder review calendar multiple targetA'
+        ' summary builder review calendar multiple targetA actionA'
         ' restTarget readyB afterB selected returnedA history'
         ' correction custom split apply consent upcoming'
         ' totals projection intervals payRules payInput template'
@@ -45,10 +45,10 @@ SCREENS = {
         ' wsFieldEditorKeyboard wsFieldReady wsInvalidWeight wsPrecision'
         ' wsBinding wsRevision wsDone wsOld wsFilter wsExport'
         ' wsRepeat wsIncompatible wsToday wsSigned wsTransfer wsTransferred'
-        ' wsItemCode wsItemOptions wsItemIdentity wsItemResult'
+        ' wsItemTitle wsItemCode wsItemOptions wsItemIdentity wsItemResult'
     ).split(),
     'fields': (
-        'wsArchive wsArchivedEntry wsFieldDate wsFieldTime wsFieldInstant'
+        'wsArchive wsArchivedEntry wsFieldDate wsDateCleared wsFieldTime wsFieldInstant'
         ' wsFieldText wsFieldPhoto wsFieldChoice wsFieldDrag'
     ).split(),
 }

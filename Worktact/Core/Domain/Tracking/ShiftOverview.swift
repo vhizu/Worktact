@@ -87,6 +87,20 @@ struct ShiftOverview: Equatable, Sendable {
     let profile: UUID
     let clockIssues: Set<UUID>
 
+    /// Use the same caption in the selector and in the controls that
+    /// remain visible after the selector has scrolled off screen.
+    func actionOwner(for id: UUID, names: [UUID: String]) -> String? {
+        guard let shift = active.first(where: { $0.id == id }), let name = names[shift.profile] else { return nil }
+        let matches = active.filter { item in
+            guard let label = names[item.profile] else { return false }
+            return label.compare(name, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame
+        }
+        // The active order is chronological with an ID tie-break. A change
+        // to the active set also clears the dashboard's explicit selection.
+        guard matches.count > 1, let index = matches.firstIndex(where: { $0.id == id }) else { return name }
+        return name + " · № " + String(index + 1)
+    }
+
     var needsSelection: Bool { active.count > 1 && selected == nil }
     var target: ShiftTarget? {
         guard let selected, !clockIssues.contains(selected.id) else { return nil }

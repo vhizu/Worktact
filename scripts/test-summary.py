@@ -119,6 +119,7 @@ for failure in result.get('testFailures', []):
                       'check-draft', 'check-resume', 'check-resumed', 'check-discard', 'check-dismissed', 'check-appearance',
                       'check-selected-day', 'check-trial-profile', 'check-trial-pay', 'check-trial-method',
                       'check-select-a', 'check-break-a', 'check-ready-b', 'check-select-b', 'check-work-b',
+                      'check-action-owner', 'check-date-save-present', 'check-date-save-enabled', 'check-date-save-reachable',
                       'check-return-a', 'check-rest-a', 'check-choice-viewport', 'XCTFail',
                       'check-type-create', 'check-type-done', 'check-type-keyboard', 'check-type-add',
                       'check-type-offset', 'check-month-picker', 'check-month-day', 'check-pay-keyboard',
