@@ -210,6 +210,44 @@ struct WorkspaceModelTests {
         #expect(record.snapshot == initial)
     }
 
+    @Test @MainActor func reopenedFiltersCanRefreshAPinnedHistoricalShiftFromTheCurrentPage() async throws {
+        let pinned = WorkspaceShift(id: UUID(), profile: profile, title: "08:00 – 17:00")
+        let updated = WorkspaceShift(id: pinned.id, profile: profile, title: "08:00 – 18:00")
+        for archived in [false, true] {
+            func state(_ generation: Int) throws -> WorkspaceSnapshot {
+                try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt, generation: generation,
+                                      archived: archived)
+            }
+            let model = try WorkspaceModel(snapshot: state(12), gateway: WorkspaceTestGateway(profile: profile), clock: clock)
+            model.open(.filters)
+            let first = try #require(model.sheet)
+            let prior = WorkspaceHistoryPage(profile: profile, generation: 12, rows: [pinned], next: nil)
+            try first.select(pinned, from: prior)
+            #expect(throws: JournalIssue.stale) { try first.select(updated) }
+            var draft = model.filters
+            draft.shiftMode = .linked
+            draft.shift = pinned.id
+            let applied = await model.apply(draft, from: first, locale: locale) { _, _, _ in pinned }
+            #expect(applied == nil)
+            model.sheet = nil
+            model.receive(try state(13))
+            model.open(.filters)
+            let reopened = try #require(model.sheet)
+            try reopened.loadMissingChoice(updated, generation: 13)
+            try reopened.select(updated)
+            #expect(reopened.snapshot.shifts == [pinned])
+            let stale = await model.apply(draft, from: reopened, locale: locale) { _, _, _ in updated }
+            #expect(stale == .stale)
+            #expect(throws: JournalIssue.stale) { try reopened.select(pinned, from: prior) }
+            let current = WorkspaceHistoryPage(profile: profile, generation: 13, rows: [updated], next: nil)
+            try reopened.select(updated, from: current)
+            #expect(reopened.snapshot.shifts == [updated])
+            let result = await model.apply(draft, from: reopened, locale: locale) { _, _, _ in updated }
+            #expect(result == nil && model.pages.query.shift == .linked(updated.id))
+            #expect(model.pages.generation == 13)
+        }
+    }
+
     @Test @MainActor func oldShiftFiltersVerifyTheSelectedRowAtTheCurrentRevisionBeforeApplying() async throws {
         let old = WorkspaceShift(id: UUID(), profile: profile, title: "Historical", skipped: true)
         for test in ["success", "renamed", "missing", "different", "switched", "dismissed", "refreshed"] {

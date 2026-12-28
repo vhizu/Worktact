@@ -42,10 +42,16 @@ struct PayFactorReview: Equatable, Sendable {
                   prior.count == fresh.prior.count, proposed.count == fresh.proposed.count else { return false }
             if self == fresh { return true }
             guard prior.count == proposed.count else { return false }
+            func sameDirection(_ old: Decimal?, _ current: Decimal?) -> Bool {
+                guard let old, let current else { return old == current }
+                return old == current || (old > 0 && current > 0) || (old < 0 && current < 0)
+            }
             for i in prior.indices {
                 let a = prior[i], b = proposed[i], c = fresh.prior[i], d = fresh.proposed[i]
                 if a == c && b == d { continue }
-                guard (a == nil) == (c == nil), (b == nil) == (d == nil) else { return false }
+                // A premium can start on both sides even when the edit's delta
+                // is constant. Check each side before comparing that delta.
+                guard sameDirection(a, c), sameDirection(b, d) else { return false }
                 guard let a, let b, let c, let d else {
                     // One side may become known by supplying a missing input.
                     guard live else { return false }
@@ -55,7 +61,7 @@ struct PayFactorReview: Equatable, Sendable {
                 if first == current { continue }
                 // An explicit live calculation may keep accruing. It cannot
                 // introduce, cancel or reverse any component's financial effect.
-                guard live, (first > 0 && current > 0) || (first < 0 && current < 0) else { return false }
+                guard live, sameDirection(first, current) else { return false }
             }
             return true
         }

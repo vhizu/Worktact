@@ -50,7 +50,15 @@ protocol WorkspaceDraftReading: Sendable {
             guard page.profile == base.profile, page.generation == choiceGeneration, page.rows.contains(row)
             else { throw JournalIssue.stale }
         }
-        let replacing = choiceGeneration > base.generation
+        // A reopened filter may still contain a pinned label from an older
+        // generation even when this page is as new as the editor.
+        let replacing: Bool
+        if case .filters = editor, page != nil { replacing = true }
+        else {
+            guard !snapshot.shifts.contains(where: { $0.id == row.id && $0 != row && !base.shifts.contains($0) })
+            else { throw JournalIssue.stale }
+            replacing = false
+        }
         let next = try base.including(shift: row, replacingFilterChoice: replacing)
         if replacing && next.shifts.count == base.shifts.count { base = next }
         snapshot = next

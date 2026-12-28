@@ -2,6 +2,14 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to 13c47f2
+
+Independent checks passed receipt retry, visible answers and reselection in an already open filter. Two additional cases require recheck.
+
+- UI-FIN-07. A premium that starts after preview requires review even when the threshold was previously unknown, is being removed, or remains unchanged while units change. Check both sides of every amount as well as the difference.
+- UI-WS-12. A historical shift pinned in a reopened filter can predate the sheet itself. Only an explicit selection from a verified current page may replace its label. Revalidate the selected shift when applying.
+- The current paired matrix requires 559 ordinary methods, 20 UI methods on each size, and 106 images per size. Both gates remain open pending native evidence and independent review.
+
 ## Follow-up to f43ac85
 
 Independent tests passed FIN-12-L, FIN-14-U, FIN-14-W and WS-16. Older archives retained the exact allocated and unallocated totals through two restores. The recheck found four more cases. Verify each against the new revision.
@@ -10,7 +18,7 @@ Independent tests passed FIN-12-L, FIN-14-U, FIN-14-W and WS-16. Older archives 
 - UI-FIN-07. Recheck the financial effect at commit even if no write occurred. Show actual and forecast comparisons with the valuation time. Continuing accrual requires explicit permission for a changing effect and cannot introduce a new premium or reverse an effect.
 - UI-WS-12. An explicit choice of a revised shift from the latest filter page should update its caption without modifying a frozen entry editor.
 - UI-WS-08. Ignore visually empty answers in the two-line excerpt without changing the original text. Check keyboard clearance in both nested editors and the shared rounding controls on each simulator.
-- The current paired matrix requires 557 ordinary methods, 20 UI methods on each size, and 106 images per size. Both gates remain open pending native evidence and independent review.
+- This checkpoint required 557 ordinary methods, 20 UI methods on each size, and 106 images per size.
 
 
 ## Candidate after 22c9529

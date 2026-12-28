@@ -91,8 +91,6 @@ struct ModuleStoreTests {
         func input(_ hours: Int64) -> PayInputs {
             PayInputs(version: version.id, fields: [.afterPaidMilliseconds(hours * 3_600_000)])
         }
-        _ = try await early.savePay(initial.factors(input(9)), expected: initial.revision)
-        let preview = try await early.payPage(owner.id, request: .init())
         func prepare(_ page: PayPage) throws -> (PayEvent, PayRevision) {
             let event = try page.factors(input(3))
             let before = try page.projection(diagnoseOverlaps: true)
@@ -101,10 +99,18 @@ struct ModuleStoreTests {
             revision.factorReview = try PayFactorReview(event: event, before: before, after: after, at: page.now, work: page.work)
             return (event, revision)
         }
-        let (event, original) = try prepare(preview)
-        #expect(try preview.projection(adding: event).actual.settlement.gross == cash("300"))
         let late = LocalRepository(root: root, clock: Fixed(hour: 5))
         _ = try await late.open()
+        let (firstThreshold, pending) = try prepare(initial)
+        var approved = pending
+        approved.factorReview?.allowAccrual = true
+        await #expect(throws: PayCorrectionIssue.stale) { try await late.savePay(firstThreshold, expected: approved) }
+        let unchanged = try await late.payPage(owner.id, request: .init())
+        #expect(unchanged.revision == initial.revision && unchanged.book == initial.book)
+        _ = try await early.savePay(initial.factors(input(9)), expected: initial.revision)
+        let preview = try await early.payPage(owner.id, request: .init())
+        let (event, original) = try prepare(preview)
+        #expect(try preview.projection(adding: event).actual.settlement.gross == cash("300"))
         for accrual in [false, true] {
             var request = original
             request.factorReview?.allowAccrual = accrual

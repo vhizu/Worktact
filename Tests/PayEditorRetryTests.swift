@@ -53,6 +53,64 @@ private struct EditorFixture: Sendable {
 }
 
 struct PayEditorRetryTests {
+    @Test func aNewPremiumInvalidatesFirstRemovedAndUnchangedThresholdReviews() throws {
+        let hourly = try PayComponent<PayBase>(id: UUID(), formula: .hourly(cash("100")))
+        let units = try PayComponent<PayBase>(id: UUID(), formula: .piece(cash("5"), unit: "Q"))
+        let extra = try PayComponent<PayAddition>(id: UUID(), formula: .premium(requiring: [.overtime], rate: .hourly(cash("60"))))
+        let rules = try PayRules(currency: PayCurrency("EUR"), rounding: .init(scale: 2, mode: .nearestEven),
+                                 overlap: .reject, bases: [hourly, units], additions: [extra], deductions: [])
+        let version = PayTimeline.Version(id: UUID(), effective: time(0), rules: rules, zone: "UTC", night: nil,
+                                          specialDays: [], labels: [.init(component: hourly.id, text: "Rate"),
+                                                                    .init(component: units.id, text: "Units"),
+                                                                    .init(component: extra.id, text: "Overtime")])
+        func input(_ quantity: String, threshold: Bool) throws -> PayInputs {
+            let count = try PayNumber(quantity)
+            var fields: [PayInputs.Input] = [.quantity("Q", earned: count, remaining: try PayNumber("0"))]
+            if threshold { fields.append(.afterPaidMilliseconds(10_800_000)) }
+            return PayInputs(version: version.id, fields: fields)
+        }
+        for scenario in ["first", "removed", "unchanged"] {
+            var f = try EditorFixture()
+            try f.apply(version)
+            f.source = PayWorkSource(profile: f.profile.id, plans: [], facts: [
+                .init(id: UUID(), link: nil, stage: .active(start: time(1), expectedEnd: nil, breaks: []))
+            ])
+            if scenario != "first" {
+                let stored = try f.page().factors(input("1", threshold: true))
+                try f.book.append(stored)
+            }
+            let page = try f.page()
+            let event = try page.factors(input("3", threshold: scenario != "removed"))
+            let before = try page.projection()
+            let after = try page.projection(adding: event)
+            var consent = try PayFactorReview(event: event, before: before, after: after, at: page.now, work: page.work)
+            f.now = time(5)
+            let late = try f.page()
+            let stamped = PayEvent(id: event.id, profile: event.profile, recorded: late.now, entry: event.entry)
+            // The unsaved first input owns the provisional bucket. A new
+            // page could otherwise assign a different ID to the same dates.
+            let freshBefore = try PayProjection(book: f.book, bucket: after.bucket, source: late.work, asOf: late.now)
+            var revised = f.book
+            try revised.append(stamped)
+            let freshAfter = try PayProjection(book: revised, bucket: after.bucket, source: late.work, asOf: late.now)
+            if scenario != "first" {
+                #expect(try before.actual.settlement.gross == cash("305"))
+                #expect(try freshBefore.actual.settlement.gross == cash("465"))
+            }
+            if scenario != "removed" {
+                #expect(try after.actual.settlement.gross == cash("315"))
+                #expect(try freshAfter.actual.settlement.gross == cash("475"))
+            }
+            for permission in [false, true] {
+                consent.allowAccrual = permission
+                try consent.verify(event: event, before: before, after: after, at: page.now, work: page.work)
+                #expect(throws: PayCorrectionIssue.stale) {
+                    try consent.verify(event: stamped, before: freshBefore, after: freshAfter, at: late.now, work: late.work)
+                }
+            }
+        }
+    }
+
     @Test func onlyExplicitRetryMayPostAcrossUnrelatedWrites() async throws {
         var f = try EditorFixture()
         let page = try f.page()
