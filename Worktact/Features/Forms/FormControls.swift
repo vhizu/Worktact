@@ -148,6 +148,21 @@ struct FormValueControl: View {
         field.label.isFormLabel ? Text(verbatim: field.label) : Text("Начальное значение")
     }
 
+    // The field name and the selected value are distinct VoiceOver attributes.
+    private var selectedValue: Text {
+        switch (field.kind, input.selection) {
+        case (.flag, .flag(let enabled)):
+            return enabled ? Text("Да") : Text("Нет")
+        case (.choice(let choices), .choice(let id)):
+            if let option = choices.first(where: { $0.id == id }) {
+                return Text(verbatim: option.label)
+            }
+        default:
+            break
+        }
+        return Text("Не указано")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Mono.Space.small) {
             control
@@ -176,11 +191,13 @@ struct FormValueControl: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(minHeight: Mono.minimumTarget)
                 .accessibilityLabel(accessibleLabel)
+            .accessibilityIdentifier("forms.input.\(field.id)")
         case .paragraph:
             TextField("Введите текст", text: $input.text, axis: .vertical)
                 .lineLimit(3...12)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel(accessibleLabel)
+            .accessibilityIdentifier("forms.input.\(field.id)")
         case .number(let rule):
             FormNumericDetails(rule: rule)
             // Keep the reason beside the focused value, above the keyboard.
@@ -192,6 +209,7 @@ struct FormValueControl: View {
                 .autocorrectionDisabled()
                 .frame(minHeight: Mono.minimumTarget)
                 .accessibilityLabel(accessibleLabel)
+            .accessibilityIdentifier("forms.input.\(field.id)")
         case .flag:
             Picker("Значение", selection: flag) {
                 Text("Не указано").tag(nil as Bool?)
@@ -201,6 +219,8 @@ struct FormValueControl: View {
             .pickerStyle(.menu)
             .frame(minHeight: Mono.minimumTarget)
             .accessibilityLabel(accessibleLabel)
+            .accessibilityValue(selectedValue)
+            .accessibilityIdentifier("forms.selection.\(field.id)")
         case .choice(let choices):
             Picker("Выберите вариант", selection: selection) {
                 Text("Не указано").tag(nil as UUID?)
@@ -211,6 +231,8 @@ struct FormValueControl: View {
             .pickerStyle(.menu)
             .frame(minHeight: Mono.minimumTarget)
             .accessibilityLabel(accessibleLabel)
+            .accessibilityValue(selectedValue)
+            .accessibilityIdentifier("forms.selection.\(field.id)")
         case .date, .time, .dateTime:
             FormTemporalControl(field: field, input: $input, zone: zone)
         case .photo:

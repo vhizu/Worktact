@@ -19,7 +19,7 @@ final class WorkspaceTextFieldUITests: XCTestCase {
         ui.capture("wsTextTitle")
         ui.add("Gate", type: "Флажок", required: true)
         ui.tap("Начальное значение")
-        ui.picker("Gate", choose: "Нет")
+        ui.picker("Gate", showing: "Не указано", choose: "Нет", opened: "wsFlagMenu", screen: "wsFlagDefault")
         ui.saveField()
 
         ui.add("Memo", type: "Многострочный текст")
@@ -99,13 +99,14 @@ final class WorkspaceClockFieldUITests: XCTestCase {
         ui.clearDefault(time)
         ui.saveField()
         ui.add("Stamp", type: "Дата и время", required: true)
-        ui.clock("Указать текущую дату и время", day: true, time: true, screen: "wsFieldInstant")
+        let stamp = try XCTUnwrap(ui.clock("Указать текущую дату и время", day: true, time: true,
+                                           screen: "wsFieldInstant"))
         ui.saveField()
 
         ui.preview()
         ui.tap(date)
         ui.tap(time)
-        ui.find("UTC+00:00")
+        XCTAssertEqual(ui.verifyOffset(preview: true, screen: "wsClockOffset"), stamp, "check-offset-owner")
         ui.checkValid()
         ui.closeTrial()
     }
@@ -182,21 +183,36 @@ private struct FieldEditor {
         find("Значения прошли проверку.")
     }
 
-    func picker(_ name: String, showing initial: String? = nil, choose option: String? = nil, line: UInt = #line) {
-        let menu = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
-        reveal(menu, line: line)
-        func check(_ expected: String) {
+    func picker(_ name: String, showing initial: String, choose option: String? = nil,
+                opened: String? = nil, screen: String? = nil, line: UInt = #line) {
+        let prefix = "forms.selection."
+        let control = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", prefix, name)).firstMatch
+        reveal(control, line: line)
+        let id = control.identifier
+        XCTAssertNotNil(UUID(uuidString: String(id.dropFirst(prefix.count))), line: line)
+        let menu = button(id)
+        func check(_ expected: String, captureAs shot: String? = nil) {
+            viewport.waitForValue(expected, in: menu)
+            if let shot { capture(shot) }
             guard let state = try? menu.snapshot() else {
                 XCTFail("check-reveal", line: line)
                 return
             }
-            XCTAssertTrue((state.label + " " + (state.value as? String ?? "")).contains(expected), line: line)
+            XCTAssertEqual(state.label, name, "check-picker-owner", line: line)
+            XCTAssertEqual(state.value as? String, expected, "check-picker-selected", line: line)
         }
-        if let initial { check(initial) }
+        check(initial)
         if let option {
             menu.tap()
-            command(option, line: line)
-            check(option)
+            let action = button(option)
+            let present = action.waitForExistence(timeout: 10)
+            if let opened { capture(opened) }
+            XCTAssertTrue(present, "check-option-present", line: line)
+            viewport.visible(action, file: #filePath, line: line)
+            XCTAssertTrue(action.isEnabled || action.wait(for: \.isEnabled, toEqual: true, timeout: 8),
+                          "check-option-enabled", line: line)
+            action.tap()
+            check(option, captureAs: screen)
         }
     }
 
@@ -207,7 +223,8 @@ private struct FieldEditor {
         // Do not open a photo chooser or request access to camera or library.
     }
 
-    func clock(_ action: String, day: Bool, time: Bool, screen: String) {
+    @discardableResult
+    func clock(_ action: String, day: Bool, time: Bool, screen: String) -> String? {
         tap("Начальное значение")
         tap(action)
         func part(_ name: String) -> XCUIElement {
@@ -223,8 +240,40 @@ private struct FieldEditor {
         } else {
             XCTAssertFalse(part("time").exists || part("seconds").exists)
         }
-        if day && time { find("UTC+00:00") }
+        if day && time { return verifyOffset(preview: false, screen: screen) }
+        XCTAssertFalse(part("offset").exists)
         capture(screen)
+        return nil
+    }
+
+    func verifyOffset(preview: Bool, screen shot: String, line: UInt = #line) -> String {
+        let prefix = "forms.clock.offset."
+        let offset = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
+        reveal(offset, inspect: true, line: line)
+        let close = button(preview ? "forms.preview.close" : "forms.field.cancel")
+        XCTAssertTrue(close.waitForExistence(timeout: 8), "check-offset-visible", line: line)
+        let top = max(screen.minY + 100, close.frame.maxY + 12)
+        let bottom = screen.maxY - 40
+        for _ in 0..<8 {
+            let frame = offset.frame
+            if frame.minY >= top, frame.maxY <= bottom { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.26, dy: 0.50))
+            let end = start.withOffset(CGVector(dx: 0, dy: frame.minY < top ? 88 : -88))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        capture(shot)
+        let frame = offset.frame
+        XCTAssertTrue(!frame.isEmpty && screen.contains(frame) && frame.minY >= top && frame.maxY <= bottom,
+                      "check-offset-visible", line: line)
+        let id = String(offset.identifier.dropFirst(prefix.count))
+        XCTAssertNotNil(UUID(uuidString: id), "check-offset-owner", line: line)
+        XCTAssertTrue(offset.label.hasSuffix(" · UTC+00:00"), "check-offset-value", line: line)
+        for component in ["date", "time", "seconds"] {
+            let peer = "forms.clock." + component + "." + id
+            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: peer).firstMatch.exists,
+                          "check-offset-owner", line: line)
+        }
+        return id
     }
 
     func clearDefault(_ action: String) {
@@ -268,7 +317,7 @@ private struct FieldEditor {
         XCTAssertLessThan(first.frame.midY, second.frame.midY)
         let id = String(secondID.dropFirst(prefix.count))
         tap("Начальное значение")
-        picker("Mode", choose: "Q2")
+        picker("Mode", showing: "Не указано", choose: "Q2", opened: "wsChoiceMenu", screen: "wsChoiceDefault")
         tap("forms.choice.move." + id, up: true)
         command("Выше")
         reveal(second, up: true)

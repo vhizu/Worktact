@@ -54,6 +54,7 @@ SCREENS = {
     ).split(),
     'fields': (
         'wsArchive wsArchivedEntry wsFieldDate wsDateCleared wsFieldTime wsFieldInstant'
+        ' wsFlagMenu wsFlagDefault wsChoiceMenu wsChoiceDefault wsClockOffset'
         ' wsTextTitle wsOptionsReady wsFieldText wsFieldPhoto wsFieldChoice wsFieldDrag'
     ).split(),
 }

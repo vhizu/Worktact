@@ -2,6 +2,14 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to 0a7e3b8
+
+[Run 44](https://github.com/vhizu/Worktact/actions/runs/52373074903) tested 10e517e on SE. Archive, date clearing, saving and time controls progressed. Both menu choices stopped in a shared assertion and the combined date and time test could not locate the offset. The failing states have no screenshots. The causes remain unconfirmed.
+
+- C44-01 and C44-02. Give each menu an explicit accessible value and bind each read to the same field UUID. Verify the empty value, then Q2 or No after one selection. Preserve the choice after reordering and the original default after a trial. Distinguish a disabled option from the wrong menu or value.
+- C44-03. Show the offset between date and time. Inspect the offset and its associated controls in the editor and preview. Keep the original visibility bounds. Verify the new images and the original checks on both sizes.
+- Require all 563 ordinary methods, 23 UI methods and 146 screenshots per size. Both modules still need native and independent acceptance.
+
 ## Follow-up to f187d31
 
 The independent source checks of the localized status, calculation order, period instructions and fixed diagnostics passed. Both stages still require complete native acceptance.

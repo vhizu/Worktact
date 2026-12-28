@@ -162,7 +162,6 @@ private struct FormResponseRows: View {
                     )
                 }
                 .id(field.id)
-                .accessibilityIdentifier("forms.input.\(field.id)")
             }
         }
         if draft.schema.fields.count > 3 { Section { reviewButton } }

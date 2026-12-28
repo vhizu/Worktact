@@ -162,8 +162,8 @@ struct WorkspaceViewport {
     func input(_ id: String?, label: String) -> XCUIElement {
         let match: NSPredicate
         if let id, id.hasPrefix("forms.input.") {
-            // The generated answer ID is on the containing section.
-            match = NSPredicate(format: "identifier == %@ OR label == %@", id, label)
+            // Both the editor and the localized label must identify this field.
+            match = NSPredicate(format: "identifier == %@ AND label == %@", id, label)
         } else if let id {
             // A search field with the same label can exist behind the filter sheet.
             match = NSPredicate(format: "identifier == %@", id)

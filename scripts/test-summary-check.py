@@ -139,7 +139,7 @@ def check_matrix():
     def fetch(path, raw=False):
         return data[path]
 
-    assert validate("sample", runs, fetch) == (units, ui, 141)
+    assert validate("sample", runs, fetch) == (units, ui, 146)
     for bad in [runs[1:], runs + runs[:1], runs[:-1] + runs[:1]]:
         try:
             validate("sample", bad, fetch)
@@ -190,6 +190,13 @@ with redirect_stdout(progress):
         b"untrusted-line/WorkspaceUITests.swift:34: error: XCTAssertTrue failed - check-preview-control untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:35: error: XCTAssertTrue failed - check-preview-present untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:36: error: XCTAssertTrue failed - check-preview-reachable untrusted-line\n",
+        b"untrusted-line/WorkspaceFieldUITests.swift:37: error: XCTAssertEqual failed - check-picker-owner untrusted-line\n",
+        b"untrusted-line/WorkspaceFieldUITests.swift:38: error: XCTAssertEqual failed - check-picker-selected untrusted-line\n",
+        b"untrusted-line/WorkspaceFieldUITests.swift:39: error: XCTAssertTrue failed - check-option-enabled untrusted-line\n",
+        b"untrusted-line/WorkspaceFieldUITests.swift:40: error: XCTAssertTrue failed - check-offset-owner untrusted-line\n",
+        b"untrusted-line/WorkspaceFieldUITests.swift:41: error: XCTAssertTrue failed - check-offset-value untrusted-line\n",
+        b"untrusted-line/WorkspaceFieldUITests.swift:42: error: XCTAssertTrue failed - check-offset-visible untrusted-line\n",
+        b"untrusted-line/WorkspaceFieldUITests.swift:43: error: XCTAssertTrue failed - check-option-present untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:9999: error: Failed to tap untrusted-line\n",
         b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
         b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n",
@@ -214,6 +221,20 @@ assert progress.getvalue().splitlines() == [
     "UI diagnostic preview-missing",
     "Issue WorkspaceUITests.swift:36",
     "UI diagnostic preview-covered",
+    "Issue WorkspaceFieldUITests.swift:37",
+    "UI diagnostic picker-owner",
+    "Issue WorkspaceFieldUITests.swift:38",
+    "UI diagnostic picker-selection",
+    "Issue WorkspaceFieldUITests.swift:39",
+    "UI diagnostic option-disabled",
+    "Issue WorkspaceFieldUITests.swift:40",
+    "UI diagnostic clock-owner",
+    "Issue WorkspaceFieldUITests.swift:41",
+    "UI diagnostic clock-offset",
+    "Issue WorkspaceFieldUITests.swift:42",
+    "UI diagnostic clock-visibility",
+    "Issue WorkspaceFieldUITests.swift:43",
+    "UI diagnostic option-missing",
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
     "UI testWorkspaceWorkflow passed"
 ]

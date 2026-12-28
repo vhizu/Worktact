@@ -37,6 +37,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred',
            'wsFieldEditorKeyboard', 'wsFieldReady', 'wsInvalidWeight', 'wsPrecision',
            'wsItemTitle', 'wsItemCode', 'wsItemOptions', 'wsItemIdentity', 'wsItemResult',
+           'wsFlagMenu', 'wsFlagDefault', 'wsChoiceMenu', 'wsChoiceDefault', 'wsClockOffset',
            'wsTextTitle', 'wsOptionsReady', 'wsFieldText', 'wsFieldPhoto', 'wsFieldDate', 'wsDateCleared', 'wsFieldTime', 'wsFieldInstant', 'wsFieldChoice', 'wsFieldDrag')
 if len(sys.argv) > 2:
     plan = runpy.run_path(str(Path(__file__).with_name('ui-plan.py')))

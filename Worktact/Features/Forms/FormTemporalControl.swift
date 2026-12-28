@@ -52,6 +52,17 @@ struct FormTemporalControl: View {
                 .datePickerStyle(.compact)
                 .accessibilityIdentifier("forms.clock.date.\(field.id)")
         }
+        if case .dateTime(_, let identifier) = clock.value {
+            let offset = clock.zone.secondsFromGMT(for: clock.instant)
+            let sign = offset < 0 ? "−" : "+"
+            let minutes = abs(offset) / 60
+            let delta = String(format: "%02d:%02d", minutes / 60, minutes % 60)
+                + (offset % 60 != 0 ? String(format: ":%02d", abs(offset) % 60) : "")
+            Text(verbatim: "\(identifier) · UTC\(sign)\(delta)")
+                .font(Mono.detail)
+                .foregroundStyle(Mono.muted)
+                .accessibilityIdentifier("forms.clock.offset.\(field.id)")
+        }
         if field.kind != .date {
             DatePicker("Время", selection: Binding(get: { clock.face }, set: {
                 accept(clock.replacing(.time, with: $0))
@@ -66,21 +77,11 @@ struct FormTemporalControl: View {
             }
             .accessibilityIdentifier("forms.clock.seconds.\(field.id)")
         }
-        if case .dateTime(_, let identifier) = clock.value {
-            let offset = clock.zone.secondsFromGMT(for: clock.instant)
-            let sign = offset < 0 ? "−" : "+"
-            let minutes = abs(offset) / 60
-            let delta = String(format: "%02d:%02d", minutes / 60, minutes % 60)
-                + (offset % 60 != 0 ? String(format: ":%02d", abs(offset) % 60) : "")
-            Text(verbatim: "\(identifier) · UTC\(sign)\(delta)")
-                .font(Mono.detail)
-                .foregroundStyle(Mono.muted)
-            if let alternate = clock.alternate {
-                MonoWarning("Это местное время встречается дважды. Проверьте смещение от UTC.")
-                Button("Выбрать другое вхождение") { accept(alternate) }
-                    .buttonStyle(.borderless)
-                    .frame(minHeight: Mono.minimumTarget)
-            }
+        if case .dateTime = clock.value, let alternate = clock.alternate {
+            MonoWarning("Это местное время встречается дважды. Проверьте смещение от UTC.")
+            Button("Выбрать другое вхождение") { accept(alternate) }
+                .buttonStyle(.borderless)
+                .frame(minHeight: Mono.minimumTarget)
         }
     }
 
