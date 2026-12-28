@@ -2,6 +2,10 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to c66c32e
+
+Technical checks passed the premium boundary, including the first cent, and reselection from page two of archived and active shift history. UI review found that Save still compared only the filter values. Selecting a new label for the same ID could leave Save disabled. The payroll model is unchanged. UI-WS-12 now compares the selected row at presentation with the one explicitly chosen. Verify both the enabled state and the selected label after reopening. Native tests and independent review remain required.
+
 ## Follow-up to 13c47f2
 
 Independent checks passed receipt retry, visible answers and reselection in an already open filter. Two additional cases require recheck.

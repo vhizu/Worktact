@@ -233,18 +233,31 @@ struct WorkspaceModelTests {
             model.receive(try state(13))
             model.open(.filters)
             let reopened = try #require(model.sheet)
+            let original = WorkspaceFilters.Baseline(model.filters, in: reopened.snapshot)
+            #expect(!original.hasChanges(draft, in: reopened.snapshot))
             try reopened.loadMissingChoice(updated, generation: 13)
             try reopened.select(updated)
             #expect(reopened.snapshot.shifts == [pinned])
+            #expect(!original.hasChanges(draft, in: reopened.snapshot))
             let stale = await model.apply(draft, from: reopened, locale: locale) { _, _, _ in updated }
             #expect(stale == .stale)
             #expect(throws: JournalIssue.stale) { try reopened.select(pinned, from: prior) }
             let current = WorkspaceHistoryPage(profile: profile, generation: 13, rows: [updated], next: nil)
             try reopened.select(updated, from: current)
             #expect(reopened.snapshot.shifts == [updated])
+            #expect(original.hasChanges(draft, in: reopened.snapshot))
             let result = await model.apply(draft, from: reopened, locale: locale) { _, _, _ in updated }
             #expect(result == nil && model.pages.query.shift == .linked(updated.id))
             #expect(model.pages.generation == 13)
+            model.sheet = nil
+            model.open(.filters)
+            let next = try #require(model.sheet)
+            #expect(next.snapshot.shifts == [updated])
+            let saved = WorkspaceFilters.Baseline(model.filters, in: next.snapshot)
+            #expect(!saved.hasChanges(draft, in: next.snapshot))
+            var edited = draft
+            edited.oldestFirst.toggle()
+            #expect(saved.hasChanges(edited, in: next.snapshot))
         }
     }
 

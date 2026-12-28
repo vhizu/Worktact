@@ -8,7 +8,7 @@ func workspaceDismissKeyboard() {
 
 struct WorkspaceFilterSheet: View {
     @State private var draft: WorkspaceFilters
-    @State private var original: WorkspaceFilters
+    @State private var original: WorkspaceFilters.Baseline
     @Environment(\.locale) private var locale
     @Environment(\.workspaceHistory) private var history
     let presentation: WorkspaceSheet
@@ -18,7 +18,7 @@ struct WorkspaceFilterSheet: View {
     init(presentation: WorkspaceSheet, model: WorkspaceModel) {
         self.presentation = presentation
         self.model = model
-        _original = State(initialValue: model.filters)
+        _original = State(initialValue: WorkspaceFilters.Baseline(model.filters, in: presentation.snapshot))
         _draft = State(initialValue: model.filters)
     }
 
@@ -37,7 +37,7 @@ struct WorkspaceFilterSheet: View {
     }
 
     var body: some View {
-        MonoEditorSheet("Фильтры журнала", hasChanges: draft != original, isValid: valid,
+        MonoEditorSheet("Фильтры журнала", hasChanges: original.hasChanges(draft, in: snapshot), isValid: valid,
                         keyboardDone: { workspaceDismissKeyboard() }) {
             let issue = await model.apply(draft, from: presentation, locale: locale) { profile, generation, id in
                 guard let history else { throw JournalIssue.missingLink }

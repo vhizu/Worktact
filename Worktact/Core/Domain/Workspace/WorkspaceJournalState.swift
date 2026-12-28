@@ -1,6 +1,24 @@
 import Foundation
 
 struct WorkspaceFilters: Equatable, Sendable {
+    /// Reselecting a corrected shift can change its label without changing
+    /// the linked ID. Freeze only that row when the user opens the filter.
+    struct Baseline: Sendable {
+        private let filters: WorkspaceFilters
+        private let choice: WorkspaceShift?
+
+        init(_ value: WorkspaceFilters, in snapshot: WorkspaceSnapshot) {
+            filters = value
+            choice = value.shiftMode == .linked ? snapshot.shifts.first { $0.id == value.shift } : nil
+        }
+
+        func hasChanges(_ draft: WorkspaceFilters, in snapshot: WorkspaceSnapshot) -> Bool {
+            if filters != draft { return true }
+            guard let choice, let selected = snapshot.shifts.first(where: { $0.id == choice.id }) else { return false }
+            return selected != choice
+        }
+    }
+
     enum ShiftMode: Hashable, Sendable { case all, outside, linked }
     enum ObjectMode: Hashable, Sendable { case all, none, selected, free }
 
