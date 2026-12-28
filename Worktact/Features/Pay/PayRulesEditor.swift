@@ -9,6 +9,7 @@ struct PayRulesEditor: View {
     private let future: PayFutureContext?
     @State private var verification = PayFutureCheck()
     private let addition: PayAdditionContext?
+    @State private var comparisonSource: PayPage?
     @State private var comparison: PayFutureReview.Addition?
     @State private var comparisonIssue: LocalizedStringKey?
     @State private var forecastConflicts: [PayProjection.Conflict] = []
@@ -27,6 +28,7 @@ struct PayRulesEditor: View {
     @State private var outcome: PayCheckOutcome?
     @State private var pending: PayDraftKind?
     @State private var confirmSwitch = false
+    @State private var roundingExpanded = false
     @State private var specialDate: Date
 
     init(profileName: String, zone: String, currencyCode: String?, source: PayTimeline.Version?,
@@ -109,7 +111,7 @@ struct PayRulesEditor: View {
             }
             mainPay(scroll)
             if draft.combined || !draft.bases.isEmpty {
-                rounding
+                rounding(scroll)
                 Section("Надбавки") {
                     PayComponentList(rows: $draft.additions, group: .addition,
                                      currency: draft.currency, hours: draft.hours, scroll: scroll)
@@ -147,14 +149,20 @@ struct PayRulesEditor: View {
         }
         .task(id: ComparisonID(version: version, retry: retry)) {
             guard let addition else { return }
+            // Returning from a nested editor may restart this task even
+            // when the proposed rule itself has not changed.
+            draft.confirmed = false
             comparison = nil
+            comparisonSource = nil
             comparisonIssue = nil
             forecastConflicts = []
             guard let version else { return }
             do {
                 try await Task.sleep(for: .milliseconds(250))
-                let review = try await PayFutureReview.adding(version, to: addition.page, read: addition.read)
+                let source = try await PayEditorRetry(original: addition.page).forReview(read: addition.read)
+                let review = try await PayFutureReview.adding(version, to: source, read: addition.read)
                 try Task.checkCancellation()
+                comparisonSource = source
                 comparison = review
             } catch {
                 if !Task.isCancelled {
@@ -186,12 +194,17 @@ struct PayRulesEditor: View {
                 if result != nil { verification = PayFutureCheck() }
                 return result
             }
-            guard let addition, let comparison else { return conflictMessage }
+            guard let addition, let comparison, let comparisonSource else { return conflictMessage }
             do {
-                let event = try await comparison.checkedEvent(page: addition.page, current: version, read: addition.read)
+                let event = try await comparison.checkedEvent(page: comparisonSource, current: version, read: addition.read)
                 try Task.checkCancellation()
                 guard version.effective > .now else { return PayDraftIssue.effective.message }
-                return await addition.save(event)
+                let failure = await addition.save(event, comparison.revision)
+                if failure != nil {
+                    draft.confirmed = false
+                    retry = UUID()
+                }
+                return failure
             } catch {
                 draft.confirmed = false
                 retry = UUID()
@@ -274,9 +287,30 @@ struct PayRulesEditor: View {
         }
     }
 
-    private var rounding: some View {
+    private func rounding(_ scroll: ScrollViewProxy) -> some View {
         Section {
-            DisclosureGroup("Округление") {
+            Button {
+                dismissKeyboard()
+                roundingExpanded.toggle()
+            } label: {
+                HStack {
+                    Text("Округление").multilineTextAlignment(.leading)
+                    Spacer()
+                    Image(systemName: roundingExpanded ? "chevron.down" : "chevron.forward")
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: Mono.minimumTarget)
+                .contentShape(Rectangle())
+            }
+            .accessibilityValue(roundingExpanded ? Text("Развёрнуто") : Text("Свёрнуто"))
+            .accessibilityIdentifier("pay.rounding.expand")
+            .id("pay.rounding.header")
+            .onChange(of: roundingExpanded) { _, open in
+                if open { scroll.scrollTo("pay.rounding.header", anchor: .top) }
+            }
+            // Sibling form rows have independent accessibility elements at
+            // all text sizes, including when the form reuses its cells.
+            if roundingExpanded {
                 Picker("Способ", selection: $draft.rounding) {
                     Text("Выберите").tag(PayRounding.Mode?.none)
                     Text("Ближайшее, половины вверх").tag(Optional(PayRounding.Mode.nearestAway))
@@ -284,12 +318,14 @@ struct PayRulesEditor: View {
                     Text("Вниз").tag(Optional(PayRounding.Mode.down))
                     Text("Вверх").tag(Optional(PayRounding.Mode.up))
                 }
-                    .accessibilityIdentifier("pay.rounding.mode")
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("pay.rounding.mode")
                 Picker("Знаков после запятой", selection: $draft.scale) {
                     Text("Выберите").tag(Int?.none)
                     ForEach(0...8, id: \.self) { n in Text(verbatim: String(n)).tag(Optional(n)) }
                 }
-                    .accessibilityIdentifier("pay.rounding.scale")
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("pay.rounding.scale")
                 Text("Каждая строка округляется один раз после суммирования её часов или единиц. Итог складывается из округлённых строк.")
                     .font(Mono.detail)
             }

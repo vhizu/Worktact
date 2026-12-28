@@ -2,6 +2,18 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Candidate after 22c9529
+
+Finance and Workspace remain open. The independent review of 22c9529 passed the original FIN-11 through FIN-15 and WS-11 through WS-15 reproductions. It found further issues in historical totals, rule previews, large histories, drafts, filters and stale reminder links. Recheck all of these on the next paired simulator matrix.
+
+- FIN-12-L. Schema 7 and backup replay accept the exact historical total of multiple valid payments even when it exceeds the limit for a single entry. New payments cannot increase an over-limit balance. The per-entry limit remains 18 whole and eight fractional digits.
+- FIN-14-U and FIN-14-W. Schema 8 reconstructs latest input references by period and rule version. A rule preview checks hidden unit assignments before requesting consent. Replacing production figures reads the prior answer and checks relevant live units. The archive still contains every version.
+- UI-FIN-04 through UI-FIN-06. Failed reads have explicit recovery actions. Independent postings require a confirmed retry after unrelated changes. Rules and production inputs require a fresh comparison. Invisible characters cannot make historical shift groups indistinguishable.
+- WS-16, UI-WS-10 and UI-WS-11. A skipped shift blocks a new prompt while preserving existing runs. Journal filters revalidate selected items, including historical shifts, after a revision change. A busy writer does not invalidate the draft.
+- [Build 30 Compact](https://github.com/vhizu/Worktact/actions/runs/52343504226/job/161892611951) failed three journeys at the name or rounding controls. Verify the separate rounding rows, the two additional restored earnings views, the form editor and the labelled journal preview on both sizes. The revised matrix requires 553 ordinary methods, 20 UI methods and 106 screenshots per size for UI.
+- [Build 31 Pro](https://github.com/vhizu/Worktact/actions/runs/52343558708/job/161892800610) passed the inventory flow and 509 ordinary methods. Two keyboard dismissal steps were blocked. Check the exposed keyboard action and the two new field screenshots on each device.
+
+
 ## Finance and Workspace recheck
 
 - Both gates remain open. Device packaging passed for builds 26–29. Build 26 encountered repeated failures when selecting rounding. Builds 27–29 saw slow or unavailable accessibility snapshots and timeouts. [Build 29](https://github.com/vhizu/Worktact/actions/runs/52158600651) passed the 509 ordinary checks on Pro but failed 17 of 20 UI journeys. The available 32 frames from builds 28–29 were insufficient for visual sign-off. UI-WS-07 needs a fresh compact screenshot of the template editor.

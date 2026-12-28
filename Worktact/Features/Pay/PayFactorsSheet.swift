@@ -5,8 +5,9 @@ import UIKit
 struct PayFactorsSheet: View {
     let profile: String
     let title: String
-    let sample: @Sendable (PayInputs) throws -> PayProjection
-    let save: @MainActor (PayInputs) async -> LocalizedStringKey?
+    let page: PayPage
+    let read: PayCorrectionRead
+    let save: PayEditorSave
     @State private var draft: PayFactorsDraft
     @State private var initial: PayFactorsDraft
     @State private var preview: Preview?
@@ -16,16 +17,17 @@ struct PayFactorsSheet: View {
     @State private var calculating = false
 
     struct Preview: Sendable {
-        let values: PayInputs
+        let event: PayEvent
+        let revision: PayRevision
         let result: PayProjection
     }
 
     init(profile: String, title: String, draft: PayFactorsDraft,
-         sample: @escaping @Sendable (PayInputs) throws -> PayProjection,
-         save: @escaping @MainActor (PayInputs) async -> LocalizedStringKey?) {
+         page: PayPage, read: @escaping PayCorrectionRead, save: @escaping PayEditorSave) {
         self.profile = profile
         self.title = title
-        self.sample = sample
+        self.page = page
+        self.read = read
         self.save = save
         _draft = State(initialValue: draft)
         _initial = State(initialValue: draft)
@@ -83,7 +85,8 @@ struct PayFactorsSheet: View {
     private func check() {
         dismissKeyboard()
         let current = draft
-        let evaluate = sample
+        let original = page
+        let reader = read
         calculating = true
         preview = nil
         error = nil
@@ -94,9 +97,15 @@ struct PayFactorsSheet: View {
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
                     let values = try current.validated()
-                    return try Preview(values: values, result: evaluate(values))
+                    let page = try await PayEditorRetry(original: original).forReview(read: reader)
+                    let event = try page.factors(values)
+                    let checked = try page.projection(adding: event, diagnoseOverlaps: true)
+                    try checked.checkInputs(for: values.version)
+                    return Preview(event: event, revision: page.revision, result: checked)
                 }.value
                 if draft == current { preview = result }
+            } catch PayEditorRetry.Issue.stale {
+                if draft == current { self.error = PayEntryCopy.conflict }
             } catch PayError.overlappingPremiums(let ids) {
                 if draft == current {
                     self.error = "На одни часы претендуют несколько надбавок. Измените условия или порядок совмещения."
@@ -110,7 +119,23 @@ struct PayFactorsSheet: View {
 
     private func commit() async -> LocalizedStringKey? {
         guard confirmed, let preview else { return "Проверьте расчёт перед сохранением." }
-        return await save(preview.values)
+        do {
+            let latest = try await PayEditorRetry(original: page).forReview(read: read)
+            guard latest.revision == preview.revision, self.preview?.event == preview.event, confirmed else {
+                throw PayCorrectionIssue.stale
+            }
+            let event = preview.event
+            let stamped = PayEvent(id: event.id, profile: event.profile, recorded: .now, entry: event.entry)
+            let failure = await save(stamped, preview.revision)
+            if failure == nil { return nil }
+            self.preview = nil
+            confirmed = false
+            return failure
+        } catch {
+            self.preview = nil
+            confirmed = false
+            return PayCorrectionCopy.message(error)
+        }
     }
 }
 

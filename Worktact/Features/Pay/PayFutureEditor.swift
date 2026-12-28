@@ -45,21 +45,22 @@ struct PayFutureContext {
     let page: PayPage
     let target: PayTimeline.Version
     let read: PayCorrectionRead
-    let save: @MainActor (PayEvent) async -> LocalizedStringKey?
+    let save: PayEditorSave
 
     func change(_ replacement: PayTimeline.Version?) -> PayFutureChange {
         PayFutureChange(target: target, replacement: replacement)
     }
 
     @MainActor func submit(_ change: PayFutureChange, check: PayFutureCheck) async -> LocalizedStringKey? {
-        guard let review = check.review, let consent = check.consent, change.target == target else {
+        guard let source = check.source, let review = check.review, let consent = check.consent,
+              change.target == target else {
             return PayFutureIssue.unconfirmed.message
         }
         do {
-            let event = try await review.event(page: page, current: change, consent: consent, read: read)
+            let event = try await review.event(page: source, current: change, consent: consent, read: read)
             try Task.checkCancellation()
             guard change.start > .now else { return PayFutureIssue.elapsed.message }
-            return await save(event)
+            return await save(event, review.revision)
         } catch { return Self.message(error) }
     }
 
@@ -79,11 +80,13 @@ struct PayFutureCheck {
     var request: UUID?
     var failure: LocalizedStringKey?
     var conflicts: [PayProjection.Conflict] = []
+    var source: PayPage?
     var review: PayFutureReview?
     var consent: PayFutureConsent?
 
     func permits(_ change: PayFutureChange) -> Bool {
-        guard request == nil, let review, let consent, review.change == change, change.start > .now else {
+        guard request == nil, let review, source?.revision == review.revision, let consent,
+              review.change == change, change.start > .now else {
             return false
         }
         return consent.authorizes(review)
@@ -144,9 +147,10 @@ struct PayFutureVerification: View {
         .task(id: check.request) {
             guard let requestID = check.request else { return }
             do {
-                let result = try await PayFutureReview.prepare(page: context.page, change: change, read: context.read)
+                let source = try await PayEditorRetry(original: context.page).forReview(read: context.read)
+                let result = try await PayFutureReview.prepare(page: source, change: change, read: context.read)
                 guard !Task.isCancelled, check.request == requestID else { return }
-                check = PayFutureCheck(review: result, consent: PayFutureConsent(reviewID: result.id))
+                check = PayFutureCheck(source: source, review: result, consent: PayFutureConsent(reviewID: result.id))
             } catch {
                 guard !Task.isCancelled, check.request == requestID else { return }
                 check = PayFutureCheck(failure: PayFutureContext.message(error),

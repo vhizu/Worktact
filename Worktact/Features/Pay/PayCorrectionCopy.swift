@@ -3,6 +3,7 @@ import SwiftUI
 enum PayCorrectionCopy {
     static func message(_ error: any Error) -> LocalizedStringKey {
         switch error {
+        case PayEditorRetry.Issue.stale: PayEntryCopy.conflict
         case let issue as PayCorrectionIssue: issue.message
         case is PayPostingIssue, is WorkCalendar.ResolutionError: PayEntryCopy.message(error)
         case is PayDraftIssue, is PayError: PayEditorCopy.issue(error)
@@ -15,7 +16,7 @@ enum PayCorrectionCopy {
 extension PayCorrectionIssue {
     var message: LocalizedStringKey {
         switch self {
-        case .stale: PayEntryCopy.conflict
+        case .stale: "Данные или прогноз изменились. Повторите проверку. Если ошибка повторится, обновите экран заработка."
         case .reason: "Укажите причину пересмотра прошлых начислений."
         case .notPast: "Для исправления укажите момент в прошлом."
         case .notEarlier: "Это время уже покрыто правилами. Выберите существующую версию для исправления."

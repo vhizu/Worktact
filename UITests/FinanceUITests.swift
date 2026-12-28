@@ -414,7 +414,7 @@ private final class FinanceFlow {
             let title = control == "pay.rounding.mode" ? "Способ" : "Знаков после запятой"
             let match = NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@",
                                     control, title, title + ",")
-            let picker = app.descendants(matching: .any).matching(match).firstMatch
+            let picker = app.buttons.matching(match).firstMatch
             press(picker, up: up, line: line)
         default:
             tap(control, up: up, line: line)
@@ -462,7 +462,7 @@ private final class FinanceFlow {
         field.typeText(text)
         let keyboard = app.keyboards.firstMatch
         if keyboard.exists {
-            let done = app.buttons["editor.keyboard.done"].firstMatch
+            let done = WorkspaceViewport(app).keyboardDone(line: line)
             XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 8))
             done.tap()
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
@@ -503,12 +503,12 @@ private final class FinanceFlow {
     func base(_ name: String, rate: String, field: String) {
         // The base editor is the only expanded component at this step.
         // Match the native multiline text control as in the keyboard test.
-        enter(name, label: "Название")
+        enter(name, id: "pay.base.name")
         enter(rate, label: field)
     }
 
     func rounding() {
-        tapButton("Округление")
+        tapButton("pay.rounding.expand")
         choose("pay.rounding.mode", "Ближайшее, половины к чётному")
         choose("pay.rounding.scale", "2")
     }
@@ -598,6 +598,10 @@ private final class FinanceFlow {
                        ("pay.total.paid", "125.5"), ("pay.total.overpaid", "125.5")]
         for (key, value) in up ? Array(amounts.reversed()) : amounts {
             money(key, value, up: up, line: line)
+            if !up {
+                if key == "pay.total.gross" { capture("financeRestoredActual") }
+                if key == "pay.total.forecast" { capture("financeRestoredForecast") }
+            }
         }
     }
 

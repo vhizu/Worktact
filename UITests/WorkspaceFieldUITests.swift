@@ -319,7 +319,7 @@ private struct FieldEditor {
     private func dismissKeyboard() {
         let keyboard = app.keyboards.firstMatch
         if keyboard.exists {
-            command("editor.keyboard.done")
+            viewport.command(viewport.keyboardDone())
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
         }
     }

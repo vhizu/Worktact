@@ -90,10 +90,16 @@ struct PayHome: View {
         .task(id: query) { await load(query) }
         .refreshable { retry = UUID() }
         .sheet(item: $modal) { item in
-            PayPresentation(item: item, read: read) { event in
+            PayPresentation(item: item, read: read, refresh: {
+                modal = nil
+                retry = UUID()
+            }) { event, revision in
                 let page = item.screen.page
-                guard page.profile == profile else { return PayEntryCopy.conflict }
-                if let reason = await commit(event, page.revision) { return reason }
+                guard !Task.isCancelled, modal?.id == item.id, page.profile == profile, !profile.archived,
+                      revision.profile == profile.id, revision.profileRevision == profile.revision,
+                      revision.lastEvent == page.revision.lastEvent, event.profile == profile.id
+                else { return PayEntryCopy.conflict }
+                if let reason = await commit(event, revision) { return reason }
                 switch event.entry {
                 case .calendar(let calendar, _):
                     // A schedule revision keeps the period the user was viewing.
@@ -303,20 +309,29 @@ private struct PayModal: Identifiable {
     }
 }
 
+typealias PayEditorSave = @MainActor (PayEvent, PayRevision) async -> LocalizedStringKey?
+
 private struct PayPresentation: View {
     let item: PayModal
     let read: PayCorrectionRead
-    let save: @MainActor (PayEvent) async -> LocalizedStringKey?
+    let refresh: @MainActor () -> Void
+    let save: PayEditorSave
+    @Environment(\.dismiss) private var dismiss
     @State private var posting: PayScreen?
     @State private var failed = false
+    @State private var stale = false
 
     var body: some View {
         switch item.route {
         case .receipt, .adjustment:
             if let posting { editor(posting) }
-            else if failed { MonoWarning(PayEntryCopy.conflict) }
+            else if failed { unavailable(retryable: !stale) }
             else {
-                ProgressView().task {
+                VStack {
+                    ProgressView()
+                    Button("Закрыть", role: .cancel) { dismiss() }
+                        .frame(minHeight: Mono.minimumTarget)
+                }.task {
                     let original = item.screen.page
                     let query = PayRequest(calendar: original.window.calendar?.id, day: original.window.period?.first,
                                            currency: original.window.currency?.code, valuation: original.now, inventory: .destinations)
@@ -324,14 +339,56 @@ private struct PayPresentation: View {
                         let result = try await read(original.profile.id, query)
                         guard result.profile == original.profile, result.revision == original.revision,
                               result.window.period == original.window.period, result.book.sameSource(as: original.book)
-                        else { throw PayBook.Issue.stale }
+                        else {
+                            try Task.checkCancellation()
+                            stale = true
+                            failed = true
+                            return
+                        }
                         let ready = try await PayScreen.prepare(result)
                         try Task.checkCancellation()
+                        guard ready.options?.isEmpty == false else { failed = true; return }
                         posting = ready
                     } catch { if !Task.isCancelled { failed = true } }
                 }
             }
         default: editor(item.screen)
+        }
+    }
+
+    private func unavailable(retryable: Bool = false) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Mono.Space.small) {
+                MonoWarning("Не удалось открыть период. Выберите актуальные условия и повторите попытку.")
+                if retryable {
+                    Button("Повторить") { failed = false }
+                        .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+                        .accessibilityIdentifier("pay.open.retry")
+                }
+                Button("Обновить") { refresh() }
+                    .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+                    .accessibilityIdentifier("pay.open.refresh")
+                Button("Закрыть", role: .cancel) { dismiss() }
+                    .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+                    .accessibilityIdentifier("pay.open.close")
+            }.padding()
+        }
+    }
+
+    private func saveIndependent(_ event: PayEvent, from page: PayPage) async -> LocalizedStringKey? {
+        let attempt = MonoEditorAttempt.current
+        do {
+            let revision = try await PayEditorRetry(original: page)
+                .independentRevision(for: event, confirmed: attempt?.retrying == true, read: read)
+            try Task.checkCancellation()
+            return await save(event, revision)
+        } catch PayEditorRetry.Issue.confirm {
+            attempt?.retryTitle = "Сверить и сохранить"
+            return "Данные обновились. Сохранить черновик, если профиль, период и история оплаты не изменились?"
+        } catch PayEditorRetry.Issue.stale {
+            return PayEntryCopy.conflict
+        } catch {
+            return "Не удалось сохранить расчёт. Проверьте данные и повторите попытку."
         }
     }
 
@@ -357,40 +414,38 @@ private struct PayPresentation: View {
             PayPeriodSheet(profileName: profile.name, zone: profile.zone, source: window.calendar,
                            credit: window.calendar.flatMap { page.book.credits[$0.id] },
                            isCurrent: window.calendar?.id == page.book.calendars.last?.id) { calendar, credit in
-                do { return try await save(page.calendarEvent(calendar, credit: credit, recorded: .now)) }
-                catch { return PayEntryCopy.conflict }
+                do {
+                    let event = try page.calendarEvent(calendar, credit: credit, recorded: .now)
+                    return await saveIndependent(event, from: page)
+                } catch { return PayEntryCopy.conflict }
             }
         case .receipt:
             if let currency = window.currency, let periods = screen.options {
                 PayReceiptSheet(profileName: profile.name, zone: profile.zone, currency: currency, periods: periods) {
                     payment, date, purpose in
-                    do { return try await save(page.receipt(payment, received: date, purpose: purpose, recorded: .now)) }
-                    catch { return PayEntryCopy.conflict }
+                    do {
+                        let event = try page.receipt(payment, received: date, purpose: purpose, recorded: .now)
+                        return await saveIndependent(event, from: page)
+                    } catch { return PayEntryCopy.conflict }
                 }
-            } else { MonoWarning(PayEntryCopy.conflict) }
+            } else { unavailable() }
         case .adjustment:
             if let currency = window.currency, let periods = screen.options {
                 PayAdjustmentSheet(profileName: profile.name, zone: profile.zone, currency: currency, periods: periods) {
                     delta, date in
-                    do { return try await save(page.adjustment(delta, date: date, recorded: .now)) }
-                    catch { return PayEntryCopy.conflict }
+                    do {
+                        let event = try page.adjustment(delta, date: date, recorded: .now)
+                        return await saveIndependent(event, from: page)
+                    } catch { return PayEntryCopy.conflict }
                 }
-            } else { MonoWarning(PayEntryCopy.conflict) }
+            } else { unavailable() }
         case .factors(let component):
             if let bucket = window.bucket, let option = item.screen.options?.first(where: { $0.id == bucket.id }) {
                 let previous = page.book.factors(for: bucket, version: component.version.id)?.value
                 let draft = PayFactorsDraft(component: component, stored: previous)
-                PayFactorsSheet(profile: profile.name, title: option.title, draft: draft) { input in
-                    let checked = try page.projection(adding: page.factors(input), diagnoseOverlaps: true)
-                    try checked.checkInputs(for: input.version)
-                    return checked
-                } save: { input in
-                    do {
-                        let event = try page.factors(input)
-                        return await save(PayEvent(id: event.id, profile: event.profile, recorded: .now, entry: event.entry))
-                    } catch { return PayEntryCopy.conflict }
-                }
-            } else { MonoWarning(PayEntryCopy.conflict) }
+                PayFactorsSheet(profile: profile.name, title: option.title, draft: draft,
+                                page: page, read: read, save: save)
+            } else { unavailable() }
         }
     }
 }

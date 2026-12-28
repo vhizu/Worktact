@@ -3,7 +3,7 @@ import SwiftUI
 struct PayAdditionContext {
     let page: PayPage
     let read: PayCorrectionRead
-    let save: @MainActor (PayEvent) async -> LocalizedStringKey?
+    let save: PayEditorSave
 }
 
 struct PayAdditionReport: View {

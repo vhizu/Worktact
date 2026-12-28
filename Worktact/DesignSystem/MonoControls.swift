@@ -112,6 +112,7 @@ struct EditorKeyboardBar: ViewModifier {
                                     .frame(minWidth: Mono.minimumTarget, minHeight: Mono.minimumTarget)
                                     .contentShape(Rectangle())
                             }
+                            .accessibilityLabel(Text("Скрыть клавиатуру"))
                             .accessibilityIdentifier("editor.keyboard.done")
                         }
                         .padding(.horizontal, Mono.Space.inset)

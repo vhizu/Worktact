@@ -3,21 +3,20 @@ import UIKit
 
 struct PayCorrectionEditor: View {
     let screen: PayScreen
-    let read: PayCorrectionRead?
-    let commit: @MainActor (PayEvent) async -> LocalizedStringKey?
+    let read: PayCorrectionRead
+    let commit: PayEditorSave
 
     @State private var page: PayPage
     @State private var initial: PayCorrectionDraft
     @State private var draft: PayCorrectionDraft
     @State private var proposedTarget: PayTimeline.Version?
     @State private var confirmSwitch = false
-    @State private var review: PayCorrectionReview?
+    @State private var comparison: PayEditorRetry.Correction?
     @State private var consent: PayCorrectionConsent?
     @State private var failure: LocalizedStringKey?
     @State private var request: UUID?
 
-    init(screen: PayScreen, read: PayCorrectionRead? = nil,
-         commit: @escaping @MainActor (PayEvent) async -> LocalizedStringKey?) {
+    init(screen: PayScreen, read: @escaping PayCorrectionRead, commit: @escaping PayEditorSave) {
         self.screen = screen
         self.read = read
         self.commit = commit
@@ -38,8 +37,8 @@ struct PayCorrectionEditor: View {
     }
 
     private var canSave: Bool {
-        guard !conflict, request == nil, let review, let consent, draft == review.draft else { return false }
-        return consent.authorizes(review)
+        guard !conflict, request == nil, let comparison, let consent, draft == comparison.input else { return false }
+        return consent.authorizes(comparison.review)
     }
 
     var body: some View {
@@ -58,8 +57,8 @@ struct PayCorrectionEditor: View {
                         .font(Mono.detail)
                 }
                 verification
-                if let review, review.draft == draft, let binding = Binding($consent) {
-                    PayCorrectionDetails(review: review, consent: binding)
+                if let comparison, comparison.input == draft, let binding = Binding($consent) {
+                    PayCorrectionDetails(review: comparison.review, consent: binding)
                 }
             }
             .environment(\.timeZone, TimeZone(identifier: draft.recipe.zone) ?? .gmt)
@@ -69,12 +68,10 @@ struct PayCorrectionEditor: View {
                 guard let reviewRequest = request, !conflict else { return }
                 let submitted = draft
                 do {
-                    let refreshed = try await latestPage()
-                    let checked = try await PayCorrectionReview.prepare(page: refreshed, draft: submitted, read: read)
+                    let checked = try await PayEditorRetry(original: page).compare(submitted, read: read)
                     guard !Task.isCancelled, request == reviewRequest, draft == submitted else { return }
-                    page = refreshed
-                    review = checked
-                    consent = PayCorrectionConsent(reviewID: checked.id)
+                    comparison = checked
+                    consent = PayCorrectionConsent(reviewID: checked.review.id)
                     request = nil
                 } catch {
                     guard !Task.isCancelled, request == reviewRequest, draft == submitted else { return }
@@ -171,7 +168,7 @@ struct PayCorrectionEditor: View {
 
     private func invalidate() {
         request = nil
-        review = nil
+        comparison = nil
         consent = nil
         failure = nil
     }
@@ -189,24 +186,12 @@ struct PayCorrectionEditor: View {
         invalidate()
     }
 
-    private func latestPage() async throws -> PayPage {
-        guard let read, let period = page.window.period, let calendar = page.window.calendar else { return page }
-        let clock = try PayPostingTime.clock(calendar.zone)
-        guard let day = clock.localDay(containing: period.range.start) else { throw PayCorrectionIssue.stale }
-        let query = PayRequest(calendar: calendar.id, day: day, currency: page.window.currency?.code)
-        let refreshed = try await read(page.profile.id, query)
-        guard refreshed.profile == page.profile, refreshed.revision == page.revision,
-              refreshed.book == page.book, refreshed.window.period == period,
-              refreshed.window.currency == page.window.currency else { throw PayCorrectionIssue.stale }
-        return refreshed
-    }
-
     private func submit() async -> LocalizedStringKey? {
-        guard canSave, let review, let consent else { return PayCorrectionIssue.unconfirmed.message }
+        guard canSave, let comparison, let consent else { return PayCorrectionIssue.unconfirmed.message }
         do {
-            let event = try await review.event(page: page, current: draft, consent: consent, recorded: .now, read: read)
+            let event = try await comparison.event(current: draft, consent: consent, recorded: .now, read: read)
             guard canSave, !Task.isCancelled else { return PayEntryCopy.conflict }
-            if let failure = await commit(event) {
+            if let failure = await commit(event, comparison.page.revision) {
                 invalidate()
                 return failure
             }

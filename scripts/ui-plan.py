@@ -31,6 +31,7 @@ SCREENS = {
     ).split(),
     'settlement': (
         'financePeriod financeHourly financeReceipt financeSalary financeEffective financeRestored'
+        ' financeRestoredActual financeRestoredForecast'
         ' financeHistory financeFutureReplacement financeFutureWithdrawal financeNewForecast wsFieldText wsFieldPhoto'
         ' wsFieldChoice wsFieldDrag'
     ).split(),
@@ -41,6 +42,7 @@ SCREENS = {
     ).split(),
     'journal': (
         'wsTemplates wsTemplateName wsFields wsStructure wsTrial wsEmpty wsTyping'
+        ' wsFieldEditorKeyboard wsInvalidWeight'
         ' wsBinding wsRevision wsDone wsOld wsFilter wsExport'
         ' wsRepeat wsIncompatible wsToday wsSigned wsTransfer wsTransferred'
         ' wsItemCode wsItemOptions wsItemIdentity wsItemResult'

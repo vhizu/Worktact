@@ -13,6 +13,21 @@ struct WorkspaceViewport {
         bounds = app.frame
     }
 
+    /// A parent editor and its nested sheet may both observe the keyboard.
+    /// Match only an exposed editor button, never the system return key.
+    func keyboardDone(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let matches = app.buttons.matching(identifier: "editor.keyboard.done")
+        let deadline = Date.now.addingTimeInterval(12)
+        repeat {
+            for action in matches.allElementsBoundByIndex where action.isHittable && action.isEnabled {
+                return action
+            }
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.15))
+        } while Date.now < deadline
+        XCTFail("check-keyboard-action", file: file, line: line)
+        return matches.firstMatch
+    }
+
     func visible(_ action: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         guard action.exists || action.waitForExistence(timeout: 10) else {
             XCTFail("check-reveal", file: file, line: line)
@@ -296,7 +311,8 @@ private final class WorkspaceJourney {
         XCTAssertFalse(save.isEnabled)
         let weight = app.textFields["Weight"].firstMatch
         let batch = app.textFields["Batch"].firstMatch
-        enter(weight, "-0,259")
+        reveal(weight)
+        type("-0,259", into: weight, evidence: "wsInvalidWeight")
         enter(batch, "B17")
         // The extra digit must not be silently rounded, even when all
         // required fields have an answer.
@@ -312,7 +328,7 @@ private final class WorkspaceJourney {
         XCTAssertEqual(weight.value as? String, "-0,25")
         print("Worktact step WorkspaceUITests.swift:\(#line)")
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-ready")
-        let done = button("editor.keyboard.done")
+        let done = viewport.keyboardDone()
         visible(done)
         let edge = min(done.frame.minY, keyboard.frame.minY)
         let deadline = Date.now.addingTimeInterval(6)
@@ -434,7 +450,7 @@ private final class WorkspaceJourney {
         let title = input("forms.field.name", label: "Название поля")
         reveal(title)
         XCTAssertFalse(save.isEnabled)
-        type(name, into: title)
+        type(name, into: title, evidence: number ? nil : "wsFieldEditorKeyboard")
         if number {
             chooseNumber()
             toggle(app.switches["Обязательное поле"].firstMatch)
@@ -673,13 +689,14 @@ private final class WorkspaceJourney {
         type(text, into: field)
     }
 
-    private func type(_ text: String, into field: XCUIElement) {
+    private func type(_ text: String, into field: XCUIElement, evidence: String? = nil) {
         field.tap()
         field.typeText(text)
         XCTAssertEqual(field.value as? String, text)
+        if let evidence { capture(evidence) }
         let keyboard = app.keyboards.firstMatch
         if keyboard.exists {
-            command(button("editor.keyboard.done", label: "Скрыть клавиатуру"))
+            command(viewport.keyboardDone())
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
         }
     }
