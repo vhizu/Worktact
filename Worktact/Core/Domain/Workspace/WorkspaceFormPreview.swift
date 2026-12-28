@@ -25,8 +25,11 @@ enum WorkspaceFormPreview {
             case .photo:
                 continue
             case .text(let text):
-                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-                value = text
+                // Skip visual padding in the two-line excerpt only. Keep
+                // exact answers, including joiners inside words, in storage.
+                let excerpt = text.drop(while: { DisplayLabel.normalized(String($0)).isEmpty })
+                guard !excerpt.isEmpty else { continue }
+                value = String(excerpt)
                 freeText = true
             case .number(let number):
                 guard case .number(let rule) = field.kind else { continue }

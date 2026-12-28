@@ -23,6 +23,22 @@ struct WorkspacePresentationTests {
                               forms: forms, checklists: lists)
     }
 
+    @Test func invisibleOptionalAnswerCannotHideTheNextVisibleJournalValue() throws {
+        let blank = FormField(label: "Extra", kind: .line)
+        let code = FormField(label: "Batch", kind: .paragraph)
+        let weight = FormField(label: "Weight", kind: .number(.init(precision: 2, signed: true, unit: "kg")))
+        let sheet = try FormTemplate(profileID: owner, schema: .init(title: "Load", fields: [blank, code, weight]))
+        let answers: [FormAnswer] = try [
+            .init(fieldID: blank.id, value: .text("\u{2800}\u{200b}")),
+            .init(fieldID: code.id, value: .text("\r\n\n \u{200b}B17")),
+            .init(fieldID: weight.id, value: .number(FormNumber("-0,25")))
+        ]
+        let entry = try sheet.makeEntry(answers, basedOn: sheet.current.id)
+        let lines = WorkspaceFormPreview.lines(for: entry, locale: ru, yes: "Да", no: "Нет")
+        #expect(lines.map(\.value) == ["B17", "-0,25 kg"])
+        #expect(entry.answers == answers)
+    }
+
     @Test func profileWideNamesIncludeDisabledTargetsAndSurviveReordering() throws {
         let first = try form("Meter")
         let second = try form("Meter")

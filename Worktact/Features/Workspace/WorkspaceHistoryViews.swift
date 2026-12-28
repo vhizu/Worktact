@@ -182,10 +182,10 @@ struct WorkspaceShiftPicker: View {
                                     return try await history.filterShiftPage(snapshot.profile, generation: generation, after: cursor)
                                 }
                                 return try await history.shiftPage(snapshot.profile, generation: snapshot.generation, after: cursor)
-                            }) { row, _ in
+                            }) { row, page in
                                 Button {
                                     do {
-                                        try presentation.select(row)
+                                        try presentation.select(row, from: page)
                                         selection = row.id
                                         failed = false
                                         browsing = false
@@ -217,7 +217,7 @@ struct WorkspaceShiftPicker: View {
                     do {
                         let row = try await history.shiftChoice(snapshot.profile, generation: generation, id: id)
                         try Task.checkCancellation()
-                        if selection == row.id { try presentation.select(row) }
+                        if selection == row.id { try presentation.loadMissingChoice(row, generation: generation) }
                     } catch {
                         if !Task.isCancelled { failed = true }
                     }

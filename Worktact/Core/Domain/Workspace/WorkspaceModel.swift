@@ -23,19 +23,42 @@ protocol WorkspaceDraftReading: Sendable {
         case reminder(WorkspaceReminder.Rule?)
     }
     nonisolated let id = UUID()
-    private let base: WorkspaceSnapshot
+    private var base: WorkspaceSnapshot
+    private var choiceGeneration: Int
     private(set) var snapshot: WorkspaceSnapshot
     let initial: Date
     let editor: Editor
 
     init(snapshot: WorkspaceSnapshot, initial: Date, editor: Editor) {
         self.base = snapshot
+        self.choiceGeneration = snapshot.generation
         self.snapshot = snapshot
         self.initial = initial
         self.editor = editor
     }
 
-    func select(_ row: WorkspaceShift) throws {
+    fileprivate func advanceFilterChoices(to next: WorkspaceSnapshot) {
+        guard case .filters = editor, next.profile == base.profile, next.archived == base.archived,
+              next.generation > choiceGeneration else { return }
+        choiceGeneration = next.generation
+    }
+
+    /// Only a deliberate selection on the refreshed filter page can replace
+    /// an existing label. Keep all other references and the draft generation.
+    func select(_ row: WorkspaceShift, from page: WorkspaceHistoryPage<WorkspaceShift>? = nil) throws {
+        if let page {
+            guard page.profile == base.profile, page.generation == choiceGeneration, page.rows.contains(row)
+            else { throw JournalIssue.stale }
+        }
+        let replacing = choiceGeneration > base.generation
+        let next = try base.including(shift: row, replacingFilterChoice: replacing)
+        if replacing && next.shifts.count == base.shifts.count { base = next }
+        snapshot = next
+    }
+
+    func loadMissingChoice(_ row: WorkspaceShift, generation: Int) throws {
+        guard generation == choiceGeneration else { throw JournalIssue.stale }
+        guard !snapshot.shifts.contains(where: { $0.id == row.id }) else { return }
         snapshot = try base.including(shift: row)
     }
 
@@ -299,6 +322,7 @@ final class WorkspaceModel {
     func receive(_ next: WorkspaceSnapshot) {
         guard next.profile == snapshot.profile, next.generation > snapshot.generation else { return }
         snapshot = next
+        sheet?.advanceFilterChoices(to: next)
         resetSearchResults()
     }
 

@@ -35,12 +35,17 @@ protocol WorkspaceHistory: Sendable {
 extension WorkspaceSnapshot {
     /// Keep one extra, verified history selection with the frozen sheet. Never
     /// coalesce an unrelated profile or change the sheet's read generation.
-    func including(shift: WorkspaceShift? = nil, run: ChecklistRun? = nil) throws -> WorkspaceSnapshot {
+    func including(shift: WorkspaceShift? = nil, run: ChecklistRun? = nil,
+                   replacingFilterChoice: Bool = false) throws -> WorkspaceSnapshot {
         var choices = shifts
         var instances = runs
         if let shift {
             guard shift.profile == profile else { throw JournalIssue.wrongProfile }
-            if !choices.contains(where: { $0.id == shift.id }) { choices.append(shift) }
+            if let index = choices.firstIndex(where: { $0.id == shift.id }) {
+                if replacingFilterChoice { choices[index] = shift }
+            } else {
+                choices.append(shift)
+            }
         }
         if let run {
             guard run.version.profile == profile else { throw JournalIssue.wrongProfile }
@@ -50,7 +55,7 @@ extension WorkspaceSnapshot {
                 instances.append(run)
             }
         }
-        if choices.count == shifts.count && instances.count == runs.count { return self }
+        if choices == shifts && instances.count == runs.count { return self }
         return try WorkspaceSnapshot(profile: profile, profileName: profileName, zone: zone, generation: generation,
                                      shifts: choices, suggestedShift: suggestedShift, catalog: catalog, forms: forms,
                                      checklists: checklists, runs: instances, reminders: reminders, archived: archived,

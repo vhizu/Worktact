@@ -159,6 +159,57 @@ struct WorkspaceModelTests {
         }
     }
 
+    @Test @MainActor func reselectingAChangedShiftRefreshesOnlyTheExplicitFilterChoice() async throws {
+        let original = WorkspaceShift(id: UUID(), profile: profile, title: "08:00 – 17:00")
+        let updated = WorkspaceShift(id: original.id, profile: profile, title: "08:00 – 18:00")
+        let other = WorkspaceShift(id: UUID(), profile: profile, title: "Earlier")
+        let gateway = WorkspaceTestGateway(profile: profile)
+        for archived in [false, true] {
+            func source(_ generation: Int, _ row: WorkspaceShift) throws -> WorkspaceSnapshot {
+                try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt, generation: generation,
+                                      shifts: [row], suggestedShift: row.id, archived: archived)
+            }
+            let model = try WorkspaceModel(snapshot: source(12, original), gateway: gateway, clock: clock)
+            model.open(.filters)
+            let sheet = try #require(model.sheet)
+            var draft = model.filters
+            draft.text = "q20"
+            draft.shiftMode = .linked
+            draft.shift = original.id
+            model.receive(try source(13, updated))
+            try sheet.loadMissingChoice(updated, generation: 13)
+            let before = await model.apply(draft, from: sheet, locale: locale) { _, _, _ in throw JournalIssue.invalid }
+            #expect(before == .stale && sheet.snapshot.shifts == [original])
+            let stale = WorkspaceHistoryPage(profile: profile, generation: 12, rows: [updated], next: nil)
+            #expect(throws: JournalIssue.stale) { try sheet.select(updated, from: stale) }
+            let fresh = WorkspaceHistoryPage(profile: profile, generation: 13, rows: [updated, other], next: nil)
+            #expect(throws: JournalIssue.stale) { try sheet.select(original, from: fresh) }
+            try sheet.select(updated, from: fresh)
+            #expect(sheet.snapshot.shifts == [updated] && sheet.snapshot.generation == 12)
+            #expect(sheet.snapshot.suggestedShift == original.id)
+            try sheet.select(other, from: fresh)
+            #expect(sheet.snapshot.shifts == [updated, other])
+            let result = await model.apply(draft, from: sheet, locale: locale) { _, _, _ in throw JournalIssue.invalid }
+            #expect(result == nil && model.pages.query.shift == .linked(updated.id))
+            #expect(model.pages.query.text == "q20" && model.pages.generation == 13)
+            model.receive(try source(14, original))
+            #expect(throws: JournalIssue.stale) { try sheet.select(updated, from: fresh) }
+            let changed = await model.apply(draft, from: sheet, locale: locale) { _, _, _ in throw JournalIssue.invalid }
+            #expect(changed == .stale)
+        }
+        let initial = try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt,
+                                            generation: 12, shifts: [original])
+        let editing = WorkspaceModel(snapshot: initial, gateway: gateway, clock: clock)
+        editing.newEntry(shift: original.id)
+        let record = try #require(editing.sheet)
+        editing.receive(try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt,
+                                              generation: 13, shifts: [updated]))
+        let newer = WorkspaceHistoryPage(profile: profile, generation: 13, rows: [updated], next: nil)
+        #expect(throws: JournalIssue.stale) { try record.select(updated, from: newer) }
+        try record.select(updated)
+        #expect(record.snapshot == initial)
+    }
+
     @Test @MainActor func oldShiftFiltersVerifyTheSelectedRowAtTheCurrentRevisionBeforeApplying() async throws {
         let old = WorkspaceShift(id: UUID(), profile: profile, title: "Historical", skipped: true)
         for test in ["success", "renamed", "missing", "different", "switched", "dismissed", "refreshed"] {

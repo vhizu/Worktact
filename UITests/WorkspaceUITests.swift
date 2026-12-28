@@ -693,8 +693,18 @@ private final class WorkspaceJourney {
         field.tap()
         field.typeText(text)
         XCTAssertEqual(field.value as? String, text)
-        if let evidence { capture(evidence) }
         let keyboard = app.keyboards.firstMatch
+        if let evidence {
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "check-keyboard")
+            let done = viewport.keyboardDone()
+            let deadline = Date.now.addingTimeInterval(8)
+            while field.frame.maxY > min(done.frame.minY, keyboard.frame.minY) && Date.now < deadline {
+                RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
+            }
+            capture(evidence)
+            XCTAssertTrue(field.isHittable, "check-focus")
+            XCTAssertLessThanOrEqual(field.frame.maxY, min(done.frame.minY, keyboard.frame.minY), "check-clearance")
+        }
         if keyboard.exists {
             command(viewport.keyboardDone())
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
