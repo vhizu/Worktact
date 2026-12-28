@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Объект из справочника · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объект из справочника · %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Catalog item · %@"
+          }
+        }
+      }
+    },
     "Свободный ввод · %@": {
       "extractionState": "manual",
       "localizations": {

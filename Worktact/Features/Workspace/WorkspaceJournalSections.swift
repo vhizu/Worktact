@@ -186,6 +186,7 @@ private struct WorkspaceJournalRow: View {
                 if let linked = object.reference {
                     Label { Text(verbatim: labels.title(linked)) } icon: { Image(systemName: "shippingbox") }
                         .font(Mono.detail)
+                        .accessibilityLabel(Text("Объект из справочника · \(labels.title(linked))"))
                 } else {
                     Label { Text("Свободный ввод · \(object.title)") } icon: { Image(systemName: "pencil") }
                         .font(Mono.detail)

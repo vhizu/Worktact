@@ -1,6 +1,22 @@
 import SwiftUI
 import UIKit
 
+/// Give the title the full row width when a leading symbol would break
+/// a single word across multiple lines in an accessibility size.
+struct MonoActionLabelStyle: LabelStyle {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        if typeSize.isAccessibilitySize {
+            configuration.title
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Label(configuration).labelStyle(.titleAndIcon)
+        }
+    }
+}
+
 struct MonoPrimaryStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var scheme
@@ -170,6 +186,8 @@ struct MonoEditorSheet<Content: View>: View {
             .modifier(EditorKeyboardBar(done: keyboardDone))
             .navigationTitle(typeSize.isAccessibilitySize ? Text(verbatim: "") : Text(title))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Mono.background, for: .navigationBar)
+            .toolbarBackground(typeSize.isAccessibilitySize ? .visible : .automatic, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .cancel) {

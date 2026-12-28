@@ -105,6 +105,7 @@ struct TodayEntries: View {
                     }
                 } label: {
                     Label("Заполнить шаблон", systemImage: "list.bullet.rectangle")
+                        .labelStyle(MonoActionLabelStyle())
                         .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget)
                 }
                 .accessibilityIdentifier("today.entry.template")

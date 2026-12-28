@@ -105,6 +105,7 @@ struct FormTemplateSheet: View {
                     target = Target(field: FormField(label: "", kind: .line), isNew: true)
                 } label: {
                     Label("Добавить поле", systemImage: "plus")
+                        .labelStyle(MonoActionLabelStyle())
                 }
                 .buttonStyle(MonoPrimaryStyle())
                 .accessibilityIdentifier("forms.template.add")
@@ -113,6 +114,7 @@ struct FormTemplateSheet: View {
                     preview = true
                 } label: {
                     Label("Предпросмотр заполнения", systemImage: "eye")
+                        .labelStyle(MonoActionLabelStyle())
                 }
                 .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
                 .disabled(!valid)
