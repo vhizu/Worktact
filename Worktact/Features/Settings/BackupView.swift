@@ -33,7 +33,7 @@ struct BackupView: View {
                     Button { Task { await session.inspect(copy) } } label: {
                         MonoRow(title: copy.kind == .safety ? Text("Защитная копия") : Text("Автоматическая копия"),
                                 symbol: "clock.arrow.circlepath",
-                                detail: Text(copy.created, format: .dateTime.day().month().year().hour().minute().second()))
+                                detail: Text(copy.created, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits)))
                     }
                 }
             } header: {

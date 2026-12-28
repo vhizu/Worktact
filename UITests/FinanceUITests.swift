@@ -783,14 +783,32 @@ private final class FinanceFlow {
         }
     }
 
+    private func frameForecast() {
+        let row = item("pay.total.forecastNet")
+        for _ in 0..<12 {
+            let rect = row.frame
+            let y = (rect.midY - bounds.minY) / bounds.height
+            if (0.29...0.64).contains(y), rect.minY >= bounds.minY + 100,
+               rect.maxY <= bounds.maxY - 100, row.isHittable { return }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.52))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: y < 0.45 ? 0.66 : 0.38))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        XCTFail("check-reveal")
+    }
+
     func checkSettlement(forecast: String, up: Bool, line: UInt = #line) {
         let amounts = [("pay.total.gross", "0"), ("pay.total.forecast", forecast),
+                       ("pay.total.forecastNet", forecast),
                        ("pay.total.paid", "125.5"), ("pay.total.overpaid", "125.5")]
         for (key, value) in up ? Array(amounts.reversed()) : amounts {
             money(key, value, up: up, line: line)
             if !up {
                 if key == "pay.total.gross" { capture("financeRestoredActual") }
-                if key == "pay.total.forecast" { capture("financeRestoredForecast") }
+                if key == "pay.total.forecastNet" {
+                    frameForecast()
+                    capture("financeRestoredForecast")
+                }
             }
         }
     }

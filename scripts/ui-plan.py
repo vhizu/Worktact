@@ -49,7 +49,7 @@ SCREENS = {
     ).split(),
     'fields': (
         'wsArchive wsArchivedEntry wsFieldDate wsDateCleared wsFieldTime wsFieldInstant'
-        ' wsFieldText wsFieldPhoto wsFieldChoice wsFieldDrag'
+        ' wsTextTitle wsOptionsReady wsFieldText wsFieldPhoto wsFieldChoice wsFieldDrag'
     ).split(),
 }
 

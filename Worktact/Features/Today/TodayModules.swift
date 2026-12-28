@@ -80,7 +80,7 @@ struct TodayIncome: View {
             } else {
                 Text("Недостаточно данных")
             }
-            Text(screen.page.now, format: .dateTime.day().month().hour().minute().second().timeZone())
+            Text(screen.page.now, format: .dateTime.day().month().hour().minute(.twoDigits).second(.twoDigits).timeZone())
                 .font(Mono.detail).foregroundStyle(.secondary)
         } else {
             MonoWarning("Недостаточно данных")

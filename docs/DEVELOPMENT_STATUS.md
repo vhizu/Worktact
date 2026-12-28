@@ -2,6 +2,14 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to 348bc57
+
+Both reviewers accepted the C36 and C38 changes in source. Native confirmation remains open.
+
+- P37-01 and P37-02. [Run 37](https://github.com/vhizu/Worktact/actions/runs/52360057505) passed both settlement cases on Pro. Visual review found a clipped cancellation title and single-digit seconds. Shorten the title, retain the confirmation and use two-digit minutes and seconds. Verify the forecast after deductions as well as gross and bring the complete net row into view after restart.
+- UI-WS-13. Two Pro form cases stopped on title entry and saving options. Wait for the original field to report the exact text, verify the title after dismissing the keyboard and require disabled save for duplicate Q1 followed by enabled save for Q2. Capture both the template title and corrected choices.
+- Require 563 ordinary methods, 22 UI methods and 127 named images per size on one revision. See the [paired matrix](SIMULATOR_MATRIX.md).
+
 ## Follow-up to 6d51243
 
 The technical and interface reviewers reproduced the numbered-name collision and accepted the revised selection logic in source. The same 1,000 triples produced 30 collisions before and zero after. Native acceptance of Finance and Workspace remains open.

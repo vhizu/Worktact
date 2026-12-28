@@ -30,7 +30,7 @@ struct PayOverview: View {
         } footer: {
             VStack(alignment: .leading, spacing: Mono.Space.tight) {
                 Text("Это оценка по вашим правилам. Фактическая выплата может отличаться.")
-                Text(asOf, format: .dateTime.day().month().year().hour().minute().second().timeZone())
+                Text(asOf, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits).timeZone())
             }
         }
         if !value.actual.uncovered.spans.isEmpty {
@@ -80,6 +80,7 @@ struct PayOverview: View {
                 PayAmountRow("Прогноз с учётом факта", estimate.settlement.gross)
                     .accessibilityIdentifier("pay.total.forecast")
                 PayAmountRow("Прогноз на руки", estimate.settlement.net)
+                    .accessibilityIdentifier("pay.total.forecastNet")
                 if estimate.settlement.gross == nil {
                     MonoWarning("Проверьте тарифы, условия доплат и ожидаемую выработку.")
                 }

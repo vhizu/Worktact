@@ -119,6 +119,15 @@ struct WorkspaceViewport {
         }
     }
 
+    func waitForValue(_ text: String, in field: XCUIElement) {
+        // A text view may commit its accessibility value a frame after insertion.
+        // Observe the original field without tapping or typing the value twice.
+        let limit = Date.now.addingTimeInterval(8)
+        while (field.value as? String) != text && Date.now < limit {
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
+        }
+    }
+
     func input(_ id: String?, label: String) -> XCUIElement {
         let match: NSPredicate
         if let id, id.hasPrefix("forms.input.") {
@@ -743,12 +752,7 @@ private final class WorkspaceJourney {
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "check-keyboard")
         field.typeText(text)
-        // A text view may commit its accessibility value a frame after insertion.
-        // Observe the original field without tapping or typing the value twice.
-        let limit = Date.now.addingTimeInterval(8)
-        while (field.value as? String) != text && Date.now < limit {
-            RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
-        }
+        viewport.waitForValue(text, in: field)
         if let beforeCheck { capture(beforeCheck) }
         XCTAssertEqual(field.value as? String, text)
         let keyboard = app.keyboards.firstMatch

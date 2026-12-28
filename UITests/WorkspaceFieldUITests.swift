@@ -16,6 +16,7 @@ final class WorkspaceTextFieldUITests: XCTestCase {
     @MainActor
     func testWorkspaceParagraphFlagAndDrag() throws {
         let ui = try newFieldTemplate()
+        ui.capture("wsTextTitle")
         ui.add("Gate", type: "Флажок", required: true)
         ui.tap("Начальное значение")
         ui.picker("Gate", choose: "Нет")
@@ -122,7 +123,9 @@ private struct FieldEditor {
     func create() {
         viewport.section("Шаблоны", up: false, fieldEditor: true)
         tap("workspace.template.create")
-        enter("Sample", in: input("Название шаблона", id: "forms.template.title"))
+        let title = input("Название шаблона", id: "forms.template.title")
+        enter("Sample", in: title)
+        XCTAssertEqual(title.value as? String, "Sample")
     }
 
     func add(_ name: String, type: String, required: Bool = false) {
@@ -250,12 +253,19 @@ private struct FieldEditor {
         second.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "check-keyboard")
         second.typeText("Q1")
+        viewport.waitForValue("Q1", in: second)
+        XCTAssertEqual(second.value as? String, "Q1")
+        XCTAssertTrue(fieldSave.wait(for: \.isEnabled, toEqual: false, timeout: 8))
         XCTAssertFalse(fieldSave.isEnabled)
         second.typeText(XCUIKeyboardKey.delete.rawValue)
         second.typeText("2")
+        viewport.waitForValue("Q2", in: second)
+        XCTAssertEqual(second.value as? String, "Q2")
         dismissKeyboard()
         XCTAssertEqual(second.value as? String, "Q2")
+        XCTAssertTrue(fieldSave.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         XCTAssertTrue(fieldSave.isEnabled)
+        capture("wsOptionsReady")
         XCTAssertLessThan(first.frame.midY, second.frame.midY)
         let id = String(secondID.dropFirst(prefix.count))
         tap("Начальное значение")
@@ -326,6 +336,7 @@ private struct FieldEditor {
         }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "check-keyboard", line: line)
         field.typeText(text)
+        viewport.waitForValue(expected ?? text, in: field)
         XCTAssertEqual(field.value as? String, expected ?? text, line: line)
         dismissKeyboard()
     }

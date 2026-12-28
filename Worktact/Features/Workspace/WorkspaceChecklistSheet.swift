@@ -190,7 +190,7 @@ private struct WorkspaceScheduleSummary: View {
             Text("Первый день по расписанию").font(Mono.action)
             ForEach(due, id: \.source) { slot in
                 if let time = slot.resolution {
-                    Text(time.date, format: .dateTime.day().month().year().hour().minute().second())
+                    Text(time.date, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits))
                     if time.secondOccurrence != nil {
                         MonoWarning("При повторе часа используется первое вхождение.")
                     }

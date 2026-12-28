@@ -17,8 +17,8 @@ An ordinary commit or a local invocation runs all tests for each configured size
 | 1 | settlement | 3 | 16 |
 | 2 | rates | 3 | 19 |
 | 3 | journal | 3 | 28 |
-| 4 | fields | 4 | 10 |
+| 4 | fields | 4 | 12 |
 
-Each Pro group also runs all ordinary and integration methods. These overlap and are counted once for the full batch. Require 563 distinct ordinary methods, all 22 UI methods on each size, zero skips and all 125 named images per size. The foundation group also verifies both navigation titles. If more tests or views are added, update the partition checks and this count together.
+Each Pro group also runs all ordinary and integration methods. These overlap and are counted once for the full batch. Require 563 distinct ordinary methods, all 22 UI methods on each size, zero skips and all 127 named images per size. The foundation group also verifies both navigation titles. If more tests or views are added, update the partition checks and this count together.
 
 The program in `scripts/ui-plan.py` maps every class and every expected screenshot to exactly one group. `scripts/test-summary-check.py` and `scripts/evidence-check.py` exercise positive and negative synthetic manifests. Any recorded assertion failure remains a failure. The single retry for a simulator accessibility initialization failure repeats the entire assigned set.

@@ -100,7 +100,7 @@ struct PayFutureWithdrawal: View {
 
     var body: some View {
         let change = context.change(nil)
-        MonoEditorSheet("Отмена запланированной версии", hasChanges: check.consent?.confirmed == true,
+        MonoEditorSheet("Отменить версию", hasChanges: check.consent?.confirmed == true,
                         isValid: check.permits(change), save: submit) {
             Section {
                 MonoRow(title: Text(verbatim: context.page.profile.name), symbol: "briefcase",
