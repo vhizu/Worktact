@@ -63,23 +63,27 @@ struct PayCheckFields: View {
                 let id = rest.id
                 Label("Перерыв", systemImage: "pause.circle").font(Mono.action)
                 PayWindowFields(window: $rest.window)
-                Picker("Оплата перерыва", selection: $rest.paid) {
-                    Text("Выберите").tag(Bool?.none)
-                    Text("Оплачивается").tag(Optional(true))
-                    Text("Не оплачивается").tag(Optional(false))
+                PayChoiceMenu(title: "Оплата перерыва", selection: $rest.paid, choices: [true, false]) {
+                    $0 ? Text("Оплачивается") : Text("Не оплачивается")
                 }
-                .pickerStyle(.menu)
                 .accessibilityIdentifier("pay.sample.breakPaid")
                 .id(id)
-                Button("Удалить перерыв", role: .destructive) { sample.breaks.removeAll { $0.id == id } }
-                    .buttonStyle(.borderless)
+                Button(role: .destructive) {
+                    sample.breaks.removeAll { $0.id == id }
+                } label: {
+                    Text("Удалить перерыв").lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: Mono.minimumTarget)
+                }
+                .buttonStyle(.borderless)
             }
-            Button("Добавить перерыв", systemImage: "plus") {
+            Button {
                 let offset = ((sample.work.interval?.seconds ?? 0) / 120).rounded(.down) * 60
                 let start = sample.work.start.addingTimeInterval(offset)
                 sample.breaks.append(.init(window: .init(start: start, end: min(sample.work.end, start.addingTimeInterval(1800)))))
+            } label: {
+                Text("Добавить перерыв").lineLimit(nil)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
             .disabled(sample.work.interval == nil)
             .accessibilityIdentifier("pay.sample.addBreak")
         }

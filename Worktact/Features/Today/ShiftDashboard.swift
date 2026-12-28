@@ -135,7 +135,8 @@ struct ShiftDashboard: View {
         let layout = cards
         let split = layout.firstIndex { $0.id == .upcoming || $0.id == .mascot || $0.id == .entries } ?? layout.endIndex
         if let shift = info.selected, !progressVisible {
-            MonoRow(title: Text(verbatim: actual.name), symbol: actual.icon.rawValue,
+            let name = info.actionOwner(for: shift.id, names: names) ?? actual.name
+            MonoRow(title: Text(verbatim: name), symbol: actual.icon.rawValue,
                     detail: shift.rest.sessions.contains { $0.end == nil } ? Text("Перерыв") : Text("Смена идёт"))
         }
         if !info.clockIssues.isEmpty {

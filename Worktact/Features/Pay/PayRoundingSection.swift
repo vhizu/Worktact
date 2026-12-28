@@ -1,6 +1,50 @@
 import SwiftUI
 import UIKit
 
+/// A menu picker inside a Form can reuse the height of the shorter
+/// placeholder. Measure the complete title and current choice separately.
+struct PayChoiceMenu<Value: Hashable>: View {
+    let title: LocalizedStringKey
+    @Binding var selection: Value?
+    let choices: [Value]
+    let label: (Value) -> Text
+
+    private var current: Text { selection.map(label) ?? Text("Выберите") }
+
+    var body: some View {
+        Menu {
+            Picker(selection: $selection) {
+                Text("Выберите").tag(Value?.none)
+                ForEach(choices, id: \.self) { choice in
+                    label(choice).tag(Optional(choice))
+                }
+            } label: {
+                EmptyView()
+            }
+            .pickerStyle(.inline)
+        } label: {
+            VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                Text(title).font(Mono.detail)
+                HStack(alignment: .firstTextBaseline, spacing: Mono.Space.small) {
+                    current.font(Mono.action).layoutPriority(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(Mono.detail)
+                        .accessibilityHidden(true)
+                }
+            }
+            .lineLimit(nil)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(current)
+    }
+}
+
 struct PayRoundingSection: View {
     let scroll: ScrollViewProxy
     @Binding var mode: PayRounding.Mode?
@@ -31,20 +75,19 @@ struct PayRoundingSection: View {
             // Sibling form rows have independent accessibility elements at
             // all text sizes, including when the form reuses its cells.
             if expanded {
-                Picker("Способ", selection: $mode) {
-                    Text("Выберите").tag(PayRounding.Mode?.none)
-                    Text("Ближайшее, половины вверх").tag(Optional(PayRounding.Mode.nearestAway))
-                    Text("Ближайшее, половины к чётному").tag(Optional(PayRounding.Mode.nearestEven))
-                    Text("Вниз").tag(Optional(PayRounding.Mode.down))
-                    Text("Вверх").tag(Optional(PayRounding.Mode.up))
+                PayChoiceMenu(title: "Способ", selection: $mode,
+                              choices: [.nearestAway, .nearestEven, .down, .up]) { value in
+                    switch value {
+                    case .nearestAway: Text("Ближайшее, половины вверх")
+                    case .nearestEven: Text("Ближайшее, половины к чётному")
+                    case .down: Text("Вниз")
+                    case .up: Text("Вверх")
+                    }
                 }
-                .pickerStyle(.menu)
                 .accessibilityIdentifier("pay.rounding.mode")
-                Picker("Знаков после запятой", selection: $scale) {
-                    Text("Выберите").tag(Int?.none)
-                    ForEach(0...8, id: \.self) { n in Text(verbatim: String(n)).tag(Optional(n)) }
+                PayChoiceMenu(title: "Знаков после запятой", selection: $scale, choices: Array(0...8)) {
+                    Text(verbatim: String($0))
                 }
-                .pickerStyle(.menu)
                 .accessibilityIdentifier("pay.rounding.scale")
                 Text("Каждая строка округляется один раз после суммирования её часов или единиц. Итог складывается из округлённых строк.")
                     .font(Mono.detail)

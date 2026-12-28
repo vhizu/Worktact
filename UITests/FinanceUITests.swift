@@ -120,7 +120,7 @@ final class FinanceUITests: XCTestCase {
         ui.base("Trial", rate: "350", field: "Ставка за оплачиваемый час")
         ui.capture("financeSetup")
         ui.rounding()
-        ui.capture("financeRounding")
+        ui.captureRounding()
         ui.add("Добавить надбавку", "Процент от часовой ставки")
         ui.enter("Night", id: "pay.addition.name")
         ui.enter("20", label: "Процент")
@@ -137,7 +137,7 @@ final class FinanceUITests: XCTestCase {
         ui.money("pay.estimate.deducted", "0.00")
 
         // The editor inserts a 30-minute break halfway through the example, inside the night band.
-        ui.tapButton("pay.sample.addBreak", up: true)
+        ui.addSampleBreak()
         ui.selectUnpaidBreak()
         ui.money("pay.estimate.net", "4550.00")
         ui.capture("financeUnpaid")
@@ -170,8 +170,13 @@ final class FinanceFixedUITests: XCTestCase {
         ui.commit(events: 1)
 
         ui.open("pay.rules")
-        ui.choose("pay.system", "Сдельная")
+        ui.changeRoundingInDraft()
+        ui.choose("pay.system", "Сдельная", up: true)
+        ui.cancelReplacement()
+        ui.verifyRetainedBase("Fixed")
+        ui.choose("pay.system", "Сдельная", up: true)
         ui.dialog("Заменить")
+        ui.checkNewBase("Сдельная", screen: "financePieceSelected")
         ui.base("Piece", rate: "50", field: "Ставка за единицу выработки")
         ui.enter("Box", label: "Единица выработки")
         ui.expectIncomplete()
@@ -185,7 +190,9 @@ final class FinanceFixedUITests: XCTestCase {
         // quantity nor the previous version's confirmation can be reused.
         ui.open("pay.rules")
         ui.choose("pay.system", "Комбинированная")
+        ui.verifySystem("Комбинированная")
         ui.add("Добавить составляющую", "Почасовая")
+        ui.checkNewBase(screen: "financeHoursSelected")
         ui.base("Hours", rate: "40", field: "Ставка за оплачиваемый час")
         ui.add("Добавить удержание", "Процент от суммы")
         ui.enter("Tax", id: "pay.deduction.name")
@@ -217,6 +224,7 @@ final class FinanceConflictingUITests: XCTestCase {
         let ui = try beginFinanceJourney()
         ui.open("pay.rules")
         ui.choose("pay.system", "Почасовая")
+        ui.checkNewBase("Почасовая", screen: "financeTimeSelected")
         ui.base("Time", rate: "10", field: "Ставка за оплачиваемый час")
         ui.rounding()
         for (name, rate) in [("Extra", "1"), ("Bonus", "2")] {
@@ -379,7 +387,7 @@ private final class FinanceFlow {
     }
 
     @discardableResult
-    private func reveal(_ element: XCUIElement, up: Bool = false,
+    private func reveal(_ element: XCUIElement, up: Bool = false, nearby: Bool = false,
                         file: StaticString = #filePath, line: UInt = #line) -> Reading? {
         print("Worktact step FinanceUITests.swift:\(line)")
         let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.23))
@@ -409,6 +417,14 @@ private final class FinanceFlow {
                 } else {
                     previous = current
                 }
+            }
+            if nearby && attempt < 8 {
+                // The first fields after a menu may be only one row outside
+                // the viewport. A full fling can skip this row on SE.
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: earlier ? 0.34 : 0.63))
+                let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: earlier ? 0.63 : 0.34))
+                from.press(forDuration: 0.06, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.16)
+                continue
             }
             let start = earlier ? top : bottom
             start.press(forDuration: 0.05, thenDragTo: earlier ? bottom : top,
@@ -459,6 +475,89 @@ private final class FinanceFlow {
             tap(control, up: up, line: line)
         }
         select(label(option), line: line)
+    }
+
+    private func showFullRow(_ control: XCUIElement) {
+        let navigation = app.navigationBars.firstMatch
+        let upper = navigation.exists ? max(bounds.minY + 86, navigation.frame.maxY) : bounds.minY + 104
+        let lower = bounds.maxY - 30
+        for _ in 0..<10 {
+            let rect = control.frame
+            if rect.minY >= upper, rect.maxY <= lower, control.isHittable {
+                XCTAssertGreaterThanOrEqual(rect.height, 44)
+                return
+            }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.52))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: rect.minY < upper ? 0.65 : 0.39))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        XCTFail("check-reveal")
+    }
+
+    func verifySystem(_ system: String) {
+        check(app.buttons["pay.system"].firstMatch, up: true, line: #line) { $0.contains(system) }
+    }
+
+    func checkNewBase(_ system: String? = nil, screen: String) {
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
+        if let system { verifySystem(system) }
+        let field = input(matching: "identifier", key: "pay.base.name")
+        guard let row = reveal(field, nearby: true) else { return }
+        XCTAssertTrue(row.enabled)
+        XCTAssertTrue((row.value ?? "").isEmpty)
+        showFullRow(field)
+        capture(screen)
+    }
+
+    func captureRounding() {
+        let control = app.buttons["pay.rounding.mode"].firstMatch
+        guard reveal(control, up: true) != nil else { return }
+        showFullRow(control)
+        capture("financeRounding")
+    }
+
+    func addSampleBreak() {
+        let button = app.buttons["pay.sample.addBreak"].firstMatch
+        guard let current = reveal(button, up: true) else { return }
+        XCTAssertTrue(current.enabled)
+        XCTAssertTrue(current.text.contains("Добавить перерыв"))
+        XCTAssertGreaterThanOrEqual(current.frame.height, 44)
+        showFullRow(button)
+        capture("financeAddBreak")
+        button.tap()
+    }
+
+    func changeRoundingInDraft() {
+        tapButton("pay.rounding.expand")
+        choose("pay.rounding.mode", "Вниз")
+        check(app.buttons["pay.rounding.mode"].firstMatch, up: false, line: #line) { $0.contains("Вниз") }
+    }
+
+    func cancelReplacement() {
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 8))
+        XCTAssertTrue(alert.buttons["Заменить"].exists)
+        select(alert.buttons["Отмена"], line: #line)
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(cancel.exists)
+    }
+
+    func verifyRetainedBase(_ name: String) {
+        let field = input(matching: "identifier", key: "pay.base.name")
+        guard let current = reveal(field, nearby: true) else { return }
+        XCTAssertEqual(current.value, name)
+        showFullRow(field)
+        capture("financeFixedRetained")
+        let amount = input(matching: "label", key: "Сумма")
+        XCTAssertEqual(reveal(amount, nearby: true)?.value, "350")
+        let unit = input(matching: "label", key: "Название единицы")
+        XCTAssertEqual(reveal(unit, nearby: true)?.value, "Shift")
+        // The changed mode proves we kept the unsaved draft, not a reload.
+        check(app.buttons["pay.rounding.mode"].firstMatch, up: false, line: #line) { $0.contains("Вниз") }
+        choose("pay.rounding.mode", "Ближайшее, половины к чётному")
+        check(app.buttons["pay.rounding.mode"].firstMatch, up: false, line: #line) {
+            $0.contains("Ближайшее, половины к чётному")
+        }
     }
 
     func selectUnpaidBreak() {
@@ -523,18 +622,31 @@ private final class FinanceFlow {
         type(text, matching: "label", key: label, up: up, line: line)
     }
 
-    private func type(_ text: String, matching property: String, key: String, up: Bool, line: UInt) {
+    private func input(matching property: String, key: String) -> XCUIElement {
         let selector = NSPredicate(format: "%K == %@ AND (elementType == %d OR elementType == %d)",
                                    property, key, XCUIElement.ElementType.textField.rawValue,
                                    XCUIElement.ElementType.textView.rawValue)
-        let field = app.descendants(matching: .any).matching(selector).firstMatch
-        press(field, up: up, line: line)
+        return app.descendants(matching: .any).matching(selector).firstMatch
+    }
+
+    private func type(_ text: String, matching property: String, key: String, up: Bool, line: UInt) {
+        let field = input(matching: property, key: key)
+        if key == "pay.base.name" {
+            guard let row = reveal(field, up: up, nearby: true, line: line) else { return }
+            XCTAssertTrue(row.enabled, line: line)
+            field.tap()
+        } else {
+            press(field, up: up, line: line)
+        }
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 12), "check-editor-keyboard", line: line)
         XCTAssertTrue(field.isHittable, "check-editor-focus", line: line)
         field.typeText(text)
         if keyboard.exists {
             let done = WorkspaceViewport(app).keyboardDone(line: line)
+            if key == "pay.base.name" {
+                XCTAssertLessThanOrEqual(field.frame.maxY, done.frame.minY, line: line)
+            }
             XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 8))
             done.tap()
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
@@ -582,7 +694,13 @@ private final class FinanceFlow {
     func rounding() {
         tapButton("pay.rounding.expand")
         choose("pay.rounding.mode", "Ближайшее, половины к чётному")
+        check(app.buttons["pay.rounding.mode"].firstMatch, up: false, line: #line) {
+            $0.contains("Ближайшее, половины к чётному")
+        }
         choose("pay.rounding.scale", "2")
+        check(app.buttons["pay.rounding.scale"].firstMatch, up: false, line: #line) {
+            $0.filter(\.isNumber) == "2"
+        }
     }
 
     func confirmVersion(blocked: Bool = false, up: Bool = false) {

@@ -59,6 +59,11 @@ struct PayComponentList: View {
 
         Button(action, systemImage: "plus") { adding = true }
             .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+            .onChange(of: rows.map(\.id)) { previous, current in
+                if let expanded, current.count > previous.count, current.contains(expanded), !previous.contains(expanded) {
+                    scroll.scrollTo(PayComponentFields.nameAnchor(expanded), anchor: .center)
+                }
+            }
             .confirmationDialog(action, isPresented: $adding, titleVisibility: .visible) {
                 ForEach(kinds, id: \.self) { kind in
                     Button(kind.editorTitle) {

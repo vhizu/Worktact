@@ -247,6 +247,90 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    func testNumberedOwnersStayDistinctWhenProgressIsHidden() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString, "-OverlappingSamples",
+                               "-NumberedOwners", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        let rows = app.buttons.matching(identifier: "shift.select")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 25))
+        XCTAssertEqual(rows.count, 3)
+        let labels = (0..<3).map { rows.element(boundBy: $0).label }
+        for (index, label) in labels.enumerated() {
+            XCTAssertTrue(label.hasPrefix("№ " + String(index + 1) + " · "), "check-action-owner")
+        }
+        let duplicate = labels.filter { $0.hasSuffix("· Sample") }
+        XCTAssertEqual(duplicate.count, 2)
+        XCTAssertEqual(labels.filter { $0.hasSuffix("· Sample · № 1") }.count, 1)
+        func showEntireAction(_ action: XCUIElement) {
+            reveal(action, in: app)
+            checkTarget(action)
+            for _ in 0..<12 {
+                let bar = app.navigationBars.firstMatch
+                let top = bar.exists ? bar.frame.maxY : app.frame.minY + 64
+                let bottom = app.tabBars.firstMatch.frame.minY
+                let frame = action.frame
+                if frame.minY >= top, frame.maxY <= bottom, action.isHittable { return }
+                let down = frame.minY < top
+                let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.53))
+                let target = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: down ? 0.68 : 0.38))
+                middle.press(forDuration: 0.06, thenDragTo: target, withVelocity: .slow, thenHoldForDuration: 0.12)
+            }
+            XCTFail("check-choice-viewport")
+        }
+
+        func choose(_ label: String) {
+            let row = rows.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            exposeShift(row, in: app)
+            row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            XCTAssertTrue(row.wait(for: \.isSelected, toEqual: true, timeout: 15), "check-action-owner")
+        }
+
+        XCTAssertFalse(app.buttons["shift.break.start"].exists)
+        let start = app.buttons["shift.break.start"]
+        let end = app.buttons["shift.break.end"]
+        guard let literal = labels.first(where: { $0.hasSuffix("· Sample · № 1") }) else {
+            XCTFail("check-action-owner")
+            return
+        }
+        choose(literal)
+        checkOwner(start, literal, excluding: duplicate[0])
+        showEntireAction(start)
+        capture(app, "numberedLiteral")
+        choose(duplicate[0])
+        capture(app, "numberedChoice")
+        showEntireAction(start)
+        checkOwner(start, duplicate[0], excluding: duplicate[1])
+        checkOwner(app.buttons["shift.finish"], duplicate[0], excluding: duplicate[1])
+        tapAction("shift.break.start", in: app)
+        showEntireAction(end)
+        checkOwner(end, duplicate[0], excluding: duplicate[1])
+        capture(app, "numberedRest")
+        relaunch(app)
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 25))
+        XCTAssertEqual((0..<3).map { rows.element(boundBy: $0).label }, labels)
+        choose(duplicate[1])
+        checkOwner(start, duplicate[1], excluding: duplicate[0])
+        XCTAssertFalse(end.exists)
+        choose(duplicate[0])
+        checkOwner(end, duplicate[0], excluding: duplicate[1])
+        showEntireAction(end)
+        tapAction("shift.break.end", in: app)
+        XCTAssertTrue(end.waitForNonExistence(timeout: 15))
+        showEntireAction(start)
+        checkOwner(start, duplicate[0], excluding: duplicate[1])
+        capture(app, "numberedResumed")
+        relaunch(app)
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 25))
+        XCTAssertEqual((0..<3).map { rows.element(boundBy: $0).label }, labels)
+        choose(duplicate[0])
+        checkOwner(start, duplicate[0], excluding: duplicate[1])
+        XCTAssertFalse(end.exists)
+    }
+
+    @MainActor
     func testConcurrentWorkNeedsExplicitTarget() {
         continueAfterFailure = false
         let app = XCUIApplication()

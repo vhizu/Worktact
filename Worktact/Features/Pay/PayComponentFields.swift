@@ -32,6 +32,8 @@ struct PayComponentFields: View {
     let hours: [PayComponentDraft]
     let scroll: ScrollViewProxy
 
+    static func nameAnchor(_ id: UUID) -> String { "name." + id.uuidString }
+
     private var choices: [PayDraftBasis] {
         switch row.kind {
         case .salary: PayDraftBasis.period
@@ -47,7 +49,7 @@ struct PayComponentFields: View {
             MonoField("Название", text: $row.name, issue: row.name.hasPayLabel ? nil : PayDraftIssue.label.message,
                       inputID: group == .base ? "pay.base.name" :
                           group == .addition ? "pay.addition.name" : "pay.deduction.name")
-                .modifier(PayFocus(scroll: scroll, anchor: "name." + row.id.uuidString))
+                .modifier(PayFocus(scroll: scroll, anchor: Self.nameAnchor(row.id)))
             HStack(alignment: .firstTextBaseline) {
                 MonoField(row.kind.valueTitle, text: $row.amount,
                           issue: (try? PayComponentDraft.number(row.amount)) == nil ? PayDraftIssue.number.message : nil)

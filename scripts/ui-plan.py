@@ -23,7 +23,7 @@ SCREENS = {
         'welcome editor today settings english cards'
         ' schedule earnings workspace modules dark light'
         ' system discard active break finish completed'
-        ' summary builder review calendar multiple targetA actionA'
+        ' summary builder review calendar multiple targetA actionA numberedLiteral numberedChoice numberedRest numberedResumed'
         ' restTarget readyB afterB selected returnedA history'
         ' correction custom split apply consent upcoming'
         ' totals projection intervals payRules payInput template'
@@ -38,7 +38,7 @@ SCREENS = {
     'rates': (
         'financeNight financeUnpaid financeDiscard financeFixed financePiece financeCombined'
         ' financeDeduction financeVersions financeConflict financeResolved financeBasis financeSetup'
-        ' financeRounding financeBreakChoice'
+        ' financeRounding financeBreakChoice financeAddBreak financeFixedRetained financePieceSelected financeTimeSelected financeHoursSelected'
     ).split(),
     'journal': (
         'wsTemplates wsTemplateName wsFields wsStructure wsTrial wsEmpty wsTyping'

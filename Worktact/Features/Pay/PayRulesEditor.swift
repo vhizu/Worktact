@@ -28,6 +28,7 @@ struct PayRulesEditor: View {
     @State private var outcome: PayCheckOutcome?
     @State private var pending: PayDraftKind?
     @State private var confirmSwitch = false
+    @State private var newBaseID: UUID?
     @State private var specialDate: Date
 
     init(profileName: String, zone: String, currencyCode: String?, source: PayTimeline.Version?,
@@ -144,6 +145,13 @@ struct PayRulesEditor: View {
         }
         .environment(\.timeZone, zone)
         .environment(\.calendar, calendar)
+        .onChange(of: newBaseID) { _, added in
+            // Only an explicit choice or confirmed replacement requests a scroll.
+            // Keep focus and position unchanged while editing or updating totals.
+            if let added, !draft.combined, draft.bases.first?.id == added {
+                scroll.scrollTo(PayComponentFields.nameAnchor(added), anchor: .center)
+            }
+        }
         .onChange(of: sample.breaks.map(\.id)) { old, new in
             // Date edits and deletion must leave the user's scroll position alone.
             if new.count > old.count, let added = new.last, !old.contains(added) {
@@ -249,17 +257,17 @@ struct PayRulesEditor: View {
                 }
                 .frame(minHeight: Mono.minimumTarget)
             }
+            .accessibilityLabel(Text("Система оплаты"))
+            .accessibilityValue(Text(systemTitle))
             .accessibilityIdentifier("pay.system")
-            .confirmationDialog("Заменить основную оплату в черновике?", isPresented: $confirmSwitch,
-                                titleVisibility: .visible) {
+            .alert("Заменить основную оплату в черновике?", isPresented: $confirmSwitch,
+                   presenting: pending) { requested in
                 Button("Заменить", role: .destructive) {
-                    if let pending {
-                        draft.combined = false
-                        draft.bases = [PayComponentDraft(pending)]
-                    }
+                    installBase(requested)
+                    pending = nil
                 }
                 Button("Отмена", role: .cancel) { pending = nil }
-            } message: {
+            } message: { _ in
                 Text("Введённые основные суммы будут удалены из черновика. Проверьте связанные надбавки.")
             }
             Picker("Валюта", selection: $draft.currency) {
@@ -284,10 +292,16 @@ struct PayRulesEditor: View {
         }
     }
 
+    private func installBase(_ kind: PayDraftKind) {
+        let row = PayComponentDraft(kind)
+        draft.combined = false
+        draft.bases = [row]
+        newBaseID = row.id
+    }
+
     private func choose(_ kind: PayDraftKind) {
         if draft.bases.isEmpty {
-            draft.combined = false
-            draft.bases = [PayComponentDraft(kind)]
+            installBase(kind)
         } else if draft.bases.count == 1, draft.bases.first?.kind == kind {
             draft.combined = false
         } else {

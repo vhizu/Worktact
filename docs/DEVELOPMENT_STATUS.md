@@ -2,9 +2,19 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to 6d51243
+
+The technical and interface reviewers reproduced the numbered-name collision and accepted the revised selection logic in source. The same 1,000 triples produced 30 collisions before and zero after. Native acceptance of Finance and Workspace remains open.
+
+- C36-01a. Exercise three simultaneous starts with two identical names, a literal numbered name, hidden progress and large type. Check each choice, full action bounds and the identity of the active break through two launches.
+- C38-01 and C38-02. [Run 38](https://github.com/vhizu/Worktact/actions/runs/52361374197) SE passed the 4,760 to 4,550 RUB trial and discard. The old picker cropped the rounding mode and the add-break title ended in an ellipsis. Measure the title and selected value together, retain every choice, and check the complete rows at large text sizes.
+- C38-03. The other two SE cases stopped locating the base name. Reveal the newly inserted field after explicit selection, replacement or expansion. Check the empty field, keyboard clearance and selected system. Cancel a replacement with an unsaved rounding edit and verify the previous name, amount, unit and draft mode. Reopen, confirm and check the new basis.
+- Linked archive regression. Import into empty and populated stores. Reopen two equal-name profiles with distinct closed shifts, night work, unpaid rest, partial allocations, two form versions and synthetic images. Check divergent copies with equal summaries, stale consent, idempotence and safety recovery. The local adapter passed 450 domain and 135 SQLite tests with overlapping coverage. Actual GRDB and image decoding require Apple tests.
+- Require the [paired matrix](SIMULATOR_MATRIX.md) for one revision with 563 ordinary methods, 22 UI methods and 125 named images per size, plus independent technical and native visual review.
+
 ## Follow-up to 10e517e
 
-Both independent reviewers reproduced a C36-01 collision with a literal numbered profile name. When any two names match, prefix every active shift with its unique position. Check names with a literal prefix and suffix at identical start times after reordering. Require the [paired matrix](SIMULATOR_MATRIX.md) on one revision with 562 ordinary methods, 21 UI methods and 116 named images per size.
+Both independent reviewers reproduced a C36-01 collision with a literal numbered profile name. When any two names match, prefix every active shift with its unique position. Check names with a literal prefix and suffix at identical start times after reordering. This checkpoint required 562 ordinary methods, 21 UI methods and 116 named images per size.
 
 ## Follow-up to 66a0c86
 

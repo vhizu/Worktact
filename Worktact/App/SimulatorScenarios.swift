@@ -11,7 +11,8 @@ enum SimulatorScenarios {
               args.contains("-OverlappingSamples") || args.contains("-EmptyCalendar") || args.contains("-Editors")
                 || args.contains("-JournalScenario") || args.contains("-PayScenario") || args.contains("-ArchiveScenario")
         else { return }
-        var a = WorkProfile(name: "Sample A", zone: "UTC")
+        let numbered = args.contains("-OverlappingSamples") && args.contains("-NumberedOwners")
+        var a = WorkProfile(name: numbered ? "Sample" : "Sample A", zone: "UTC")
         if args.contains("-PayScenario") { a.currency = "RUB" }
         let saved = try await repository.commit(.save(a), revision: initial.revision)
         if args.contains("-ArchiveScenario") {
@@ -53,16 +54,28 @@ enum SimulatorScenarios {
             _ = try await repository.commit(.configure(preferences), revision: saved.revision)
             return
         }
-        let b = WorkProfile(name: "Sample B", zone: "UTC")
-        _ = try await repository.commit(.save(b), revision: saved.revision)
+        let b = WorkProfile(name: numbered ? "Sample" : "Sample B", zone: "UTC")
+        let second = try await repository.commit(.save(b), revision: saved.revision)
+        var owners = [a.id, b.id]
+        if numbered {
+            let c = WorkProfile(name: "Sample · № 1", zone: "UTC")
+            let third = try await repository.commit(.save(c), revision: second.revision)
+            var preferences = third.preferences
+            guard let index = preferences.cards.firstIndex(where: { $0.id == .progress }) else {
+                throw StoreFailure.invalid
+            }
+            preferences.cards[index].visible = false
+            _ = try await repository.commit(.configure(preferences), revision: third.revision)
+            owners.append(c.id)
+        }
         let now = Date.now
         var result = try await repository.refreshTracking()
-        for (index, id) in [a.id,b.id].enumerated() {
+        for (index, id) in owners.enumerated() {
             guard let policy = result.snapshot.policies[id] else { throw StoreFailure.invalid }
-            let start = now.addingTimeInterval(index == 0 ? -3600 : -1800)
-            let until = now.addingTimeInterval(index == 0 ? 18000 : 28800)
+            let start = now.addingTimeInterval(numbered || index == 0 ? -3600 : -1800)
+            let until = now.addingTimeInterval(numbered || index == 0 ? 18000 : 28800)
             let command = TrackingCommand(policy: policy, operation: .start(plan: nil, at: start, until: until),
-                                          conflictsAccepted: index == 1)
+                                          conflictsAccepted: index > 0)
             result = try await repository.perform(command, revision: result.state.revision)
         }
     }
