@@ -262,6 +262,8 @@ struct PayAmountRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text("Недостаточно данных")
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

@@ -100,6 +100,7 @@ private struct PayCheckSummary: View {
             MonoWarning(warning)
             ForEach(outcome.conflicts, id: \.self) { id in
                 Text(verbatim: label(id)).font(Mono.action)
+                    .accessibilityIdentifier("pay.conflict.component." + id.uuidString)
             }
             if outcome.blocksSave { MonoWarning("Устраните конфликт в примере перед сохранением.") }
         }

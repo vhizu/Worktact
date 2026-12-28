@@ -2,6 +2,16 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to 208b087
+
+The source checks of P37 and UI-WS-13 passed. Native acceptance remains open.
+
+- P38-01. [Run 38](https://github.com/vhizu/Worktact/actions/runs/52361374197) Pro showed only the last word of the conflict warning. Confirm the date, verify that saving is still blocked, and show the entire warning below the navigation bar.
+- P38-02. The deduction guidance was clipped on the older build. Verify the multiline fix in 66a0c86 on both sizes.
+- P38-03. The same run stopped when disabling the second premium. Identify the expanded supplement by UUID and check the same switch before and after one tap with the whole row visible. Verify the deduction independently at 567, 630 and 567 RUB. Keep all three assertions for 156, 132 and 156 RUB.
+- P41-01. [Run 41](https://github.com/vhizu/Worktact/actions/runs/52369722354) verified all 562 Pro methods including the three settlement cases. Keep unavailable amounts legible at primary contrast and allow full wrapping. Verify both languages, appearances and text sizes.
+- Require all 563 ordinary methods, 22 UI methods and 134 images per size on one revision. See the [paired matrix](SIMULATOR_MATRIX.md).
+
 ## Follow-up to 348bc57
 
 Both reviewers accepted the C36 and C38 changes in source. Native confirmation remains open.

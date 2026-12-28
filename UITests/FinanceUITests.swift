@@ -201,9 +201,9 @@ final class FinanceFixedUITests: XCTestCase {
         ui.expectIncomplete()
         ui.enter("3", label: "Выработка", up: true)
         ui.money("pay.estimate.net", "567.00")
-        ui.setRule(enabled: false)
+        ui.setRule(.deduction, enabled: false)
         ui.money("pay.estimate.net", "630.00")
-        ui.setRule(enabled: true)
+        ui.setRule(.deduction, enabled: true)
         ui.money("pay.estimate.net", "567.00")
         ui.capture("financeCombined")
         ui.money("pay.estimate.base", "630.00")
@@ -235,13 +235,13 @@ final class FinanceConflictingUITests: XCTestCase {
         }
         ui.choose("pay.overlap", "Сообщить о конфликте")
         ui.findLabel("Устраните конфликт в примере перед сохранением.", containing: true)
-        ui.capture("financeConflict")
         ui.confirmVersion(blocked: true)
+        ui.captureBlockedConflict()
         ui.choose("pay.overlap", "Сложить", up: true)
         ui.money("pay.estimate.net", "156.00")
-        ui.setRule(enabled: false)
+        ui.setRule(.addition, enabled: false)
         ui.money("pay.estimate.net", "132.00")
-        ui.setRule(enabled: true)
+        ui.setRule(.addition, enabled: true)
         ui.money("pay.estimate.net", "156.00")
         ui.capture("financeResolved")
         ui.money("pay.estimate.base", "120.00")
@@ -600,9 +600,72 @@ private final class FinanceFlow {
         toggle(key, enabled: true, up: false, line: line)
     }
 
-    func setRule(enabled: Bool, line: UInt = #line) {
-        // Only the expanded supplemental component has this switch.
-        toggle("Применять правило", enabled: enabled, up: true, line: line)
+    func captureBlockedConflict() {
+        let confirmation = app.switches["pay.confirmEffective"].firstMatch
+        guard reveal(confirmation) != nil else { return }
+        // The confirmation ends the form. It cannot always scroll to the centre.
+        frameForEvidence(confirmation, lastRow: true)
+        XCTAssertEqual(confirmation.value as? String, "1")
+        XCTAssertFalse(save.isEnabled)
+        capture("financeConflictConfirmed")
+
+        let message = "Устраните конфликт в примере перед сохранением."
+        let warning = label(message, containing: true)
+        guard reveal(warning, up: true) != nil else { return }
+        frameForEvidence(warning)
+        XCTAssertTrue(warning.label.contains(message))
+        XCTAssertFalse(save.isEnabled)
+        capture("financeConflict")
+
+        let names = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@", "pay.conflict.component."))
+        let bonus = names.matching(NSPredicate(format: "label == %@", "Bonus")).firstMatch
+        let extra = names.matching(NSPredicate(format: "label == %@", "Extra")).firstMatch
+        guard reveal(bonus, up: true, nearby: true) != nil else { return }
+        frameForEvidence(bonus, includingPrevious: extra)
+        XCTAssertNotEqual(extra.identifier, bonus.identifier)
+        let suffix = String(bonus.identifier.dropFirst("pay.conflict.component.".count))
+        XCTAssertNotNil(UUID(uuidString: suffix))
+        ruleID = "pay.addition.enabled." + suffix
+        capture("financeConflictNames")
+
+        let reason = label("На одни часы претендуют несколько надбавок.", containing: true)
+        guard reveal(reason, up: true, nearby: true) != nil else { return }
+        frameForEvidence(reason)
+        XCTAssertFalse(save.isEnabled)
+        capture("financeConflictReason")
+    }
+
+    enum Rule { case addition, deduction }
+    private var ruleID: String?
+
+    func setRule(_ group: Rule, enabled: Bool, line: UInt = #line) {
+        let prefix = group == .addition ? "pay.addition.enabled." : "pay.deduction.enabled."
+        let match = NSPredicate(format: "identifier BEGINSWITH %@", prefix)
+        let expanded = app.switches.matching(match).firstMatch
+        guard let row = reveal(expanded, up: true, line: line) else { return }
+        XCTAssertNotNil(UUID(uuidString: String(row.identifier.dropFirst(prefix.count))))
+        if let ruleID { XCTAssertEqual(row.identifier, ruleID) }
+        else { ruleID = row.identifier }
+
+        let control = app.switches[row.identifier].firstMatch
+        frameForEvidence(control)
+        XCTAssertTrue(control.isEnabled, "check-rule-enabled")
+        XCTAssertEqual(control.value as? String, enabled ? "0" : "1")
+        if group == .addition && !enabled { capture("financeRuleBefore") }
+        // Changing this switch inserts or removes both the inputs and the
+        // overlap section. Reacquire the same component without a second tap.
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
+        guard reveal(control, up: true, nearby: true, line: line) != nil else { return }
+        frameForEvidence(control)
+        XCTAssertTrue(until { control.exists && control.value as? String == (enabled ? "1" : "0") },
+                      "check-rule-state")
+        XCTAssertTrue(control.isHittable)
+        if group == .addition {
+            if enabled { capture("financeRuleResumed") }
+            else { capture("financeRulePaused") }
+        } else if !enabled {
+            capture("financeDeductionPaused")
+        }
     }
 
     private func toggle(_ key: String, enabled: Bool, up: Bool, line: UInt) {
@@ -783,15 +846,25 @@ private final class FinanceFlow {
         }
     }
 
-    private func frameForecast() {
-        let row = item("pay.total.forecastNet")
+    private func frameForEvidence(_ row: XCUIElement, includingPrevious previous: XCUIElement? = nil,
+                                  lastRow: Bool = false) {
+        let bar = app.navigationBars.firstMatch
+        let top = max(bounds.minY + 100, bar.exists ? bar.frame.maxY + 8 : bounds.minY + 100)
         for _ in 0..<12 {
-            let rect = row.frame
+            var rect = row.frame
+            var foundPrevious = true
+            if let previous {
+                let prior = previous.exists ? previous.frame : .zero
+                foundPrevious = !prior.isEmpty
+                if foundPrevious { rect = rect.union(prior) }
+            }
             let y = (rect.midY - bounds.minY) / bounds.height
-            if (0.29...0.64).contains(y), rect.minY >= bounds.minY + 100,
-               rect.maxY <= bounds.maxY - 100, row.isHittable { return }
+            let clearOfBottom = rect.maxY <= bounds.maxY - (lastRow ? 10 : 100)
+            if foundPrevious, !rect.isEmpty, rect.minY >= top, clearOfBottom,
+               lastRow || (0.32...0.60).contains(y), row.isHittable, previous?.isHittable != false { return }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.52))
-            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: y < 0.45 ? 0.66 : 0.38))
+            let earlier = !foundPrevious || rect.minY < top || y < 0.32
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: earlier ? 0.66 : 0.38))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.15)
         }
         XCTFail("check-reveal")
@@ -806,7 +879,7 @@ private final class FinanceFlow {
             if !up {
                 if key == "pay.total.gross" { capture("financeRestoredActual") }
                 if key == "pay.total.forecastNet" {
-                    frameForecast()
+                    frameForEvidence(item("pay.total.forecastNet"))
                     capture("financeRestoredForecast")
                 }
             }

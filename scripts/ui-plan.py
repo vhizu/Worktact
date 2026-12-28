@@ -38,6 +38,8 @@ SCREENS = {
     'rates': (
         'financeNight financeUnpaid financeDiscard financeFixed financePiece financeCombined'
         ' financeDeduction financeVersions financeConflict financeResolved financeBasis financeSetup'
+        ' financeConflictNames financeConflictReason financeDeductionPaused'
+        ' financeConflictConfirmed financeRuleBefore financeRulePaused financeRuleResumed'
         ' financeRounding financeBreakChoice financeAddBreak financeFixedRetained financePieceSelected financeTimeSelected financeHoursSelected'
     ).split(),
     'journal': (

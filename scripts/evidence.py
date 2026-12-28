@@ -21,6 +21,8 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail', 'cycleMonth',
            'financeNight', 'financeUnpaid', 'financeDiscard', 'financeFixed', 'financePiece', 'financeCombined',
            'financeDeduction', 'financeVersions', 'financeConflict', 'financeResolved', 'financePeriod',
+           'financeConflictNames', 'financeConflictReason', 'financeDeductionPaused',
+           'financeConflictConfirmed', 'financeRuleBefore', 'financeRulePaused', 'financeRuleResumed',
            'financeHourly', 'financeReceipt', 'financeSalary', 'financeEffective', 'financeRestored', 'financeHistory',
            'financeRestoredActual', 'financeRestoredForecast',
            'financeFutureReplacement', 'financeFutureWithdrawal', 'financeNewForecast',

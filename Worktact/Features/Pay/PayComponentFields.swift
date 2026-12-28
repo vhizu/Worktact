@@ -44,7 +44,12 @@ struct PayComponentFields: View {
     }
 
     var body: some View {
-        if group != .base { Toggle("Применять правило", isOn: $row.enabled) }
+        if group != .base {
+            let prefix = group == .addition ? "pay.addition.enabled." : "pay.deduction.enabled."
+            Toggle("Применять правило", isOn: $row.enabled)
+                .frame(minHeight: 44)
+                .accessibilityIdentifier(prefix + row.id.uuidString)
+        }
         if row.enabled {
             MonoField("Название", text: $row.name, issue: row.name.hasPayLabel ? nil : PayDraftIssue.label.message,
                       inputID: group == .base ? "pay.base.name" :
