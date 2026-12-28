@@ -2,6 +2,14 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to f187d31
+
+The independent source checks of the localized status, calculation order, period instructions and fixed diagnostics passed. Both stages still require complete native acceptance.
+
+- C43-01. [Run 43](https://github.com/vhizu/Worktact/actions/runs/52371260267) passed the inventory scenario on SE. The signed input failed the value assertion before its first screenshot. Check the exact value after insertion and deletion, and capture the first state before the assertion. Keep precision, keyboard and persistence checks.
+- C43-02. The second failure occurred while waiting for the preview close action after field reordering. Reveal the entire preview button, capture before and after a single tap, and distinguish missing and unreachable controls. Verify the response form and the absence of saving actions before entering trial values.
+- Require all 563 ordinary methods, 23 UI methods and 141 screenshots per size. See the [paired matrix](SIMULATOR_MATRIX.md).
+
 ## Follow-up to e5890cd
 
 Both reviewers accepted the P38 and P41 source changes. Native evidence is still required for each size.

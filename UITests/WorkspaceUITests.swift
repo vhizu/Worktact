@@ -119,6 +119,37 @@ struct WorkspaceViewport {
         }
     }
 
+    func openPreview(before: () -> Void = {}, after: () -> Void = {},
+                     file: StaticString = #filePath, line: UInt = #line) {
+        let open = app.buttons["forms.template.preview"].firstMatch
+        reveal(open, up: true, centered: true, fieldEditor: true, requireEnabled: true, file: file, line: line)
+        let cancel = app.buttons["editor.cancel"].firstMatch
+        let top = max(bounds.minY + 100, cancel.exists ? cancel.frame.maxY + 12 : bounds.minY + 100)
+        let bottom = bounds.maxY - 40
+        for _ in 0..<10 {
+            let frame = open.frame
+            if frame.minY >= top, frame.maxY <= bottom, open.isHittable { break }
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.52))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: frame.minY < top ? 0.66 : 0.38))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.15)
+        }
+        before()
+        let target = open.frame
+        XCTAssertTrue(target.minY >= top && target.maxY <= bottom && target.height >= 44 &&
+                      open.isEnabled && open.isHittable, "check-preview-control", file: file, line: line)
+        open.tap()
+        let close = app.buttons["forms.preview.close"].firstMatch
+        let present = close.waitForExistence(timeout: 12)
+        after()
+        XCTAssertTrue(present, "check-preview-present", file: file, line: line)
+        XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "check-preview-reachable", file: file, line: line)
+        XCTAssertTrue(close.isEnabled, file: file, line: line)
+        let check = app.buttons["forms.check"].firstMatch
+        reveal(check, fieldEditor: true, requireEnabled: true, file: file, line: line)
+        XCTAssertTrue(check.isHittable, file: file, line: line)
+    }
+
     func waitForValue(_ text: String, in field: XCUIElement) {
         // A text view may commit its accessibility value a frame after insertion.
         // Observe the original field without tapping or typing the value twice.
@@ -335,8 +366,8 @@ private final class WorkspaceJourney {
         XCTAssertFalse(entrySave.isEnabled)
         let weight = app.textFields["Weight"].firstMatch
         let batch = app.textFields["Batch"].firstMatch
-        reveal(weight)
-        type("-0,259", into: weight, evidence: "wsInvalidWeight")
+        reveal(weight, centered: true)
+        type("-0,259", into: weight, evidence: "wsInvalidWeight", beforeCheck: "wsWeightTyped")
         let precision = precisionWarning
         reveal(precision, inspect: true)
         capture("wsPrecision")
@@ -352,6 +383,7 @@ private final class WorkspaceJourney {
         print("Worktact step WorkspaceUITests.swift:\(#line)")
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "check-keyboard")
         weight.typeText(XCUIKeyboardKey.delete.rawValue)
+        viewport.waitForValue("-0,25", in: weight)
         XCTAssertEqual(weight.value as? String, "-0,25")
         let done = viewport.keyboardDone()
         visible(done)
@@ -463,8 +495,7 @@ private final class WorkspaceJourney {
         XCTAssertLessThan(count.frame.minY, code.frame.minY)
         capture("wsStructure")
 
-        tap(button("forms.template.preview"), towardTop: true)
-        visible(button("forms.preview.close"))
+        viewport.openPreview(before: { capture("wsPreviewControl") }, after: { capture("wsPreviewSheet") })
         XCTAssertFalse(save.exists && save.isHittable)
         XCTAssertFalse(entrySave.exists)
         XCTAssertFalse(fieldSave.exists)

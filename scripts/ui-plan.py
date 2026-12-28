@@ -46,6 +46,7 @@ SCREENS = {
     ).split(),
     'journal': (
         'wsTemplates wsTemplateName wsFields wsStructure wsTrial wsEmpty wsTyping'
+        ' wsPreviewControl wsPreviewSheet wsWeightTyped'
         ' wsFieldEditorKeyboard wsFieldReady wsInvalidWeight wsPrecision'
         ' wsBinding wsRevision wsDone wsOld wsFilter wsExport'
         ' wsRepeat wsIncompatible wsToday wsSigned wsTransfer wsTransferred'

@@ -164,8 +164,7 @@ private struct FieldEditor {
     }
 
     func preview() {
-        tap("forms.template.preview", up: true)
-        XCTAssertTrue(button("forms.preview.close").waitForExistence(timeout: 8))
+        viewport.openPreview()
         let save = button("editor.save")
         XCTAssertFalse(save.exists && save.isHittable)
         XCTAssertFalse(entrySave.exists)
