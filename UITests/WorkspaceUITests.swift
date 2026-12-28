@@ -1,5 +1,116 @@
 import XCTest
 
+/// The app is portrait only. Cache screen geometry, never the contents of a
+/// form or a reference to a recycled cell. Both field and journal tests use
+/// the same protections against the tab bar, modal menus and lazy rows.
+@MainActor
+struct WorkspaceViewport {
+    let app: XCUIApplication
+    let bounds: CGRect
+
+    init(_ app: XCUIApplication) {
+        self.app = app
+        bounds = app.frame
+    }
+
+    func visible(_ action: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        guard action.exists || action.waitForExistence(timeout: 10) else {
+            XCTFail("check-reveal", file: file, line: line)
+            return
+        }
+        XCTAssertTrue(action.isHittable || action.wait(for: \.isHittable, toEqual: true, timeout: 8),
+                      "check-reveal", file: file, line: line)
+    }
+
+    // Dragging behind a toolbar, menu or confirmation dialog can close the
+    // presentation. Wait for the intended action, then perform a real tap.
+    func command(_ action: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        visible(action, file: file, line: line)
+        XCTAssertTrue(action.isEnabled || action.wait(for: \.isEnabled, toEqual: true, timeout: 8),
+                      file: file, line: line)
+        action.tap()
+    }
+
+    func reveal(_ item: XCUIElement, up: Bool = false, inspect: Bool = false, centered: Bool = false,
+                fieldEditor: Bool = false, requireEnabled: Bool = false,
+                file: StaticString = #filePath, line: UInt = #line) {
+        let inset = bounds.height * 0.14
+        let viewport = bounds.insetBy(dx: 0, dy: inset)
+        var earlier = up
+        var missing = 0
+        for attempt in 0...16 {
+            if item.exists || (attempt == 0 && item.waitForExistence(timeout: 1)) {
+                // A row may have been recycled since the existence query.
+                // Re-query in place instead of acting on stale geometry.
+                guard let snapshot = try? item.snapshot() else {
+                    if attempt < 16 { RunLoop.current.run(until: Date.now.addingTimeInterval(0.1)) }
+                    continue
+                }
+                let frame = snapshot.frame
+                if !frame.isEmpty {
+                    missing = 0
+                    earlier = frame.midY < bounds.midY
+                    let safe = !fieldEditor || (frame.midY >= viewport.minY && frame.midY < bounds.maxY - 38)
+                    if safe && inspect {
+                        // Includes disabled actions, labels and warning text.
+                        if frame.intersection(viewport).height >= min(32, frame.height),
+                           !fieldEditor || unobstructed(frame) { return }
+                    } else if safe && (!centered || viewport.contains(CGPoint(x: frame.midX, y: frame.midY))),
+                              item.isHittable, unobstructed(frame) {
+                        if requireEnabled {
+                            XCTAssertTrue(snapshot.isEnabled || item.wait(for: \.isEnabled, toEqual: true, timeout: 8),
+                                          file: file, line: line)
+                        }
+                        return
+                    }
+                } else {
+                    missing += 1
+                }
+            } else {
+                missing += 1
+            }
+            // With no cell in the accessibility tree there is no direction
+            // information. A sheet may restore a different scroll position
+            // after typing or closing a nested editor. Search both ways.
+            if missing == 8 { earlier.toggle() }
+            guard attempt < 16 else { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: earlier ? 0.30 : 0.70))
+            let end = start.withOffset(CGVector(dx: 0, dy: bounds.height * (earlier ? 0.4 : -0.4)))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.15)
+        }
+        let source = fieldEditor ? "WorkspaceFieldUITests.swift" : "WorkspaceUITests.swift"
+        XCTFail("check-reveal \(source):\(line)", file: file, line: line)
+    }
+
+    private func unobstructed(_ frame: CGRect) -> Bool {
+        if frame.midY < bounds.maxY - 125 || app.buttons["editor.cancel"].firstMatch.exists { return true }
+        let bar = app.tabBars.firstMatch
+        return !bar.exists || frame.midY <= bar.frame.minY - 8
+    }
+
+    func section(_ name: String, up: Bool, fieldEditor: Bool = false,
+                 file: StaticString = #filePath, line: UInt = #line) {
+        let selector = app.descendants(matching: .any).matching(identifier: "workspace.tabs").firstMatch
+        reveal(selector, up: up, inspect: true, fieldEditor: fieldEditor, file: file, line: line)
+        if app.segmentedControls.firstMatch.exists {
+            let segment = app.segmentedControls.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+            command(segment, file: file, line: line)
+        } else {
+            command(app.buttons["workspace.tabs"].firstMatch, file: file, line: line)
+            command(app.buttons[name].firstMatch, file: file, line: line)
+        }
+    }
+
+    func input(_ id: String?, label: String) -> XCUIElement {
+        let match = id.map { NSPredicate(format: "identifier == %@ OR label == %@", $0, label) }
+            ?? NSPredicate(format: "label == %@", label)
+        let text = NSPredicate(format: "elementType == %d OR elementType == %d",
+                               XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
+        let query = NSCompoundPredicate(andPredicateWithSubpredicates: [match, text])
+        return app.descendants(matching: .any).matching(query).firstMatch
+    }
+}
+
 /// The host supplies one isolated synthetic profile and the same database on relaunch.
 final class TodayTransferUITests: XCTestCase {
     @MainActor
@@ -10,7 +121,8 @@ final class TodayTransferUITests: XCTestCase {
                                "-JournalScenario", "-TransferScenario", "-AppleLanguages", "(ru)",
                                "-AppleLocale", "ru_RU"]
         app.launch()
-        XCTAssertTrue(app.buttons["shift.break.start"].firstMatch.waitForExistence(timeout: 25))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "check-foreground")
+        XCTAssertTrue(app.buttons["shift.break.start"].firstMatch.waitForExistence(timeout: 25), "check-work-active")
         let flow = WorkspaceJourney(app: app, test: self)
         try flow.enterFromToday()
         try openWorkspace(app, restarting: true)
@@ -55,8 +167,8 @@ final class WorkspaceUITests: XCTestCase {
     func testWorkspaceWorkflow() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        let flow = WorkspaceJourney(app: app, test: self)
         try openWorkspace(app, restarting: false)
+        let flow = WorkspaceJourney(app: app, test: self)
         let original = try scenario(app)
         try flow.buildAndPreview()
         flow.enterRecord(count: "0", code: "Q52", underTimer: true)
@@ -84,12 +196,14 @@ final class WorkspaceUITests: XCTestCase {
 @MainActor
 private final class WorkspaceJourney {
     private let app: XCUIApplication
+    private let viewport: WorkspaceViewport
     private unowned let test: XCTestCase
     private var countID = ""
     private var codeID = ""
 
     init(app: XCUIApplication, test: XCTestCase) {
         self.app = app
+        viewport = WorkspaceViewport(app)
         self.test = test
     }
 
@@ -108,9 +222,7 @@ private final class WorkspaceJourney {
             tap(button("workspace.new"), towardTop: true)
             enter(input("workspace.record.title", label: "Заголовок"), "Inspection")
             tap(button("workspace.record.objectMode"))
-            let mode = button("Из справочника")
-            visible(mode)
-            mode.tap()
+            command(button("Из справочника"))
             tap(button("workspace.record.object"))
             let selected = button("Bench · " + code)
             visible(selected)
@@ -172,9 +284,15 @@ private final class WorkspaceJourney {
         let shortcut = button("today.entry.template")
         reveal(shortcut, centered: true)
         capture("wsToday")
-        tap(shortcut)
-        tap(button("Balance"))
-        XCTAssertTrue(button("forms.check").waitForExistence(timeout: 10))
+        XCTAssertTrue(shortcut.isEnabled)
+        shortcut.tap()
+        command(button("Balance"))
+        // Two modal transitions follow navigation. On SE the first form
+        // action can be below the profile and version rows.
+        let check = button("forms.check")
+        print("Worktact step WorkspaceUITests.swift:\(#line)")
+        if !check.waitForExistence(timeout: 10) { reveal(check) }
+        XCTAssertTrue(check.exists, "check-module-open")
         XCTAssertFalse(save.isEnabled)
         let weight = app.textFields["Weight"].firstMatch
         let batch = app.textFields["Batch"].firstMatch
@@ -184,22 +302,31 @@ private final class WorkspaceJourney {
         // required fields have an answer.
         XCTAssertFalse(save.isEnabled)
         reveal(weight, towardTop: true, centered: true)
-        weight.tap()
+        // Place the insertion point after the extra digit, even when a
+        // large text size puts the field's centre inside the number.
+        weight.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 8))
+        print("Worktact step WorkspaceUITests.swift:\(#line)")
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "check-keyboard")
         weight.typeText(XCUIKeyboardKey.delete.rawValue)
         XCTAssertEqual(weight.value as? String, "-0,25")
-        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        print("Worktact step WorkspaceUITests.swift:\(#line)")
+        XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-ready")
         let done = button("editor.keyboard.done")
         visible(done)
-        XCTAssertTrue(weight.isHittable)
-        XCTAssertLessThanOrEqual(weight.frame.maxY, min(done.frame.minY, keyboard.frame.minY))
+        let edge = min(done.frame.minY, keyboard.frame.minY)
+        let deadline = Date.now.addingTimeInterval(6)
+        while weight.frame.maxY > edge && Date.now < deadline {
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
+        }
+        XCTAssertTrue(weight.isHittable, "check-focus")
+        XCTAssertLessThanOrEqual(weight.frame.maxY, edge, "check-clearance")
         capture("wsSigned")
         done.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
-        tap(save)
+        command(save)
         let shift = button("workspace.record.shift")
-        visible(shift)
+        reveal(shift)
         let selected = shift.label + " " + (shift.value as? String ?? "")
         XCTAssertFalse(selected.contains("Вне смены") || selected.contains("Исходная смена"))
         XCTAssertTrue(selected.contains(where: \.isNumber))
@@ -230,8 +357,7 @@ private final class WorkspaceJourney {
         XCTAssertFalse(consent.isEnabled)
         XCTAssertFalse(save.isEnabled)
         let batch = app.textFields["Batch"].firstMatch
-        reveal(batch, towardTop: true)
-        enter(batch, "A03")
+        enter(batch, "A03", towardTop: true)
         XCTAssertFalse(save.isEnabled)
         toggle(consent)
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
@@ -272,7 +398,7 @@ private final class WorkspaceJourney {
         XCTAssertNotEqual(codeID, countID)
         XCTAssertLessThan(code.frame.minY, count.frame.minY)
         tap(button("forms.template.move." + countID))
-        tap(button("Выше"))
+        command(button("Выше"))
         reveal(code)
         XCTAssertTrue(count.exists)
         XCTAssertLessThan(count.frame.minY, code.frame.minY)
@@ -286,8 +412,8 @@ private final class WorkspaceJourney {
         reveal(trial)
         XCTAssertEqual(trial.value as? String, "997")
         capture("wsTrial")
-        tap(button("forms.preview.close"))
-        tap(button("Закрыть без записи"))
+        command(button("forms.preview.close"))
+        command(button("Закрыть без записи"))
         XCTAssertTrue(button("forms.preview.close").waitForNonExistence(timeout: 8))
         commitOuter()
         reveal(button("workspace.template.fill"))
@@ -304,14 +430,14 @@ private final class WorkspaceJourney {
     private func addField(_ name: String, number: Bool) {
         tap(button("forms.template.add"))
         let title = input("forms.field.name", label: "Название поля")
-        visible(title)
+        reveal(title)
         XCTAssertFalse(save.isEnabled)
-        enter(title, name)
+        type(name, into: title)
         if number {
             chooseNumber()
             toggle(app.switches["Обязательное поле"].firstMatch)
         }
-        tap(save)
+        command(save)
         XCTAssertTrue(title.waitForNonExistence(timeout: 8))
         reveal(button("forms.template.add"), towardTop: true)
     }
@@ -330,7 +456,7 @@ private final class WorkspaceJourney {
         let quantity = answer(countID, "Count")
         reveal(quantity)
         XCTAssertNotEqual(quantity.value as? String, "997")
-        enter(quantity, count)
+        type(count, into: quantity)
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         let value = answer(codeID, "Code")
         if underTimer {
@@ -357,9 +483,9 @@ private final class WorkspaceJourney {
         } else {
             enter(value, code)
         }
-        tap(save)
+        command(save)
         let shift = button("workspace.record.shift")
-        visible(shift)
+        reveal(shift)
         let selected = shift.label + " " + (shift.value as? String ?? "")
         XCTAssertFalse(selected.contains("Вне смены"))
         XCTAssertFalse(selected.contains("Исходная смена"))
@@ -377,9 +503,8 @@ private final class WorkspaceJourney {
         XCTAssertFalse(save.isEnabled)
         // Reusing this ID with a numeric type must not reinterpret the text in v1.
         tap(button("forms.template.field." + codeID))
-        visible(button("forms.field.type"))
         chooseNumber()
-        tap(save)
+        command(save)
         XCTAssertTrue(button("forms.field.type").waitForNonExistence(timeout: 8))
         let version = app.descendants(matching: .any).matching(NSPredicate(
             format: "label CONTAINS %@", "Изменения создадут новую версию"
@@ -437,7 +562,7 @@ private final class WorkspaceJourney {
         reveal(code)
         XCTAssertEqual(code.value as? String, "Q52")
         capture("wsOld")
-        tap(cancel)
+        command(cancel)
         reveal(button("workspace.record.form"))
         // Code changed from text to number. A separate transfer may
         // inspect the original but must never silently coerce Q52.
@@ -450,9 +575,9 @@ private final class WorkspaceJourney {
         let preserved = app.staticTexts["Q52"].firstMatch
         reveal(preserved, inspect: true)
         capture("wsIncompatible")
-        tap(cancel)
+        command(cancel)
         reveal(button("workspace.record.form"), towardTop: true)
-        tap(cancel)
+        command(cancel)
         waitForOuterDismissal()
     }
 
@@ -473,7 +598,7 @@ private final class WorkspaceJourney {
         XCTAssertTrue(prepared.isEnabled)
         capture("wsExport")
         // Stop at the app's confirmation. Never open a system save or share destination.
-        tap(button("Отмена"))
+        command(button("Отмена"))
         XCTAssertTrue(prepared.waitForNonExistence(timeout: 8))
         reveal(button("workspace.export"))
     }
@@ -487,12 +612,12 @@ private final class WorkspaceJourney {
         XCTAssertEqual(item.value as? String, "1")
         XCTAssertFalse(item.isEnabled)
         reveal(button("workspace.run.reopen"))
-        tap(cancel)
+        command(cancel)
         waitForOuterDismissal()
         startRun()
         capture("wsRepeat")
-        tap(cancel)
-        tap(button("Не сохранять"))
+        command(cancel)
+        command(button("Не сохранять"))
         waitForOuterDismissal()
         reveal(button("workspace.run.open"), towardTop: true)
         XCTAssertEqual(app.buttons.matching(identifier: "workspace.run.open").count, 1)
@@ -509,10 +634,7 @@ private final class WorkspaceJourney {
     }
 
     private func input(_ id: String, label: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(
-            format: "(identifier == %@ OR label == %@) AND (elementType == %d OR elementType == %d)",
-            id, label, XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
-        )).firstMatch
+        viewport.input(id, label: label)
     }
 
     private func answer(_ id: String, _ label: String) -> XCUIElement {
@@ -539,30 +661,23 @@ private final class WorkspaceJourney {
         rows.matching(NSPredicate(format: "label CONTAINS %@", value)).firstMatch
     }
 
-    private func section(_ name: String, towardTop: Bool = true) {
-        let control = app.descendants(matching: .any).matching(identifier: "workspace.tabs").firstMatch
-        reveal(control, towardTop: towardTop, inspect: true)
-        if app.segmentedControls.firstMatch.exists {
-            tap(app.segmentedControls.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch)
-        } else {
-            // The large Dynamic Type layout presents the sections as a menu.
-            tap(button("workspace.tabs"))
-            let action = button(name)
-            visible(action)
-            action.tap()
-        }
+    private func section(_ name: String, towardTop: Bool = true, line: UInt = #line) {
+        print("Worktact step WorkspaceUITests.swift:\(line)")
+        viewport.section(name, up: towardTop, line: line)
     }
 
-    private func enter(_ field: XCUIElement, _ text: String) {
-        reveal(field)
+    private func enter(_ field: XCUIElement, _ text: String, towardTop: Bool = false, line: UInt = #line) {
+        reveal(field, towardTop: towardTop, line: line)
+        type(text, into: field)
+    }
+
+    private func type(_ text: String, into field: XCUIElement) {
         field.tap()
         field.typeText(text)
         XCTAssertEqual(field.value as? String, text)
         let keyboard = app.keyboards.firstMatch
         if keyboard.exists {
-            let done = button("editor.keyboard.done", label: "Скрыть клавиатуру")
-            visible(done)
-            done.tap()
+            command(button("editor.keyboard.done", label: "Скрыть клавиатуру"))
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
         }
     }
@@ -575,7 +690,7 @@ private final class WorkspaceJourney {
     }
 
     private func commitOuter() {
-        tap(save)
+        command(save)
         waitForOuterDismissal()
     }
 
@@ -585,14 +700,19 @@ private final class WorkspaceJourney {
     }
 
     private func visible(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: 10), file: file, line: line)
-        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 8), file: file, line: line)
+        print("Worktact step WorkspaceUITests.swift:\(line)")
+        viewport.visible(element, file: file, line: line)
+    }
+
+    private func command(_ action: XCUIElement, line: UInt = #line) {
+        print("Worktact step WorkspaceUITests.swift:\(line)")
+        viewport.command(action, line: line)
     }
 
     private func tap(_ element: XCUIElement, towardTop: Bool = false,
                      file: StaticString = #filePath, line: UInt = #line) {
-        reveal(element, towardTop: towardTop, file: file, line: line)
-        XCTAssertTrue(element.wait(for: \.isEnabled, toEqual: true, timeout: 8), file: file, line: line)
+        print("Worktact step WorkspaceUITests.swift:\(line)")
+        viewport.reveal(element, up: towardTop, requireEnabled: true, file: file, line: line)
         element.tap()
     }
 
@@ -600,33 +720,7 @@ private final class WorkspaceJourney {
                         centered: Bool = false,
                         file: StaticString = #filePath, line: UInt = #line) {
         print("Worktact step WorkspaceUITests.swift:\(line)")
-        // Short drags keep adjacent large Dynamic Type rows in view on the SE.
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.34))
-        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.68))
-        let bounds = app.frame
-        let middle = bounds.midY
-        let viewport = bounds.insetBy(dx: 0, dy: bounds.height * 0.14)
-        // Allow for menu presentation and asynchronous reads before dragging a list.
-        if !element.exists { _ = element.waitForExistence(timeout: 1) }
-        for _ in 0..<12 {
-            let present = element.exists
-            let frame = present ? element.frame : .zero
-            if present && !inspect && element.isHittable &&
-                (!centered || viewport.contains(CGPoint(x: frame.midX, y: frame.midY))) {
-                if frame.midY < bounds.maxY - 125 || cancel.exists { return }
-                let tabs = app.tabBars.firstMatch
-                if !tabs.exists || frame.midY <= tabs.frame.minY - 8 { return }
-            }
-            // A disabled action must be visible but cannot be required to take a tap.
-            if inspect && !frame.isEmpty && frame.intersection(viewport).height >= min(32, frame.height) {
-                return
-            }
-            let above = frame.isEmpty ? towardTop : frame.midY < middle
-            let start = above ? top : bottom
-            start.press(forDuration: 0.05, thenDragTo: above ? bottom : top,
-                        withVelocity: .slow, thenHoldForDuration: 0.15)
-        }
-        XCTFail("check-reveal WorkspaceUITests.swift:\(line)", file: file, line: line)
+        viewport.reveal(element, up: towardTop, inspect: inspect, centered: centered, file: file, line: line)
     }
 
     private func capture(_ name: String) {

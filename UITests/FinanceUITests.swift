@@ -272,11 +272,19 @@ final class FinanceCalendarUITests: XCTestCase {
 }
 
 @MainActor
-private struct FinanceFlow {
+private final class FinanceFlow {
     let app: XCUIApplication
-    let test: XCTestCase
+    private unowned let test: XCTestCase
+    private let bounds: CGRect
+    private var editing = false
     var save: XCUIElement { app.buttons["editor.save"].firstMatch }
     private var cancel: XCUIElement { app.buttons["editor.cancel"].firstMatch }
+
+    init(app: XCUIApplication, test: XCTestCase) {
+        self.app = app
+        self.test = test
+        bounds = app.frame
+    }
 
     func capture(_ name: String) {
         let image = XCTAttachment(data: app.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
@@ -294,88 +302,147 @@ private struct FinanceFlow {
         return app.descendants(matching: .any).matching(match).firstMatch
     }
 
-    // Large text on SE can put several viewports between the editor's sections.
-    // Move by less than a viewport and correct direction when a real frame appears.
+    // Keep the row's label, value and geometry from the same AX transaction.
+    // Never reuse a snapshot across a tap, a drag or an editor transition.
+    private struct Reading {
+        let frame: CGRect
+        let text: String
+        let value: String?
+        let enabled: Bool
+        let identifier: String
+
+        @MainActor init?(_ element: XCUIElement) {
+            guard element.exists, let row = try? element.snapshot() else { return nil }
+            frame = row.frame
+            let current = row.value as? String
+            value = current
+            text = row.label + " " + (current ?? "")
+            enabled = row.isEnabled
+            identifier = row.identifier
+        }
+    }
+
+    // A lazy Form may not have materialized the requested row. Compare visible
+    // landmarks only when the initial drags did not find it. Never log UI text.
+    private func landmarks() -> [String] {
+        guard let screen = try? app.snapshot() else { return [] }
+        var pending = screen.children
+        var visible = [String]()
+        while let element = pending.popLast() {
+            pending.append(contentsOf: element.children)
+            let rect = element.frame
+            guard !rect.isEmpty, bounds.contains(CGPoint(x: rect.midX, y: rect.midY)),
+                  rect.midY > bounds.minY + 90, rect.midY < bounds.maxY - 110,
+                  !element.label.isEmpty || !element.identifier.isEmpty else { continue }
+            visible.append("\(rect.midY.rounded()) \(element.identifier) \(element.label)")
+        }
+        return visible
+    }
+
+    @discardableResult
     private func reveal(_ element: XCUIElement, up: Bool = false,
-                        file: StaticString = #filePath, line: UInt = #line) {
+                        file: StaticString = #filePath, line: UInt = #line) -> Reading? {
         print("Worktact step FinanceUITests.swift:\(line)")
-        let bounds = app.frame
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.30))
-        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.73))
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.23))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.78))
         var earlier = up
+        var previous = [String]()
+        var turned = false
         for attempt in 0..<40 {
-            if element.exists {
-                let rect = element.frame
-                if !rect.isEmpty {
-                    if rect.midY >= bounds.minY + 86, rect.midY < bounds.maxY - 36, element.isHittable {
-                        // iOS can report a row as hittable when only a narrow
-                        // edge is above the floating tab bar.
-                        if rect.midY < bounds.maxY - 125 || cancel.exists { return }
-                        let tabs = app.tabBars.firstMatch
-                        if !tabs.exists || rect.midY <= tabs.frame.minY - 8 { return }
-                    }
-                    earlier = rect.midY < bounds.midY
+            if let row = Reading(element), !row.frame.isEmpty {
+                let y = row.frame.midY
+                if y >= bounds.minY + 86, y < bounds.maxY - 36, element.isHittable {
+                    // Hittable can mean only the top edge cleared the floating tab bar.
+                    if editing || y < bounds.maxY - 125 { return row }
+                    let tabs = app.tabBars.firstMatch
+                    if !tabs.exists || y <= tabs.frame.minY - 8 { return row }
                 }
-            } else if attempt == 20 {
-                // A newly inserted section can move the list anchor across the requested row.
-                earlier.toggle()
+                earlier = y < bounds.midY
+                previous.removeAll()
+            } else if !turned && (attempt == 20 || (attempt > 0 && attempt.isMultiple(of: 3))) {
+                let current = landmarks()
+                if attempt == 20 || (!current.isEmpty && current == previous) {
+                    // A newly expanded section may leave the insertion above
+                    // the viewport. Reverse at the edge instead of dragging
+                    // against the same end of the form twenty times.
+                    earlier.toggle()
+                    turned = true
+                } else {
+                    previous = current
+                }
             }
             let start = earlier ? top : bottom
             start.press(forDuration: 0.05, thenDragTo: earlier ? bottom : top,
-                        withVelocity: .slow, thenHoldForDuration: 0.15)
+                        withVelocity: .fast, thenHoldForDuration: 0.2)
         }
         XCTFail("check-reveal FinanceUITests.swift:\(line)", file: file, line: line)
+        return nil
     }
 
     private func press(_ control: XCUIElement, up: Bool = false, line: UInt = #line) {
-        reveal(control, up: up, line: line)
-        XCTAssertTrue(control.wait(for: \.isEnabled, toEqual: true, timeout: 10), line: line)
+        guard let row = reveal(control, up: up, line: line) else { return }
+        if !row.enabled {
+            XCTAssertTrue(control.wait(for: \.isEnabled, toEqual: true, timeout: 10), line: line)
+        }
         control.tap()
     }
 
     func tap(_ key: String, up: Bool = false, line: UInt = #line) { press(item(key), up: up, line: line) }
     func tapButton(_ title: String, up: Bool = false, line: UInt = #line) { press(app.buttons[title].firstMatch, up: up, line: line) }
     func tapLabel(_ title: String, line: UInt = #line) { press(label(title), line: line) }
-    func findLabel(_ title: String, containing: Bool = false) { reveal(label(title, containing: containing)) }
+    func findLabel(_ title: String, containing: Bool = false, line: UInt = #line) {
+        reveal(label(title, containing: containing), line: line)
+    }
 
-    func dialog(_ title: String) {
-        let action = app.buttons[title].firstMatch
-        XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        action.tap()
+    private func select(_ option: XCUIElement, line: UInt) {
+        XCTAssertTrue(option.waitForExistence(timeout: 8), "FinanceUITests.swift:\(line)", line: line)
+        XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 8), "FinanceUITests.swift:\(line)", line: line)
+        option.tap()
+    }
+
+    func dialog(_ title: String, line: UInt = #line) {
+        select(app.buttons[title].firstMatch, line: line)
     }
 
     func choose(_ control: String, _ option: String, up: Bool = false, line: UInt = #line) {
-        if control == "pay.system" {
+        switch control {
+        case "pay.system":
             tapButton(control, up: up, line: line)
-        } else {
+        case "pay.rounding.mode", "pay.rounding.scale":
+            // SwiftUI exposes a menu picker either by its identifier or by
+            // its localized button title followed by the current selection.
+            let title = control == "pay.rounding.mode" ? "Способ" : "Знаков после запятой"
+            let match = NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@",
+                                    control, title, title + ",")
+            let picker = app.descendants(matching: .any).matching(match).firstMatch
+            press(picker, up: up, line: line)
+        default:
             tap(control, up: up, line: line)
         }
-        let target = label(option)
-        XCTAssertTrue(target.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        target.tap()
+        select(label(option), line: line)
     }
 
-    func add(_ title: String, _ kind: String) {
-        tapButton(title)
-        dialog(kind)
+    func add(_ title: String, _ kind: String, line: UInt = #line) {
+        tapButton(title, line: line)
+        dialog(kind, line: line)
     }
 
     func turnOn(_ key: String, line: UInt = #line) {
         toggle(key, enabled: true, up: false, line: line)
     }
 
-    func setRule(enabled: Bool) {
+    func setRule(enabled: Bool, line: UInt = #line) {
         // Only the expanded supplemental component has this switch.
-        toggle("Применять правило", enabled: enabled, up: true)
+        toggle("Применять правило", enabled: enabled, up: true, line: line)
     }
 
-    private func toggle(_ key: String, enabled: Bool, up: Bool, line: UInt = #line) {
+    private func toggle(_ key: String, enabled: Bool, up: Bool, line: UInt) {
         let toggle = app.switches[key].firstMatch
-        reveal(toggle, up: up, line: line)
-        XCTAssertTrue(toggle.isEnabled)
-        XCTAssertEqual(toggle.value as? String, enabled ? "0" : "1")
+        guard let row = reveal(toggle, up: up, line: line) else { return }
+        XCTAssertTrue(row.enabled, line: line)
+        XCTAssertEqual(row.value, enabled ? "0" : "1", line: line)
         toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.5)).tap()
-        XCTAssertTrue(until { toggle.exists && toggle.value as? String == (enabled ? "1" : "0") })
+        XCTAssertTrue(until { toggle.exists && toggle.value as? String == (enabled ? "1" : "0") }, line: line)
     }
 
     func enter(_ text: String, id: String, line: UInt = #line) {
@@ -400,7 +467,7 @@ private struct FinanceFlow {
             done.tap()
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 8))
         }
-        XCTAssertEqual(field.value as? String, text)
+        XCTAssertEqual(field.value as? String, text, line: line)
     }
 
     func open(_ action: String, trial: Bool = false, fromTotals: Bool = false, line: UInt = #line) {
@@ -408,6 +475,7 @@ private struct FinanceFlow {
         let up = !fromTotals && (action == "pay.rules" || action == "pay.period")
         tapButton(action, up: up, line: line)
         XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        editing = true
         if trial {
             XCTAssertFalse(save.exists)
         } else {
@@ -416,30 +484,27 @@ private struct FinanceFlow {
         }
     }
 
-    func openPlanned(_ prefix: String) throws -> UUID {
-        tap("pay.future")
+    func openPlanned(_ prefix: String, line: UInt = #line) throws -> UUID {
+        tap("pay.future", line: line)
         let action = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
-        reveal(action)
-        let id = try XCTUnwrap(UUID(uuidString: String(action.identifier.dropFirst(prefix.count))))
-        press(action)
+        let row = try XCTUnwrap(reveal(action, line: line))
+        let id = try XCTUnwrap(UUID(uuidString: String(row.identifier.dropFirst(prefix.count))))
+        if !row.enabled {
+            XCTAssertTrue(action.wait(for: \.isEnabled, toEqual: true, timeout: 10), line: line)
+        }
+        action.tap()
+        editing = true
         XCTAssertTrue(cancel.waitForExistence(timeout: 10))
         XCTAssertTrue(save.waitForExistence(timeout: 8))
         XCTAssertFalse(save.isEnabled)
         return id
     }
 
-    func expectUnknown(_ key: String) {
-        let node = item(key)
-        reveal(node)
-        XCTAssertTrue(until { node.exists && content(node).contains("Недостаточно данных") })
-        XCTAssertFalse(content(node).contains("RUB") || content(node).contains("₽"))
-    }
-
-    func base(_ name: String, rate: String, field: String, line: UInt = #line) {
+    func base(_ name: String, rate: String, field: String) {
         // The base editor is the only expanded component at this step.
         // Match the native multiline text control as in the keyboard test.
-        enter(name, label: "Название", line: line)
-        enter(rate, label: field, line: line)
+        enter(name, label: "Название")
+        enter(rate, label: field)
     }
 
     func rounding() {
@@ -450,8 +515,8 @@ private struct FinanceFlow {
 
     func confirmVersion(blocked: Bool = false, up: Bool = false) {
         let effective = item("pay.effective")
-        reveal(effective, up: up)
-        XCTAssertTrue(effective.isEnabled)
+        let date = reveal(effective, up: up)
+        XCTAssertTrue(date?.enabled == true)
         XCTAssertFalse(save.isEnabled)
         turnOn("pay.confirmEffective")
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: !blocked, timeout: 10))
@@ -462,15 +527,17 @@ private struct FinanceFlow {
         cancel.tap()
         dialog("Не сохранять")
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+        editing = false
     }
 
-    func commit(events: Int) {
+    func commit(events: Int, line: UInt = #line) {
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         XCTAssertTrue(save.isHittable)
         save.tap()
         // The Save button alone can vanish while the write is still in progress.
         XCTAssertTrue(cancel.waitForNonExistence(timeout: 15))
-        checkEvents(events)
+        editing = false
+        checkEvents(events, line: line)
     }
 
     private func until(_ ready: () -> Bool) -> Bool {
@@ -482,45 +549,55 @@ private struct FinanceFlow {
         return ready()
     }
 
-    private func content(_ node: XCUIElement) -> String {
-        node.label + " " + (node.value as? String ?? "")
+    private func check(_ node: XCUIElement, up: Bool, file: StaticString = #filePath, line: UInt,
+                       matches: (String) -> Bool) {
+        guard let first = reveal(node, up: up, file: file, line: line) else { return }
+        // Use the snapshot from reveal if the amount has already settled.
+        // A recalculation can update the label and value asynchronously.
+        let found = matches(first.text) || until {
+            guard let next = Reading(node) else { return false }
+            return matches(next.text)
+        }
+        XCTAssertTrue(found, "FinanceUITests.swift:\(line)", file: file, line: line)
     }
 
-    func checkEvents(_ count: Int, up: Bool = false) {
-        let node = item("pay.history.count")
-        reveal(node, up: up)
-        XCTAssertTrue(until { node.exists && content(node).filter(\.isNumber) == String(count) })
+    func checkEvents(_ count: Int, up: Bool = false, line: UInt = #line) {
+        check(item("pay.history.count"), up: up, line: line) {
+            $0.filter(\.isNumber) == String(count)
+        }
     }
 
-    func expectIncomplete() {
-        let node = item("pay.estimate.net")
-        reveal(node)
-        XCTAssertTrue(until { node.exists && content(node).contains("Неполные данные") })
-        XCTAssertFalse(content(node).contains("RUB"))
+    func expectUnknown(_ key: String, line: UInt = #line) {
+        check(item(key), up: false, line: line) {
+            $0.contains("Недостаточно данных") && !$0.contains("RUB") && !$0.contains("₽")
+        }
+    }
+
+    func expectIncomplete(line: UInt = #line) {
+        check(item("pay.estimate.net"), up: false, line: line) {
+            $0.contains("Неполные данные") && !$0.contains("RUB") && !$0.contains("₽")
+        }
     }
 
     func money(_ key: String, _ expected: String, up: Bool = false,
                file: StaticString = #filePath, line: UInt = #line) {
-        let node = item(key)
-        reveal(node, up: up, file: file, line: line)
         // Match the entire signed amount, including all digits and the currency.
         // PayCheck uses a fixed scale. The statement drops insignificant zeros.
-        XCTAssertTrue(until {
-            guard node.exists else { return false }
-            let text = content(node).filter { !$0.isWhitespace }
+        check(item(key), up: up, file: file, line: line) { value in
+            let text = value.filter { !$0.isWhitespace }
                 .replacingOccurrences(of: ",", with: ".")
                 .replacingOccurrences(of: "₽", with: "RUB")
             guard let range = text.range(of: #"[-+−]?[0-9]+(?:\.[0-9]+)?RUB"#, options: .regularExpression)
             else { return false }
             return String(text[range]) == expected + "RUB"
-        }, key, file: file, line: line)
+        }
     }
 
-    func checkSettlement(forecast: String, up: Bool) {
+    func checkSettlement(forecast: String, up: Bool, line: UInt = #line) {
         let amounts = [("pay.total.gross", "0"), ("pay.total.paid", "125.5"),
                        ("pay.total.overpaid", "125.5"), ("pay.total.forecast", forecast)]
         for (key, value) in up ? Array(amounts.reversed()) : amounts {
-            money(key, value, up: up)
+            money(key, value, up: up, line: line)
         }
     }
 
@@ -532,18 +609,17 @@ private struct FinanceFlow {
         return DateInterval(start: before, end: .now)
     }
 
-    func selectPeriod(anchored window: DateInterval) {
+    func selectPeriod(anchored window: DateInterval, line: UInt = #line) {
         let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: Locale(identifier: "ru_RU"),
                                      calendar: Calendar(identifier: .gregorian), timeZone: .gmt)
         // If the tap straddled midnight, exactly one UTC date can anchor this 30-day schedule.
         let choices = [window.start, window.end].map { start in
             start.formatted(style) + " – " + start.addingTimeInterval(29 * 86_400).formatted(style)
         }
-        tap("posting.period")
+        tap("posting.period", line: line)
         let current = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label IN %@", choices as NSArray)).firstMatch
-        XCTAssertTrue(current.wait(for: \.isHittable, toEqual: true, timeout: 8))
-        current.tap()
+        select(current, line: line)
     }
 
     func checkNote(_ note: String) {

@@ -6,7 +6,7 @@ private extension XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         try openWorkspace(app, restarting: false)
-        let editor = FieldEditor(app: app, test: self, screen: app.frame)
+        let editor = FieldEditor(viewport: WorkspaceViewport(app), test: self)
         editor.create()
         return editor
     }
@@ -29,7 +29,7 @@ final class WorkspaceTextFieldUITests: XCTestCase {
 
         let (gate, memo) = try ui.dragSecondAboveFirst("Gate", "Memo")
         ui.tap(memo)
-        ui.enter("2", in: ui.input("Название поля"), expected: "Memo2")
+        ui.enter("2", in: ui.input("Название поля", id: "forms.field.name"), expected: "Memo2")
         ui.saveField()
         ui.reveal(ui.button(memo))
         XCTAssertTrue(ui.button(memo).label.contains("Memo2"))
@@ -111,32 +111,26 @@ final class WorkspaceClockFieldUITests: XCTestCase {
 
 @MainActor
 private struct FieldEditor {
-    let app: XCUIApplication
+    let viewport: WorkspaceViewport
     let test: XCTestCase
-    let screen: CGRect
+    var app: XCUIApplication { viewport.app }
+    var screen: CGRect { viewport.bounds }
     var save: XCUIElement { button("editor.save") }
 
     func create() {
-        let tabs = app.descendants(matching: .any).matching(identifier: "workspace.tabs").firstMatch
-        reveal(tabs, inspect: true)
-        if app.segmentedControls.firstMatch.exists {
-            app.segmentedControls.buttons.matching(NSPredicate(format: "label == %@", "Шаблоны")).firstMatch.tap()
-        } else {
-            tap("workspace.tabs")
-            command("Шаблоны")
-        }
+        viewport.section("Шаблоны", up: false, fieldEditor: true)
         tap("workspace.template.create")
-        enter("Sample", in: input("Название шаблона"))
+        enter("Sample", in: input("Название шаблона", id: "forms.template.title"))
     }
 
     func add(_ name: String, type: String, required: Bool = false) {
         tap("forms.template.add")
-        enter(name, in: input("Название поля"))
+        enter(name, in: input("Название поля", id: "forms.field.name"))
         tap("forms.field.type")
         selectFieldKind(type, in: app)
         if required {
             let toggle = app.switches["Обязательное поле"].firstMatch
-            reveal(toggle)
+            reveal(toggle, centered: true)
             XCTAssertEqual(toggle.value as? String, "0")
             toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
             XCTAssertEqual(toggle.value as? String, "1")
@@ -146,7 +140,7 @@ private struct FieldEditor {
     func saveField() {
         command("editor.save")
         let kind = button("forms.field.type")
-        if kind.exists { XCTAssertTrue(kind.waitForNonExistence(timeout: 8)) }
+        XCTAssertTrue(kind.waitForNonExistence(timeout: 8))
     }
 
     func publishAndOpen() {
@@ -178,7 +172,11 @@ private struct FieldEditor {
         let menu = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
         reveal(menu, line: line)
         func check(_ expected: String) {
-            XCTAssertTrue((menu.label + " " + (menu.value as? String ?? "")).contains(expected), line: line)
+            guard let state = try? menu.snapshot() else {
+                XCTFail("check-reveal", line: line)
+                return
+            }
+            XCTAssertTrue((state.label + " " + (state.value as? String ?? "")).contains(expected), line: line)
         }
         if let initial { check(initial) }
         if let option {
@@ -223,7 +221,7 @@ private struct FieldEditor {
     func configureOptions() throws {
         XCTAssertFalse(save.isEnabled)
         let prefix = "forms.choice.name."
-        func addOption(excluding previous: String) throws -> XCUIElement {
+        func addOption(excluding previous: String) throws -> (XCUIElement, String) {
             tap("Добавить вариант")
             let field = app.textFields.matching(NSPredicate(
                 format: "identifier BEGINSWITH %@ AND identifier != %@", prefix, previous
@@ -231,11 +229,12 @@ private struct FieldEditor {
             reveal(field, up: true)
             let id = field.identifier
             _ = try XCTUnwrap(UUID(uuidString: String(id.dropFirst(prefix.count))))
-            return app.textFields[id].firstMatch
+            return (app.textFields[id].firstMatch, id)
         }
-        let first = try addOption(excluding: "")
-        enter("Q1", in: first)
-        let second = try addOption(excluding: first.identifier)
+        let (first, firstID) = try addOption(excluding: "")
+        type("Q1", in: first)
+        let (second, secondID) = try addOption(excluding: firstID)
+        XCTAssertNotEqual(firstID, secondID)
         second.tap()
         second.typeText("Q1")
         XCTAssertFalse(save.isEnabled)
@@ -245,7 +244,7 @@ private struct FieldEditor {
         XCTAssertEqual(second.value as? String, "Q2")
         XCTAssertTrue(save.isEnabled)
         XCTAssertLessThan(first.frame.midY, second.frame.midY)
-        let id = String(second.identifier.dropFirst(prefix.count))
+        let id = String(secondID.dropFirst(prefix.count))
         tap("Начальное значение")
         picker("Mode", choose: "Q2")
         tap("forms.choice.move." + id, up: true)
@@ -259,29 +258,27 @@ private struct FieldEditor {
     func dragSecondAboveFirst(_ a: String, _ b: String) throws -> (String, String) {
         tap("Изменить порядок")
         let prefix = "forms.template.field."
-        func row(_ name: String) throws -> XCUIElement {
+        func row(_ name: String) throws -> (XCUIElement, String) {
             let field = app.buttons.matching(NSPredicate(
                 format: "identifier BEGINSWITH %@ AND label CONTAINS %@", prefix, name
             )).firstMatch
             reveal(field)
             let id = field.identifier
             _ = try XCTUnwrap(UUID(uuidString: String(id.dropFirst(prefix.count))))
-            return button(id)
+            return (button(id), id)
         }
-        let first = try row(a)
-        let second = try row(b)
-        let aID = first.identifier
-        let bID = second.identifier
+        let (first, aID) = try row(a)
+        let (second, bID) = try row(b)
         XCTAssertNotEqual(aID, bID)
-        let upper = first.frame
-        let lower = second.frame
+        let upper = try first.snapshot().frame
+        let lower = try second.snapshot().frame
         XCTAssertLessThan(upper.midY, lower.midY)
         XCTAssertTrue(first.isHittable)
         let cell = app.cells.containing(.button, identifier: bID).firstMatch
         let handle = cell.buttons.matching(NSPredicate(format: "identifier != %@", bID)).firstMatch
         // SwiftUI can omit the native reorder grip from the accessibility tree.
         // In that case mirror the row's leading inset at the trailing edge.
-        let grip = handle.exists ? handle.frame : .zero
+        let grip = handle.exists ? try handle.snapshot().frame : .zero
         let x = grip.midX > lower.midX ? grip.midX : screen.maxX - (lower.minX - screen.minX) - 6
         let start = app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: x - screen.minX, dy: lower.midY - screen.minY))
@@ -297,18 +294,25 @@ private struct FieldEditor {
 
     func button(_ key: String) -> XCUIElement { app.buttons[key].firstMatch }
 
-    func input(_ name: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(
-            format: "label == %@ AND (elementType == %d OR elementType == %d)", name,
-            XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
-        )).firstMatch
+    func input(_ name: String, id: String? = nil) -> XCUIElement {
+        viewport.input(id, label: name)
     }
 
-    func enter(_ text: String, in field: XCUIElement, expected: String? = nil) {
-        reveal(field)
-        field.tap()
+    func enter(_ text: String, in field: XCUIElement, expected: String? = nil, line: UInt = #line) {
+        reveal(field, line: line)
+        type(text, in: field, expected: expected, line: line)
+    }
+
+    private func type(_ text: String, in field: XCUIElement, expected: String? = nil, line: UInt = #line) {
+        if expected != nil {
+            // Append to the existing label rather than replacing a character
+            // near the centre of a field at accessibility sizes.
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        } else {
+            field.tap()
+        }
         field.typeText(text)
-        XCTAssertEqual(field.value as? String, expected ?? text)
+        XCTAssertEqual(field.value as? String, expected ?? text, line: line)
         dismissKeyboard()
     }
 
@@ -328,12 +332,8 @@ private struct FieldEditor {
 
     // Never try scrolling behind a transient menu, alert or keyboard bar.
     func command(_ key: String, line: UInt = #line) {
-        let action = button(key)
-        if !action.exists || !action.isHittable {
-            XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 8), line: line)
-        }
-        if key == "editor.save" { XCTAssertTrue(action.isEnabled, line: line) }
-        action.tap()
+        print("Worktact step WorkspaceFieldUITests.swift:\(line)")
+        viewport.command(button(key), file: #filePath, line: line)
     }
 
     func tap(_ key: String, up: Bool = false, line: UInt = #line) {
@@ -342,32 +342,11 @@ private struct FieldEditor {
         action.tap()
     }
 
-    // Leave overlap between drags for accessibility-sized rows on the SE.
-    func reveal(_ item: XCUIElement, up: Bool = false, inspect: Bool = false, line: UInt = #line) {
+    func reveal(_ item: XCUIElement, up: Bool = false, inspect: Bool = false,
+                centered: Bool = false, line: UInt = #line) {
         print("Worktact step WorkspaceFieldUITests.swift:\(line)")
-        var earlier = up
-        for attempt in 0...16 {
-            if item.exists {
-                let frame = item.frame
-                if !frame.isEmpty {
-                    if frame.midY >= screen.minY + screen.height * 0.14, frame.midY < screen.maxY - 38,
-                       inspect || item.isHittable {
-                        if frame.midY < screen.maxY - 125 || button("editor.cancel").exists { return }
-                        let tabs = app.tabBars.firstMatch
-                        if !tabs.exists || frame.midY <= tabs.frame.minY - 8 { return }
-                    }
-                    earlier = frame.midY < screen.midY
-                }
-            } else if attempt == 8 {
-                earlier.toggle()
-            }
-            guard attempt < 16 else { break }
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: earlier ? 0.30 : 0.70))
-            let end = start.withOffset(CGVector(dx: 0, dy: screen.height * (earlier ? 0.4 : -0.4)))
-            start.press(forDuration: 0.05, thenDragTo: end,
-                        withVelocity: .default, thenHoldForDuration: 0.15)
-        }
-        XCTFail("check-reveal WorkspaceFieldUITests.swift:\(line)", line: line)
+        viewport.reveal(item, up: up, inspect: inspect, centered: centered, fieldEditor: true,
+                        file: #filePath, line: line)
     }
 
     func capture(_ name: String) {

@@ -14,15 +14,16 @@ func selectFieldKind(_ title: String, in app: XCUIApplication,
     let item = app.buttons[title].firstMatch
     for _ in 0..<6 {
         if item.exists && item.isHittable { item.tap(); return }
-        let visible = choices.indices.filter { index in
+        // Start in the middle. Lazy menus may expose only one end of the
+        // list. Do not fetch two AX snapshots for every row on every swipe.
+        let order = choices.indices.sorted { abs($0 - choices.count / 2) < abs($1 - choices.count / 2) }
+        guard let index = order.first(where: { index in
             let button = app.buttons[choices[index]].firstMatch
             return button.exists && button.isHittable
-        }
-        if visible.isEmpty {
+        }) else {
             RunLoop.current.run(until: Date.now.addingTimeInterval(0.25))
             continue
         }
-        let index = visible[visible.count / 2]
         let anchor = app.buttons[choices[index]].firstMatch
         if index == destination { anchor.tap(); return }
         if index < destination { anchor.swipeUp(velocity: .slow) }
@@ -56,26 +57,27 @@ func selectFieldKind(_ title: String, in app: XCUIApplication,
     tab.tap()
     let key = work ? "workspace.new" : "pay.rules"
     let loaded = app.buttons[key].firstMatch
-    if !work && restarting && !loaded.waitForExistence(timeout: 3) {
+    if loaded.waitForExistence(timeout: work || !restarting ? 25 : 5) { return }
+    if !work {
         // A saved calendar can put actions several viewports below the
         // overview. SwiftUI may not instantiate the button until we scroll.
-        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.29))
-        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.73))
+        let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.24))
+        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.79))
         for _ in 0..<24 {
             if loaded.exists { break }
-            lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .slow, thenHoldForDuration: 0.15)
+            lower.press(forDuration: 0.05, thenDragTo: upper, withVelocity: .default, thenHoldForDuration: 0.15)
         }
         // Restore the initial reading position for the settlement checks.
         XCTAssertTrue(loaded.exists, "check-module-open")
         let profile = app.buttons["profiles.menu"].firstMatch
         for _ in 0..<24 {
             if profile.exists && profile.isHittable { break }
-            upper.press(forDuration: 0.05, thenDragTo: lower, withVelocity: .slow, thenHoldForDuration: 0.15)
+            upper.press(forDuration: 0.05, thenDragTo: lower, withVelocity: .default, thenHoldForDuration: 0.15)
         }
         XCTAssertTrue(profile.isHittable, "check-profile-ready")
         return
     }
-    XCTAssertTrue(loaded.waitForExistence(timeout: 25), "check-module-open")
+    XCTFail("check-module-open")
 }
 
 extension XCTestCase {
