@@ -30,15 +30,28 @@ print(max(choices))')
   device=com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro
   compactDevice=com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation
   if [ "$suite" = Compact ]; then device="$compactDevice"; fi
+  # The keyboard is part of the clearance and editing assertions. Keep it
+  # visible even when the simulator host offers a hardware keyboard.
+  defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
   simulator=$(xcrun simctl create "Worktact-$suite" "$device" "$runtime")
   xcrun simctl boot "$simulator"
   echo "Building the simulator application and all test targets"
   xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
     -quiet build-for-testing
   xcrun simctl bootstatus "$simulator" >/dev/null
-  # Only the UI bundle opts into parallel classes. Xcode clones this
-  # destination, preserving one complete result bundle per device size.
-  workers=(-parallel-testing-worker-count 2)
+  # Never compete for AX snapshots with another clone on the same host.
+  group=$(python3 -I -B scripts/ui-plan.py group)
+  echo "UI group $group"
+  workers=(-parallel-testing-enabled NO)
+  compactSelection=(-only-testing:WorktactUITests)
+  if [ "$group" != all ]; then
+    python3 -I -B scripts/ui-plan.py filters >out/filters
+    if [ ! -s out/filters ]; then exit 2; fi
+    compactSelection=()
+    while IFS= read -r filter; do
+      compactSelection+=("$filter")
+    done <out/filters
+  fi
   outcome=0
   if [ "$suite" != Compact ]; then
     for attempt in 1 2; do
@@ -46,12 +59,13 @@ print(max(choices))')
       buildStatus=0
       reportStatus=0
       xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
-        "${workers[@]}" -resultBundlePath out/Tests.xcresult test-without-building 2>&1 \
+        "${workers[@]}" -only-testing:WorktactTests "${compactSelection[@]}" \
+        -resultBundlePath out/Tests.xcresult test-without-building 2>&1 \
         | python3 -I -B scripts/test-progress.py || buildStatus=$?
-      python3 scripts/test-summary.py out/Tests.xcresult || reportStatus=$?
+      python3 scripts/test-summary.py out/Tests.xcresult "$group" || reportStatus=$?
       python3 -I -B scripts/stop-simulator.py "$simulator"
       if [ "$attempt" = 1 ] && [ "$reportStatus" = 75 ] && [ "$buildStatus" != 0 ]; then
-        echo "Fresh Pro simulator after accessibility startup failure, rerunning every unit and UI test"
+        echo "Fresh Pro simulator after accessibility startup failure, repeating the entire assignment"
         mv out/Tests.xcresult out/ProInitializationFailure.xcresult
         simulator=$(xcrun simctl create Worktact-Pro-Retry "$device" "$runtime")
         xcrun simctl bootstatus "$simulator" -b >/dev/null
@@ -74,12 +88,12 @@ print(max(choices))')
     reportStatus=0
     xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$compact,arch=$architecture" \
       "${workers[@]}" -resultBundlePath out/Compact.xcresult \
-      -only-testing:WorktactUITests test-without-building 2>&1 \
+      "${compactSelection[@]}" test-without-building 2>&1 \
       | python3 -I -B scripts/test-progress.py || buildStatus=$?
-    python3 scripts/test-summary.py out/Compact.xcresult || reportStatus=$?
+    python3 scripts/test-summary.py out/Compact.xcresult "$group" || reportStatus=$?
     python3 -I -B scripts/stop-simulator.py "$compact"
     if [ "$attempt" = 1 ] && [ "$reportStatus" = 75 ] && [ "$buildStatus" != 0 ]; then
-      echo "One fresh simulator after accessibility startup failure, running the entire Compact suite"
+      echo "Fresh Compact simulator after accessibility startup failure, repeating the entire assignment"
       mv out/Compact.xcresult out/InitializationFailure.xcresult
       compact=$(xcrun simctl create Worktact-Compact-Retry "$compactDevice" "$runtime")
       xcrun simctl bootstatus "$compact" -b >/dev/null
@@ -93,12 +107,15 @@ print(max(choices))')
   ;;
 evidence)
   outcome=0
+  group=$(python3 -I -B scripts/ui-plan.py group)
   for name in Tests Compact; do
     if [ "$suite" != all ] && [ "$suite" != "$name" ]; then continue; fi
     if [ -f "out/$name.xcresult/Info.plist" ]; then
-      xcrun xcresulttool export attachments --path "out/$name.xcresult" --output-path "out/$name-attachments"
-      python3 scripts/evidence.py "$name" || outcome=$?
-      python3 scripts/check-titles.py "out/evidence/$name-welcome.png" "out/evidence/$name-english.png" || outcome=$?
+      xcrun xcresulttool export attachments --path "out/$name.xcresult" --output-path "out/$name-attachments" > /dev/null
+      python3 scripts/evidence.py "$name" "$group" || outcome=$?
+      if [ "$group" = all ] || [ "$group" = foundation ]; then
+        python3 scripts/check-titles.py "out/evidence/$name-welcome.png" "out/evidence/$name-english.png" || outcome=$?
+      fi
     else
       echo "Missing $name simulator evidence"
       outcome=1

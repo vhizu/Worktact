@@ -9,12 +9,14 @@ import sys
 from unittest.mock import patch
 
 
-def exercise(bundle, result, nodes=None):
+def exercise(bundle, result, nodes=None, group=None):
     def reply(argv):
         return json.dumps(result if argv[4] == "summary" else {"testNodes": nodes or []}).encode()
 
     output = StringIO()
     arguments = ["scripts/test-summary.py", "out/" + bundle + ".xcresult"]
+    if group is not None:
+        arguments.append(group)
     with patch.object(sys, "argv", arguments), patch("subprocess.check_output", side_effect=reply), redirect_stdout(output):
         try:
             runpy.run_path(arguments[0])
@@ -60,6 +62,11 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
     cases = (unit_nodes if before else []) + leaves
     valid = [dict(nodeType="Test Suite", children=list(reversed(cases)))]
     assert exercise(bundle, ok, valid) == 0
+    grouped = [dict(nodeType="UI test bundle", children=leaves)]
+    if before:
+        grouped.append(dict(nodeType="Unit test bundle", children=unit_nodes))
+    assert exercise(bundle, ok, grouped) == 0
+    assert exercise(bundle, ok, [dict(nodeType="Unit test bundle", children=cases)]) == 1
     if before:
         for invalid in [leaves, [unit_nodes[0]] * units + leaves, cases[1:] + [cases[1]],
                         [dict(cases[0], children=[dict(nodeType="Test Case Run", result="Failed")])] + cases[1:]]:
@@ -87,6 +94,72 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
                  dict(testFailures=[{**ax, "testName": "testCases"}]),
                  dict(testFailures=[{**ax, "failureText": "Timed out"}])]:
         assert exercise(bundle, {**init, **diff}) == 1
+plan = runpy.run_path("scripts/ui-plan.py")
+assigned = []
+for group in plan["CLASSES"]:
+    selected = plan["methods"](group)
+    assigned.extend(selected)
+    subset = [leaf for name, leaf in zip(names, leaves) if name in selected]
+    extra = next(leaf for name, leaf in zip(names, leaves) if name not in selected)
+    for bundle, base in [("Compact", []), ("Tests", unit_nodes)]:
+        cases = base + subset
+        ok = dict(result="Passed", passedTests=len(cases), failedTests=0, skippedTests=0)
+        assert exercise(bundle, ok, cases, group) == 0
+        assert exercise(bundle, ok, cases[:-1] + [extra], group) == 1
+        assert exercise(bundle, ok, cases[:-1], group) == 1
+        assert exercise(bundle, ok, cases[:-1] + [cases[0]], group) == 1
+        assert exercise(bundle, {**ok, "skippedTests": 1}, cases, group) == 1
+assert sorted(assigned) == names
+
+
+def check_matrix():
+    validate = runpy.run_path("scripts/verify-matrix.py")["validate"]
+    groups = list(plan["CLASSES"])
+    runs = [str(100 + i) for i in range(len(groups))]
+    data = {}
+    for i, group in enumerate(groups):
+        route = "runs/" + runs[i]
+        data[route] = dict(id=int(runs[i]), run_number=i + len(groups), head_sha="sample", head_branch="main",
+                           event="workflow_dispatch", path=".github/workflows/ios.yml", conclusion="success")
+        items = ["Worktact-unsigned", "Synthetic-UI-Tests", "Synthetic-UI-Compact"]
+        data[route + "/artifacts"] = dict(artifacts=[dict(name=item, expired=False, size_in_bytes=1) for item in items])
+        jobs = ["device", "simulator (Tests)", "simulator (Compact)"]
+        data[route + "/jobs"] = dict(jobs=[dict(id=i * 10 + j, name=job, head_sha="sample", run_id=int(runs[i]),
+                                              conclusion="success") for j, job in enumerate(jobs)])
+        selected = plan["methods"](group)
+        total = len(selected)
+        n = len(plan["SCREENS"][group])
+        for j, size in enumerate(["Tests", "Compact"], 1):
+            count = total + (units if size == "Tests" else 0)
+            log = [f"UI group {group}", f"Verified unique test methods: {count}",
+                   f"Verified unique UI methods: {total}", f"{size} synthetic screens: {n} of {n}"]
+            log.extend("UI " + method + " passed" for method in selected)
+            data[f"jobs/{i * 10 + j}/logs"] = "\n".join("00Z " + s for s in log)
+
+    def fetch(path, raw=False):
+        return data[path]
+
+    assert validate("sample", runs, fetch) == (units, ui, 102)
+    for bad in [runs[1:], runs + runs[:1], runs[:-1] + runs[:1]]:
+        try:
+            validate("sample", bad, fetch)
+        except ValueError:
+            continue
+        raise AssertionError("Accepted invalid batch")
+    for key, wrong in [("runs/100", dict(data["runs/100"], head_sha="different")),
+                       ("runs/100", dict(data["runs/100"], run_number=5)),
+                       ("runs/100", dict(data["runs/100"], conclusion="failure")),
+                       ("runs/100/jobs", dict(jobs=[])), ("runs/100/artifacts", dict(artifacts=[])),
+                       ("jobs/1/logs", ""), ("jobs/2/logs", data["jobs/2/logs"] + "\nUI testUnknown passed")]:
+        with patch.dict(data, {key: wrong}):
+            try:
+                validate("sample", runs, fetch)
+            except ValueError:
+                continue
+            raise AssertionError("Accepted invalid evidence")
+
+
+check_matrix()
 monitor = runpy.run_path("scripts/test-progress.py")["monitor"]
 progress = StringIO()
 with redirect_stdout(progress):

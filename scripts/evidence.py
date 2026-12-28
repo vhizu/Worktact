@@ -1,6 +1,7 @@
 """Export only explicit synthetic simulator screenshots. Drop ancillary PNG chunks."""
 import json
 import re
+import runpy
 import struct
 import sys
 import zlib
@@ -28,6 +29,9 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred',
            'wsItemCode', 'wsItemOptions', 'wsItemIdentity', 'wsItemResult',
            'wsFieldText', 'wsFieldPhoto', 'wsFieldDate', 'wsFieldTime', 'wsFieldInstant', 'wsFieldChoice', 'wsFieldDrag')
+if len(sys.argv) > 2:
+    plan = runpy.run_path(str(Path(__file__).with_name('ui-plan.py')))
+    screens = plan['expected_screens'](screens, sys.argv[2])
 exported = set()
 if len(set(screens)) != len(screens):
     raise ValueError('Duplicate evidence name')
@@ -37,6 +41,8 @@ for test in json.loads((base / 'manifest.json').read_text()):
         # screen ID so wsArchivedEntry can never satisfy wsArchive.
         match = re.match(r'^synthetic-([a-zA-Z][a-zA-Z0-9]*)(?:$|[ _.-])',
                          item.get('suggestedHumanReadableName', ''))
+        if match and match[1] not in screens and len(sys.argv) > 2:
+            raise ValueError('Evidence outside the assigned group')
         if match and match[1] in screens:
             screen = match[1]
             if screen in exported:

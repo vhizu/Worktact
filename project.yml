@@ -74,5 +74,4 @@ schemes:
       gatherCoverageData: true
       targets:
         - WorktactTests
-        - name: WorktactUITests
-          parallelizable: true
+        - WorktactUITests

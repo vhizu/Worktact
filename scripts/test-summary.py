@@ -2,6 +2,7 @@
 import json
 from collections import Counter
 import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -44,8 +45,10 @@ def count(folder, pattern):
     return sum(len(re.findall(pattern, file.read_text(encoding='utf-8'), re.M))
                for file in Path(folder).rglob('*.swift'))
 
-def passed_methods(nodes, expected_names):
+def passed_methods(nodes, expected_names, owner=None):
     for node in nodes:
+        kind = node.get('nodeType')
+        current = kind if kind in ('Unit test bundle', 'UI test bundle') else owner
         if node.get('result') in ('Failed', 'Skipped', 'Expected Failure'):
             sys.exit('Contradictory test result')
         if node.get('nodeType') == 'Test Case':
@@ -60,12 +63,37 @@ def passed_methods(nodes, expected_names):
                         methods.add(method)
             if len(methods) != 1 or node.get('result') != 'Passed':
                 sys.exit('Unexpected test case')
-            yield next(iter(methods))
-        yield from passed_methods(node.get('children', []), expected_names)
+            method = next(iter(methods))
+            expected_bundle = 'UI test bundle' if method in ui_methods else 'Unit test bundle'
+            if current and current != expected_bundle:
+                sys.exit('Wrong method bundle')
+            yield method
+        yield from passed_methods(node.get('children', []), expected_names, current)
+
+
+def inspect_cases(nodes):
+    # Keep diagnostics available on a red simulator without reporting a
+    # successful job. Never include source labels or parameter values.
+    for node in nodes:
+        if node.get('nodeType') == 'Test Case':
+            child_count = sum(c.get('nodeType') == 'Test Case Run' for c in node.get('children', []))
+            method = identifier(node.get('name'))
+            if method in unit_methods:
+                yield method, node.get('result') == 'Passed', child_count
+        yield from inspect_cases(node.get('children', []))
 
 units = count('Tests', r'^\s*@Test\b')
 interface = count('UITests', r'^\s*func test\w+\s*\(')
+if len(sys.argv) > 2:
+    plan = runpy.run_path(str(Path(__file__).with_name('ui-plan.py')))
+    if Counter(plan['methods']('all')) != Counter(ui_methods) or interface != len(ui_methods):
+        sys.exit('UI methods outside the test plan')
+    ui_methods = plan['methods'](sys.argv[2])
+    interface = len(ui_methods)
+    print('Verified group assignment:', sys.argv[2], interface)
 bundle = Path(sys.argv[1]).name
+if bundle not in ('Tests.xcresult', 'Compact.xcresult'):
+    sys.exit('Unknown result bundle')
 result = report('summary')
 for key in ['result', 'passedTests', 'failedTests', 'skippedTests']:
     value = result.get(key)
@@ -96,13 +124,19 @@ for failure in result.get('testFailures', []):
                       'check-type-offset', 'check-month-picker', 'check-month-day', 'check-pay-keyboard',
                       'check-type-clearance', 'check-pay-done', 'check-pay-clearance', 'XCTAssertLessThanOrEqual',
                       'check-next-month', 'check-next-days', 'check-rest-date', 'check-work-date',
-                      'check-work-active', 'check-module-open',
+                      'check-work-active', 'check-module-open', 'check-keyboard', 'check-ready',
+                      'check-focus', 'check-clearance',
                       'check-trial-discard', 'check-trial-forms', 'check-trial-field',
                       'check-profile-ready', 'Failed to scroll', 'Failed to synthesize event', 'Failed to get matching snapshot'):
         if condition in text:
             print('Failure type:', condition)
+trees = report('tests').get('testNodes', [])
+cases = list(inspect_cases(trees))
+print('Ordinary methods with passing nodes:', sum(passed for _, passed, _ in cases))
+print('Ordinary methods with run children:', sum(children > 0 for _, _, children in cases))
+print('Ordinary run children:', sum(children for _, _, children in cases))
 if result.get('failedTests'):
-    for tree in report('tests').get('testNodes', []):
+    for tree in trees:
         walk(tree)
     failures = result.get('testFailures') or []
     before_ui = ((bundle == 'Compact.xcresult' and result.get('passedTests') == 0)
@@ -126,7 +160,7 @@ if not units or not interface or result.get('result') != 'Passed' or result.get(
 methods = ui_methods if bundle == 'Compact.xcresult' else ui_methods + unit_methods
 if len(methods) != expected or len(set(methods)) != expected:
     sys.exit('Ambiguous test declarations')
-if Counter(passed_methods(report('tests').get('testNodes', []), set(methods))) != Counter(methods):
+if Counter(passed_methods(trees, set(methods))) != Counter(methods):
     sys.exit('Method discovery or completion mismatch')
 print('Verified unique test methods:', expected)
 print('Verified unique UI methods:', interface)

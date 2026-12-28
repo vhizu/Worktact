@@ -29,6 +29,7 @@ def isolated():
 
 def check():
     script = Path('scripts/evidence.py').resolve()
+    plan = runpy.run_path(str(script.with_name('ui-plan.py')))
     image = (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 1, 1, 8, 2, 0, 0, 0))
              + chunk(b'tEXt', b'Fixture\x00Drop this')
              + chunk(b'IDAT', zlib.compress(b'\0\0\0\0')) + chunk(b'IEND'))
@@ -71,6 +72,22 @@ def check():
             except ValueError:
                 continue
             raise AssertionError('Invalid evidence accepted')
+        (base / 'pixel.png').write_bytes(image)
+        for group, names in plan['SCREENS'].items():
+            sys.argv = [str(script), 'Tests', group]
+            records = [dict(suggestedHumanReadableName='synthetic-' + name, exportedFileName='pixel.png')
+                       for name in names]
+            (base / 'manifest.json').write_text(json.dumps([{'attachments': records}]))
+            with contextlib.redirect_stdout(io.StringIO()):
+                runpy.run_path(str(script))
+            for invalid in [records[1:], records + records[:1], records + [items[4]]]:
+                (base / 'manifest.json').write_text(json.dumps([{'attachments': invalid}]))
+                try:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        runpy.run_path(str(script))
+                except (SystemExit, ValueError):
+                    continue
+                raise AssertionError('Accepted missing, duplicate or unassigned evidence')
 
 
 check()
