@@ -203,9 +203,12 @@ private struct WorkspaceJournalRow: View {
                 let lines = WorkspaceFormPreview.lines(for: form, locale: locale,
                     yes: String(localized: "Да", locale: locale), no: String(localized: "Нет", locale: locale))
                 ForEach(lines) { line in
-                    Text(verbatim: line.label + " · " + line.value)
-                        .lineLimit(line.freeText ? 2 : nil)
-                        .font(Mono.detail).foregroundStyle(Mono.muted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: line.label).font(Mono.detail).foregroundStyle(Mono.muted)
+                        Text(verbatim: line.value).font(Mono.detail).lineLimit(line.freeText ? 2 : nil)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: line.label + " · " + line.value))
                 }
             }
             if let downtime = draft.downtime {

@@ -143,7 +143,6 @@ struct WorkspaceHome: View {
 }
 
 private struct WorkspaceEditorHost: View {
-    @Environment(\.locale) private var locale
     let model: WorkspaceModel
     let presentation: WorkspaceSheet
     let attachments: WorkspaceAttachments?
@@ -159,12 +158,7 @@ private struct WorkspaceEditorHost: View {
             WorkspaceItemSheet(snapshot: snapshot, kind: kind, previous: previous,
                                attachments: attachments, save: commit)
         case .filters:
-            WorkspaceFilterSheet(presentation: presentation, filters: model.filters, now: presentation.initial) { filters in
-                guard model.profileActive, model.snapshot.generation == snapshot.generation
-                else { return WorkspaceProblem.stale.message }
-                model.apply(filters, locale: locale)
-                return nil
-            }
+            WorkspaceFilterSheet(presentation: presentation, model: model)
         case .template(let original, let copy):
             let prior: FormTemplate? = copy ? nil : original
             let schema = copy ? original?.current.schema.duplicate(titled: "") : nil

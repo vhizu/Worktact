@@ -120,6 +120,17 @@ struct PayAttributionTests {
         #expect(PayShiftIdentity.resolve(a, types: [:]) != .type(a))
     }
 
+    @Test func invisibleCharactersCannotMergeOrHideGroupNames() throws {
+        let labels = ["Night", "Ni\u{200B}ght", "\u{2800}", "No\u{200B}ne", "None"]
+        var facts = [closed(span(1, 2)), closed(span(2, 3)), closed(span(3, 4)), closed(span(4, 5)), closed(span(5, 6))]
+        for index in 0..<4 { facts[index].shiftType = .type(UUID()) }
+        let names = Dictionary(uniqueKeysWithValues: zip(facts.map(\.id), labels))
+        let result = try report([version("100")], facts: facts, names: names)
+        let titles = result.typeNames(reserving: "None")
+        let visible = Set(titles.values.map(DisplayLabel.normalized))
+        #expect(visible.count == 5 && !visible.contains("") && titles[.untyped] == "None")
+    }
+
     @Test func controlAndUnpaidBreakAcrossNight() throws {
         let rule = try version("350", marks: [.night])
         let work = span(20, 32)

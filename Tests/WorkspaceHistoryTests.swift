@@ -256,6 +256,63 @@ struct WorkspaceHistoryTests {
         }
     }
 
+    @Test func skippingAfterARequestBlocksNewPromptedRunsButPreservesEarlierOnesAcrossRestore() async throws {
+        let copy = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: copy)
+        }
+        let source = try await store()
+        let state = try await source.open()
+        var prefs = state.preferences
+        prefs.modules.insert(.schedule)
+        let ready = try await source.commit(.configure(prefs), revision: state.revision)
+        let editor = try await source.editor(for: a.id)
+        let span = try #require(WorkInterval(start: clock.now(), end: clock.now().addingTimeInterval(3600)))
+        let extra = PlanChange(id: OccurrenceKey(profile: a.id, origin: .extra(UUID())),
+                               reason: "Test", operation: .extra("Sample", 2, span))
+        let planned = try await source.perform(TrackingCommand(policy: editor.policy, operation: .exception(extra)),
+                                               revision: ready.revision)
+        let policy = try #require(planned.snapshot.policies[a.id])
+        let plan = try #require(planned.snapshot.periods.first)
+        let start = TrackingCommand(policy: policy, operation: .start(plan: plan, at: nil, until: nil))
+        let active = try await source.perform(start, revision: planned.state.revision)
+        let fact = try #require(active.snapshot.shifts.first)
+        var generation = active.state.revision
+        var runs = [ChecklistRun]()
+        for title in ["Earlier", "Pending"] {
+            let item = ChecklistDraft.Item(id: UUID(), title: "Item", required: false)
+            let list = try ChecklistTemplate(profile: a.id, schema: .init(title: title, items: [item]))
+            generation = try await source.saveWorkspace(.checklist(previous: nil, value: list), owner: a.id,
+                                                        generation: generation, staged: [:]).state.revision
+            runs.append(try ChecklistRun(version: list.current, source: .prompted(fact.id), created: clock.now()))
+        }
+        let saved = try await source.saveWorkspace(.run(previous: nil, value: runs[0]), owner: a.id,
+                                                   generation: generation, staged: [:])
+        let current = try #require(active.snapshot.policies[a.id])
+        let skip = TrackingCommand(policy: current, operation: .edit(ShiftTarget(fact), .skip))
+        _ = try await source.perform(skip, revision: saved.state.revision)
+        let target = LocalRepository(root: copy, clock: clock)
+        _ = try await target.open()
+        let data = try await source.export()
+        _ = try await target.restore(data, revision: 0)
+        for store in [source, target] {
+            let page = try await store.workspace(a.id, launch: .run(runs[1].id))
+            #expect(page.shifts.first { $0.id == fact.id }?.skipped == true)
+            #expect(page.runs == [runs[0]])
+            await #expect(throws: JournalIssue.missingLink) {
+                try await store.saveWorkspace(.run(previous: nil, value: runs[1]), owner: a.id,
+                                              generation: page.generation, staged: [:])
+            }
+            var completed = runs[0]
+            try completed.apply(.complete, to: completed.id, revision: completed.revision, at: clock.now())
+            let result = try await store.saveWorkspace(.run(previous: runs[0], value: completed), owner: a.id,
+                                                       generation: page.generation, staged: [:])
+            #expect(result.snapshot.runs == [completed])
+            _ = try await store.export()
+        }
+    }
+
     @Test @MainActor func completedRunsOlderThanNinetyDaysStayBrowsableAndEditableWithTheirOriginalVersion() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let source = try await store()

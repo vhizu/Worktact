@@ -8,22 +8,18 @@ func workspaceDismissKeyboard() {
 
 struct WorkspaceFilterSheet: View {
     @State private var draft: WorkspaceFilters
+    @State private var original: WorkspaceFilters
     @Environment(\.locale) private var locale
+    @Environment(\.workspaceHistory) private var history
     let presentation: WorkspaceSheet
+    let model: WorkspaceModel
     private var snapshot: WorkspaceSnapshot { presentation.snapshot }
-    let original: WorkspaceFilters
-    let now: Date
-    let apply: @MainActor (WorkspaceFilters) -> LocalizedStringKey?
 
-    init(
-        presentation: WorkspaceSheet, filters: WorkspaceFilters, now: Date,
-        apply: @escaping @MainActor (WorkspaceFilters) -> LocalizedStringKey?
-    ) {
+    init(presentation: WorkspaceSheet, model: WorkspaceModel) {
         self.presentation = presentation
-        original = filters
-        _draft = State(initialValue: filters)
-        self.now = now
-        self.apply = apply
+        self.model = model
+        _original = State(initialValue: model.filters)
+        _draft = State(initialValue: model.filters)
     }
 
     private var validDates: Bool {
@@ -43,8 +39,14 @@ struct WorkspaceFilterSheet: View {
     var body: some View {
         MonoEditorSheet("Фильтры журнала", hasChanges: draft != original, isValid: valid,
                         keyboardDone: { workspaceDismissKeyboard() }) {
-            guard (try? draft.query(in: snapshot, locale: locale)) != nil else { return WorkspaceProblem.invalid.message }
-            return apply(draft)
+            let issue = await model.apply(draft, from: presentation, locale: locale) { profile, generation, id in
+                guard let history else { throw JournalIssue.missingLink }
+                return try await history.shiftChoice(profile, generation: generation, id: id)
+            }
+            if issue == .stale {
+                return "Данные фильтра изменились. Снимите изменившиеся условия или сбросьте фильтры."
+            }
+            return issue?.message
         } content: {
             Section {
                 LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
@@ -68,7 +70,9 @@ struct WorkspaceFilterSheet: View {
                     Text("Выбранная смена").tag(WorkspaceFilters.ShiftMode.linked)
                 }
                 if draft.shiftMode == .linked {
-                    WorkspaceShiftPicker(presentation: presentation, selection: $draft.shift, filtering: true)
+                    WorkspaceShiftPicker(presentation: presentation, selection: $draft.shift, filtering: true,
+                                         filterGeneration: model.snapshot.generation)
+                        .disabled(!model.profileActive)
                     if draft.shift == nil { MonoWarning("Выберите смену.") }
                 }
                 itemPicker(.category, selection: $draft.category, title: "Категория")
@@ -95,7 +99,7 @@ struct WorkspaceFilterSheet: View {
                               issue: draft.freeName.isFormLabel ? nil : FormInputIssue.title.message)
                 }
             }
-            Button("Сбросить поиск и фильтры") { draft = WorkspaceFilters(today: now) }
+            Button("Сбросить поиск и фильтры") { draft = WorkspaceFilters(today: presentation.initial) }
         }
         .environment(\.timeZone, snapshot.zone)
         .environment(\.calendar, Calendar(identifier: .gregorian))

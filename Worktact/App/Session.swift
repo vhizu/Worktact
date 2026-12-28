@@ -173,7 +173,8 @@ final class Session {
     }
 
     func saveLinkedPay(_ event: PayEvent, _ expected: PayRevision, owner: UUID) async -> LocalizedStringKey? {
-        guard loaded, !busy, owner == expected.profile, event.profile == owner,
+        guard !busy else { return "Выполняется другая операция. Дождитесь её завершения и повторите попытку." }
+        guard loaded, owner == expected.profile, event.profile == owner,
               state.active.contains(where: { $0.id == owner }) else { return PayEntryCopy.conflict }
         busy = true
         defer { busy = false }
@@ -184,6 +185,8 @@ final class Session {
             return nil
         } catch StoreFailure.tooLarge {
             return "Не хватает места в резервной копии. Изменения не сохранены."
+        } catch PayError.precisionLimit {
+            return "Сумма превышает допустимую точность. Проверьте сумму и распределение по периодам."
         } catch PayError.overlappingPremiums {
             return "С начала проверки надбавки пересеклись. Изменения не сохранены. Обновите период и проверьте условия доплат."
         } catch StoreFailure.stale {
@@ -195,8 +198,9 @@ final class Session {
 
     func saveWorkspace(_ change: WorkspaceChange, _ owner: UUID, _ generation: Int,
                        _ staged: [UUID: Data]) async throws -> WorkspaceSaved {
-        guard loaded, !busy, state.active.contains(where: { $0.id == owner }),
-              state.revision == generation else { throw JournalIssue.stale }
+        guard loaded, state.active.contains(where: { $0.id == owner }) else { throw JournalIssue.wrongProfile }
+        guard state.revision == generation else { throw JournalIssue.stale }
+        guard !busy else { throw WorkspaceProblem.busy }
         busy = true
         defer { busy = false }
         let saved = try await repository.saveWorkspace(change, owner: owner, generation: generation, staged: staged)

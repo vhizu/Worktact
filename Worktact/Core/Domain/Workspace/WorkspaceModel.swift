@@ -110,11 +110,13 @@ protocol WorkspaceDraftReading: Sendable {
     }
 }
 
-enum WorkspaceProblem: Equatable, Sendable {
-    case stale, missing, archived, required, invalid, failed
+enum WorkspaceProblem: Error, Equatable, Sendable {
+    case stale, missing, archived, required, invalid, failed, busy
 
     static func explain(_ error: Error) -> Self {
         switch error {
+        case let issue as WorkspaceProblem:
+            issue
         case JournalIssue.stale, ChecklistIssue.stale, FormProblem.staleVersion:
             .stale
         case JournalIssue.missingLink, ChecklistIssue.wrongTarget, JournalIssue.wrongProfile:
@@ -186,7 +188,7 @@ final class WorkspaceModel {
                 case .prompted(let id), .shift(let id): linked = id
                 default: linked = nil
                 }
-                if let linked, snapshot.shifts.contains(where: { $0.id == linked }),
+                if let linked, snapshot.shifts.contains(where: { $0.id == linked && !$0.skipped }),
                    key.profile == snapshot.profile, let list = snapshot.checklists.first(where: { $0.id == key.template }),
                    let run = try? list.start(ChecklistKey(profile: key.profile, template: key.template, source: .prompted(linked)),
                                              at: clock.now(), basedOn: list.current.id, existing: nil) {
@@ -211,7 +213,7 @@ final class WorkspaceModel {
             }
         case .run(let run, let creating):
             if creating {
-                available = snapshot.checklists.contains { !$0.archived && $0.current == run.version }
+                available = (try? WorkspaceChange.run(previous: nil, value: run).validate(in: snapshot)) != nil
             } else {
                 available = snapshot.runs.contains(run)
             }
@@ -348,18 +350,65 @@ final class WorkspaceModel {
                 selected = (presented ?? snapshot).shifts.first { $0.id == id }
                     ?? (filterShift?.id == id ? filterShift : nil)
             } else { selected = nil }
-            let query = try proposed.query(in: snapshot.including(shift: selected), locale: locale)
-            filterShift = selected
-            pages = WorkspacePages(query: query, generation: snapshot.generation)
-            filters = proposed
-            filterZone = snapshot.zone
-            filterFailure = nil
-            activeRead = nil
-            search = proposed.text
-            readFailure = nil
-            reading = false
-            section = .journal
+            try replaceFilters(proposed, locale: locale, selected: selected)
         } catch { notice = WorkspaceProblem.explain(error) }
+    }
+
+    /// A filter is a read, including in an archive. Recheck just its active
+    /// conditions so an unrelated write cannot strand the open draft. A
+    /// reset has no links and never needs an old shift or the previous zone.
+    func apply(_ proposed: WorkspaceFilters, from editor: WorkspaceSheet, locale: Locale,
+               loading: @MainActor (UUID, Int, UUID) async throws -> WorkspaceShift) async -> WorkspaceProblem? {
+        let shown = editor.snapshot
+        let current = snapshot
+        guard profileActive, current.profile == shown.profile else { return .missing }
+        guard sheet === editor, case .filters = editor.editor, shown.archived == current.archived,
+              !proposed.useDates || shown.zone == current.zone else { return .stale }
+        do {
+            let request = try proposed.query(in: shown, locale: locale)
+            var items = [request.category].compactMap { $0 }
+            if case .linked(let id) = request.object { items.append(id) }
+            for id in items {
+                guard let row = shown.catalog.first(where: { $0.id == id }), current.catalog.contains(row)
+                else { throw JournalIssue.stale }
+            }
+            if let id = request.template {
+                guard let form = shown.forms.first(where: { $0.id == id }), current.forms.contains(form)
+                else { throw JournalIssue.stale }
+            }
+            var selected: WorkspaceShift?
+            if case .linked(let id) = request.shift {
+                let fresh: WorkspaceShift
+                if let row = current.shifts.first(where: { $0.id == id }) {
+                    fresh = row
+                } else {
+                    fresh = try await loading(current.profile, current.generation, id)
+                }
+                guard fresh.id == id, fresh.profile == current.profile,
+                      shown.shifts.contains(fresh), editor.snapshot.shifts.contains(fresh)
+                else { throw JournalIssue.stale }
+                selected = fresh
+            }
+            try Task.checkCancellation()
+            guard profileActive, sheet === editor, snapshot.generation == current.generation
+            else { throw JournalIssue.stale }
+            try replaceFilters(proposed, locale: locale, selected: selected)
+            return nil
+        } catch { return WorkspaceProblem.explain(error) }
+    }
+
+    private func replaceFilters(_ proposed: WorkspaceFilters, locale: Locale, selected: WorkspaceShift?) throws {
+        let query = try proposed.query(in: snapshot.including(shift: selected), locale: locale)
+        filterShift = selected
+        pages = WorkspacePages(query: query, generation: snapshot.generation)
+        filters = proposed
+        filterZone = snapshot.zone
+        filterFailure = nil
+        activeRead = nil
+        search = proposed.text
+        readFailure = nil
+        reading = false
+        section = .journal
     }
 
     func submit(locale: Locale) {
@@ -416,7 +465,8 @@ final class WorkspaceModel {
 
     func save(_ change: WorkspaceChange, from base: WorkspaceSnapshot) async -> WorkspaceProblem? {
         guard profileActive else { return .missing }
-        guard !saving, snapshot.profile == base.profile, snapshot.generation == base.generation,
+        guard !saving else { return .busy }
+        guard snapshot.profile == base.profile, snapshot.generation == base.generation,
               snapshot.generation < Int.max
         else { return WorkspaceProblem.explain(JournalIssue.stale) }
         saving = true

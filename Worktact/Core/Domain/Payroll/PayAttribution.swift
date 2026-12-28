@@ -31,11 +31,7 @@ struct PayAttribution: Sendable {
             }
             names[row.shiftType] = row.name
         }
-        let locale = Locale(identifier: "en_US_POSIX")
-        func key(_ label: String) -> String {
-            label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-                .folding(options: [.caseInsensitive, .widthInsensitive], locale: locale)
-        }
+        let key = DisplayLabel.normalized
         let labels = Dictionary(grouping: names.keys, by: { key(names[$0] ?? "") })
         let prefixes = Dictionary(grouping: codes.values, by: { $0.prefix(8) })
         let reserved = labels.keys.contains { $0.hasPrefix("#") }

@@ -166,6 +166,10 @@ enum WorkspaceChange: Equatable, Sendable {
                       run.modified >= previous.modified, run.revision > previous.revision
                 else { throw ChecklistIssue.stale }
             } else {
+                if case .prompted(let id) = run.source,
+                   !source.shifts.contains(where: { $0.id == id && !$0.skipped }) {
+                    throw JournalIssue.missingLink
+                }
                 guard !run.source.isAutomaticallyCreated,
                       source.checklists.contains(where: { !$0.archived && $0.current == run.version })
                 else { throw ChecklistIssue.inactive }

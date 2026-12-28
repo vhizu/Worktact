@@ -147,10 +147,12 @@ struct WorkspaceShiftPicker: View {
     @Binding var selection: UUID?
     let filtering: Bool
     var original: UUID?
+    var filterGeneration: Int?
     @State private var browsing = false
     @State private var failed = false
 
     private var snapshot: WorkspaceSnapshot { presentation.snapshot }
+    private var generation: Int { filterGeneration ?? snapshot.generation }
 
     var body: some View {
         Picker("Смена", selection: $selection) {
@@ -174,10 +176,10 @@ struct WorkspaceShiftPicker: View {
                 .sheet(isPresented: $browsing) {
                     NavigationStack {
                         List {
-                            WorkspaceHistoryRows(profile: snapshot.profile, generation: snapshot.generation,
+                            WorkspaceHistoryRows(profile: snapshot.profile, generation: generation,
                                                  empty: "Смен нет.", owner: { (row: WorkspaceShift) in row.profile }, load: { cursor in
                                 if filtering {
-                                    return try await history.filterShiftPage(snapshot.profile, generation: snapshot.generation, after: cursor)
+                                    return try await history.filterShiftPage(snapshot.profile, generation: generation, after: cursor)
                                 }
                                 return try await history.shiftPage(snapshot.profile, generation: snapshot.generation, after: cursor)
                             }) { row, _ in
@@ -213,7 +215,7 @@ struct WorkspaceShiftPicker: View {
                 .task(id: selection) {
                     guard let id = selection, !snapshot.shifts.contains(where: { $0.id == id }) else { return }
                     do {
-                        let row = try await history.shiftChoice(snapshot.profile, generation: snapshot.generation, id: id)
+                        let row = try await history.shiftChoice(snapshot.profile, generation: generation, id: id)
                         try Task.checkCancellation()
                         if selection == row.id { try presentation.select(row) }
                     } catch {

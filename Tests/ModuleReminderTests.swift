@@ -431,7 +431,9 @@ struct ModuleReminderTests {
         let alerts = try project(source, [active]).requests
         #expect(alerts.count == 2)
         let unlinked = WorkspaceTransaction(snapshot: source, head: nil, shifts: [], files: [])
-        let linked = WorkspaceTransaction(snapshot: source, head: nil, shifts: [active.id], files: [])
+        let choice = WorkspaceShift(id: active.id, profile: owner, title: "Active")
+        let missingStatus = WorkspaceTransaction(snapshot: source, head: nil, shifts: [active.id], files: [])
+        let linked = try WorkspaceTransaction(snapshot: source.including(shift: choice), head: nil, shifts: [active.id], files: [])
         var keys = Set<String>()
         for alert in alerts {
             guard case .checklist(let key) = try resolve(alert.tap, source, active) else {
@@ -445,6 +447,7 @@ struct ModuleReminderTests {
             let run = try list.start(key, at: clock(120), basedOn: list.current.id, existing: nil)
             let change = WorkspaceChange.run(previous: nil, value: run)
             #expect(throws: JournalIssue.missingLink) { try unlinked.prepare(change, at: clock(120)) }
+            #expect(throws: JournalIssue.missingLink) { try missingStatus.prepare(change, at: clock(120)) }
             #expect(throws: ChecklistIssue.wrongTarget) { try linked.automatic(key, at: clock(120)) }
             let event = try linked.prepare(change, at: clock(120))
             try linked.verify(event)
