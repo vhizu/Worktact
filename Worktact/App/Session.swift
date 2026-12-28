@@ -185,6 +185,8 @@ final class Session {
             return nil
         } catch StoreFailure.tooLarge {
             return "Не хватает места в резервной копии. Изменения не сохранены."
+        } catch PayCorrectionIssue.stale {
+            return "Влияние на начисления изменилось. Проверьте расчёт заново и подтвердите новые суммы."
         } catch PayError.precisionLimit {
             return "Сумма превышает допустимую точность. Проверьте сумму и распределение по периодам."
         } catch PayError.overlappingPremiums {

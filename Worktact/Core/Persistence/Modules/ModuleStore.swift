@@ -71,6 +71,12 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             let ledger = PayLedger(db: db)
             let prior = try ledger.forWrite(event)
             guard prior.latest == expected.lastEvent else { throw StoreFailure.stale }
+            let baseline: PayBook?
+            if expected.factorReview != nil {
+                guard case let .factors(_, bucket, _) = event.entry else { throw StoreFailure.stale }
+                let request = PayRequest(calendar: bucket.calendar, day: bucket.first, currency: bucket.currency.code)
+                baseline = try ledger.statement(profile, request: request, now: workClock.now())
+            } else { baseline = nil }
             let saved = try ledger.insert(event, after: prior)
             let inserted = saved.history.count != prior.history.count
             var updated = state
@@ -95,6 +101,11 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
                 let checked = try PayProjection(book: statement, bucket: bucket, source: source,
                                                 asOf: now, diagnoseOverlaps: true)
                 try checked.checkInputs(for: inputs.version)
+                if let consent = expected.factorReview, let baseline {
+                    let before = try PayProjection(book: baseline, bucket: bucket, source: source,
+                                                   asOf: now, diagnoseOverlaps: true)
+                    try consent.verify(event: event, before: before, after: checked, at: now, work: source)
+                }
             }
             if inserted, case .change(let change) = event.entry {
                 do { try prior.timeline.checkFutureRetirement(change, at: now) }

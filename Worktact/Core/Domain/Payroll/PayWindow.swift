@@ -122,6 +122,7 @@ struct PayRevision: Equatable, Sendable {
     let profileRevision: Int
     let lastEvent: UUID?
     let workRevision: Int64
+    var factorReview: PayFactorReview? = nil
 }
 
 struct PayPage: Sendable {

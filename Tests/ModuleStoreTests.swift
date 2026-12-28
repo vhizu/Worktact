@@ -23,6 +23,109 @@ struct ModuleStoreTests {
         return (source, try #require(ready.current), ready)
     }
 
+    @Test func receiptDraftCanBeConfirmedAfterNewWorkButNeverAfterAnotherPosting() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, _) = try await store()
+        _ = try await price(source, owner)
+        let editor = LocalRepository(root: root, clock: Fixed(hour: 20))
+        _ = try await editor.open()
+        let request = PayRequest(inventory: .destinations)
+        let page = try await editor.payPage(owner.id, request: request)
+        let bucket = try #require(page.window.bucket)
+        let money = try PayMoney(amount: PayNumber("12.50"), currency: bucket.currency)
+        let payment = PaySettlement.Payment(id: UUID(), amount: money, allocations: [bucket.id: money.amount])
+        let event = try page.receipt(payment, received: page.now, purpose: "Test", recorded: Fixed(hour: 21).now())
+        let writer = LocalRepository(root: root, clock: Fixed(hour: 21))
+        let state = try await writer.open()
+        let snapshot = try await writer.refreshTracking()
+        let policy = try #require(snapshot.snapshot.policies[owner.id])
+        let work = try #require(WorkInterval(start: Fixed(hour: 10).now(), end: Fixed(hour: 12).now()))
+        let command = TrackingCommand(policy: policy, operation: .add(work))
+        _ = try await writer.perform(command, revision: state.revision)
+        let read: PayCorrectionRead = { try await writer.payPage($0, request: $1) }
+        let retry = PayEditorRetry(original: page)
+        await #expect(throws: StoreFailure.stale) { try await writer.savePay(event, expected: page.revision) }
+        await #expect(throws: PayEditorRetry.Issue.confirm) {
+            try await retry.independentRevision(for: event, confirmed: false, read: read)
+        }
+        let before = try await writer.payPage(owner.id, request: request)
+        #expect(before.book.receipts.isEmpty && before.window.period == page.window.period)
+        let revision = try await retry.independentRevision(for: event, confirmed: true, read: read)
+        #expect(revision == before.revision)
+        _ = try await writer.savePay(event, expected: revision)
+        await #expect(throws: PayEditorRetry.Issue.stale) {
+            try await retry.independentRevision(for: event, confirmed: true, read: read)
+        }
+        let result = try await writer.payPage(owner.id, request: request)
+        #expect(result.book.receipts.count == 1)
+        let actual = try result.projection().actual.settlement
+        #expect(actual.paid == money && actual.gross?.amount.decimal == 700)
+    }
+
+    @Test func factorConsentCannotCrossAnOvertimeBoundaryInTheCommitQueue() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, _) = try await store()
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: .monthly(startDay: 1), payments: [])
+        let first = try await source.payPage(owner.id, request: .init())
+        let start = PayEvent(id: calendar.id, profile: owner.id, recorded: first.now, entry: .calendar(calendar, credit: .end))
+        _ = try await source.savePay(start, expected: first.revision)
+        let page = try await source.payPage(owner.id, request: .init())
+        let currency = try PayCurrency("RUB")
+        func cash(_ text: String) throws -> PayMoney { try PayMoney(amount: PayNumber(text), currency: currency) }
+        let line = try PayComponent<PayBase>(id: UUID(), formula: .hourly(cash("100")))
+        let extra = try PayComponent<PayAddition>(id: UUID(), formula: .premium(requiring: [.overtime], rate: .hourly(cash("60"))))
+        let rules = try PayRules(currency: currency, rounding: .init(scale: 2, mode: .nearestEven),
+                                 overlap: .reject, bases: [line], additions: [extra], deductions: [])
+        let version = PayTimeline.Version(id: UUID(), effective: first.now, rules: rules, zone: "UTC", night: nil, specialDays: [],
+                                          labels: [.init(component: line.id, text: "Base"), .init(component: extra.id, text: "Extra")])
+        let change = PayTimeline.Change(id: UUID(), recorded: page.now, retiring: nil, replacement: version, historicalReason: nil)
+        let add = PayEvent(id: change.id, profile: owner.id, recorded: page.now, entry: .change(change))
+        _ = try await source.savePay(add, expected: page.revision)
+        let early = LocalRepository(root: root, clock: Fixed(hour: 4))
+        _ = try await early.open()
+        let ready = try await early.refreshTracking()
+        let policy = try #require(ready.snapshot.policies[owner.id])
+        let begin = TrackingOperation.start(plan: nil, at: Fixed(hour: 1).now(), until: nil)
+        _ = try await early.perform(.init(policy: policy, operation: begin), revision: ready.state.revision)
+        let initial = try await early.payPage(owner.id, request: .init())
+        func input(_ hours: Int64) -> PayInputs {
+            PayInputs(version: version.id, fields: [.afterPaidMilliseconds(hours * 3_600_000)])
+        }
+        _ = try await early.savePay(initial.factors(input(9)), expected: initial.revision)
+        let preview = try await early.payPage(owner.id, request: .init())
+        func prepare(_ page: PayPage) throws -> (PayEvent, PayRevision) {
+            let event = try page.factors(input(3))
+            let before = try page.projection(diagnoseOverlaps: true)
+            let after = try page.projection(adding: event, diagnoseOverlaps: true)
+            var revision = page.revision
+            revision.factorReview = try PayFactorReview(event: event, before: before, after: after, at: page.now, work: page.work)
+            return (event, revision)
+        }
+        let (event, original) = try prepare(preview)
+        #expect(try preview.projection(adding: event).actual.settlement.gross == cash("300"))
+        let late = LocalRepository(root: root, clock: Fixed(hour: 5))
+        _ = try await late.open()
+        for accrual in [false, true] {
+            var request = original
+            request.factorReview?.allowAccrual = accrual
+            await #expect(throws: PayCorrectionIssue.stale) { try await late.savePay(event, expected: request) }
+        }
+        let latest = try await late.payPage(owner.id, request: .init())
+        #expect(latest.revision == preview.revision && latest.book == preview.book)
+        let (updated, fresh) = try prepare(latest)
+        #expect(try latest.projection().actual.settlement.gross == cash("400"))
+        #expect(try latest.projection(adding: updated).actual.settlement.gross == cash("460"))
+        let later = LocalRepository(root: root, clock: Fixed(hour: 6))
+        _ = try await later.open()
+        await #expect(throws: PayCorrectionIssue.stale) { try await later.savePay(updated, expected: fresh) }
+        var confirmed = fresh
+        confirmed.factorReview?.allowAccrual = true
+        _ = try await later.savePay(updated, expected: confirmed)
+        let saved = try await later.payPage(owner.id, request: .init())
+        #expect(try saved.projection().actual.settlement.gross == cash("620"))
+        #expect(saved.book.decisionCount == preview.book.decisionCount + 1)
+    }
+
     @Test func skippedShiftStillFiltersOldEntriesButCannotBeAssignedToNewOnes() async throws {
         defer {
             try? FileManager.default.removeItem(at: root)

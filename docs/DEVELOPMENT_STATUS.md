@@ -2,6 +2,17 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to f43ac85
+
+Independent tests passed FIN-12-L, FIN-14-U, FIN-14-W and WS-16. Older archives retained the exact allocated and unallocated totals through two restores. The recheck found four more cases. Verify each against the new revision.
+
+- A posted work interval can be newer than the original receipt draft. Keep the calendar and period pinned while checking the current work revision before retry.
+- UI-FIN-07. Recheck the financial effect at commit even if no write occurred. Show actual and forecast comparisons with the valuation time. Continuing accrual requires explicit permission for a changing effect and cannot introduce a new premium or reverse an effect.
+- UI-WS-12. An explicit choice of a revised shift from the latest filter page should update its caption without modifying a frozen entry editor.
+- UI-WS-08. Ignore visually empty answers in the two-line excerpt without changing the original text. Check keyboard clearance in both nested editors and the shared rounding controls on each simulator.
+- The current paired matrix requires 557 ordinary methods, 20 UI methods on each size, and 106 images per size. Both gates remain open pending native evidence and independent review.
+
+
 ## Candidate after 22c9529
 
 Finance and Workspace remain open. The independent review of 22c9529 passed the original FIN-11 through FIN-15 and WS-11 through WS-15 reproductions. It found further issues in historical totals, rule previews, large histories, drafts, filters and stale reminder links. Recheck all of these on the next paired simulator matrix.

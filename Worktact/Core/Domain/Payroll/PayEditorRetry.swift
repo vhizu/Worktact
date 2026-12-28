@@ -6,8 +6,7 @@ struct PayEditorRetry: Sendable {
     enum Issue: Error, Equatable { case confirm, stale }
     let original: PayPage
 
-    @concurrent private func refreshed(read: PayCorrectionRead, inventory: PayRequest.Inventory,
-                                       valuation: Date?) async throws -> PayPage {
+    @concurrent private func refreshed(read: PayCorrectionRead, inventory: PayRequest.Inventory) async throws -> PayPage {
         try Task.checkCancellation()
         let window = original.window
         var day: LocalDay?
@@ -16,8 +15,10 @@ struct PayEditorRetry: Sendable {
             guard let first = clock.localDay(containing: period.range.start) else { throw Issue.stale }
             day = first
         }
+        // Pin the civil period, not the valuation instant. A work record
+        // entered since opening the sheet cannot be read at its old time.
         let query = PayRequest(calendar: window.calendar?.id, day: day, currency: window.currency?.code,
-                               valuation: valuation, inventory: inventory)
+                               inventory: inventory)
         let next = try await read(original.profile.id, query)
         try Task.checkCancellation()
         guard !original.profile.archived, next.profile == original.profile,
@@ -26,7 +27,7 @@ struct PayEditorRetry: Sendable {
               next.revision.lastEvent == original.revision.lastEvent,
               next.revision.workRevision >= original.revision.workRevision,
               next.work.profile == original.profile.id, next.book == original.book,
-              next.now >= original.now, valuation.map({ $0 == next.now }) ?? true,
+              next.now >= original.now,
               next.window.calendar == window.calendar, next.window.period == window.period,
               next.window.currency == window.currency, next.window.currencies == window.currencies,
               next.window.choices.count == window.choices.count else { throw Issue.stale }
@@ -52,14 +53,14 @@ struct PayEditorRetry: Sendable {
         case .calendar: inventory = .adjacent
         case .change, .factors: throw Issue.stale
         }
-        let next = try await refreshed(read: read, inventory: inventory, valuation: original.now)
+        let next = try await refreshed(read: read, inventory: inventory)
         guard next.revision == original.revision || confirmed else { throw Issue.confirm }
         return next.revision
     }
 
     /// This page starts a new comparison. It cannot validate a prior consent.
     func forReview(read: PayCorrectionRead) async throws -> PayPage {
-        try await refreshed(read: read, inventory: .adjacent, valuation: nil)
+        try await refreshed(read: read, inventory: .adjacent)
     }
 
     struct Correction: Sendable {

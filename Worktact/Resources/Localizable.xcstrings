@@ -1,6 +1,57 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Влияние на начисления изменилось. Проверьте расчёт заново и подтвердите новые суммы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Влияние на начисления изменилось. Проверьте расчёт заново и подтвердите новые суммы."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The effect on earnings has changed. Review the calculation again and confirm the new amounts."
+          }
+        }
+      }
+    },
+    "Учитывать продолжение смены до сохранения": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Учитывать продолжение смены до сохранения"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include time worked until I save"
+          }
+        }
+      }
+    },
+    "Суммы могут измениться с ходом смены. Новая доплата или изменение направления расчёта потребует повторной проверки.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Суммы могут измениться с ходом смены. Новая доплата или изменение направления расчёта потребует повторной проверки."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Amounts may change while the shift continues. A new premium or a reversal in the effect of this edit requires another review."
+          }
+        }
+      }
+    },
     "Сумма прежних выплат превышает лимит этого периода. Новые выплаты можно отнести к другим периодам.": {
       "extractionState": "manual",
       "localizations": {

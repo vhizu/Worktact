@@ -27,7 +27,7 @@ struct PayCorrectionFields: View {
             }
         }
         if !draft.recipe.bases.isEmpty {
-            rounding
+            PayRoundingSection(scroll: scroll, mode: $draft.recipe.rounding, scale: $draft.recipe.scale)
             Section("Надбавки") {
                 PayComponentList(rows: $draft.recipe.additions, group: .addition, currency: draft.recipe.currency,
                                  hours: draft.recipe.hours, scroll: scroll)
@@ -77,27 +77,6 @@ struct PayCorrectionFields: View {
             let date = try draft.start.instant(in: draft.recipe.zone, now: reference)
             return date < reference ? nil : PayCorrectionIssue.notPast.message
         } catch { return PayEntryCopy.message(error) }
-    }
-
-    private var rounding: some View {
-        Section {
-            DisclosureGroup("Округление") {
-                Picker("Способ", selection: $draft.recipe.rounding) {
-                    Text("Выберите").tag(PayRounding.Mode?.none)
-                    Text("Ближайшее, половины вверх").tag(Optional(PayRounding.Mode.nearestAway))
-                    Text("Ближайшее, половины к чётному").tag(Optional(PayRounding.Mode.nearestEven))
-                    Text("Вниз").tag(Optional(PayRounding.Mode.down))
-                    Text("Вверх").tag(Optional(PayRounding.Mode.up))
-                }
-                Picker("Знаков после запятой", selection: $draft.recipe.scale) {
-                    Text("Выберите").tag(Int?.none)
-                    ForEach(0...8, id: \.self) { n in Text(verbatim: String(n)).tag(Optional(n)) }
-                }
-                Text("Каждая строка округляется один раз после суммирования её часов или единиц. Итог складывается из округлённых строк.")
-                    .font(Mono.detail)
-            }
-            if draft.recipe.rounding == nil || draft.recipe.scale == nil { MonoWarning(PayDraftIssue.rounding.message) }
-        }
     }
 
     private var specialDays: some View {

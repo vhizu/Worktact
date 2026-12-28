@@ -334,10 +334,10 @@ private struct PayPresentation: View {
                 }.task {
                     let original = item.screen.page
                     let query = PayRequest(calendar: original.window.calendar?.id, day: original.window.period?.first,
-                                           currency: original.window.currency?.code, valuation: original.now, inventory: .destinations)
+                                           currency: original.window.currency?.code, inventory: .destinations)
                     do {
                         let result = try await read(original.profile.id, query)
-                        guard result.profile == original.profile, result.revision == original.revision,
+                        guard result.profile == original.profile, result.revision == original.revision, result.now >= original.now,
                               result.window.period == original.window.period, result.book.sameSource(as: original.book)
                         else {
                             try Task.checkCancellation()

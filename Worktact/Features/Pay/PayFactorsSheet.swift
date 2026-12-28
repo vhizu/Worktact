@@ -14,11 +14,15 @@ struct PayFactorsSheet: View {
     @State private var error: LocalizedStringKey?
     @State private var conflicts: [String] = []
     @State private var confirmed = false
+    @State private var allowAccrual = false
     @State private var calculating = false
+    private enum ReviewFailure: Error { case read }
 
     struct Preview: Sendable {
         let event: PayEvent
         let revision: PayRevision
+        let consent: PayFactorReview
+        let before: PayProjection
         let result: PayProjection
     }
 
@@ -59,12 +63,20 @@ struct PayFactorsSheet: View {
                 }
                 if let preview {
                     let next = preview.result
+                    PayReviewLine("Расчёт на момент") {
+                        PayEventText(instant: preview.consent.asOf, zone: TimeZone(identifier: draft.version.zone) ?? .gmt)
+                    }
                     ForEach(Array(next.conflicts.enumerated()), id: \.offset) { _, conflict in
                         PayOverlapNotice(conflict: conflict)
                     }
-                    PayAmountRow("Начислено до удержаний", next.actual.settlement.gross)
-                    PayAmountRow("Ожидается на руки", next.actual.settlement.net)
-                    PayAmountRow("Прогноз с учётом факта", next.combined?.settlement.gross)
+                    amounts("До изменения", preview.before)
+                    amounts("После изменения", next)
+                    if preview.consent.active {
+                        Toggle("Учитывать продолжение смены до сохранения", isOn: $allowAccrual)
+                            .onChange(of: allowAccrual) { _, _ in confirmed = false }
+                        Text("Суммы могут измениться с ходом смены. Новая доплата или изменение направления расчёта потребует повторной проверки.")
+                            .font(Mono.detail)
+                    }
                     Toggle("Подтверждаю изменения расчёта за этот период", isOn: $confirmed)
                 }
             }
@@ -78,6 +90,14 @@ struct PayFactorsSheet: View {
         }
     }
 
+    @ViewBuilder private func amounts(_ title: LocalizedStringKey, _ value: PayProjection) -> some View {
+        Text(title).font(Mono.action)
+        PayAmountRow("Начислено до удержаний", value.actual.settlement.gross)
+        PayAmountRow("Удержано", value.actual.settlement.deductions)
+        PayAmountRow("Ожидается на руки", value.actual.settlement.net)
+        PayAmountRow("Прогноз с учётом факта", value.combined?.settlement.gross)
+    }
+
     private func dismissKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
@@ -88,6 +108,7 @@ struct PayFactorsSheet: View {
         let original = page
         let reader = read
         calculating = true
+        allowAccrual = false
         preview = nil
         error = nil
         conflicts = []
@@ -97,15 +118,21 @@ struct PayFactorsSheet: View {
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
                     let values = try current.validated()
-                    let page = try await PayEditorRetry(original: original).forReview(read: reader)
+                    let page: PayPage
+                    do { page = try await PayEditorRetry(original: original).forReview(read: reader) }
+                    catch PayEditorRetry.Issue.stale { throw PayEditorRetry.Issue.stale }
+                    catch { throw ReviewFailure.read }
                     let event = try page.factors(values)
+                    let before = try page.projection(diagnoseOverlaps: true)
                     let checked = try page.projection(adding: event, diagnoseOverlaps: true)
-                    try checked.checkInputs(for: values.version)
-                    return Preview(event: event, revision: page.revision, result: checked)
+                    let consent = try PayFactorReview(event: event, before: before, after: checked, at: page.now, work: page.work)
+                    return Preview(event: event, revision: page.revision, consent: consent, before: before, result: checked)
                 }.value
                 if draft == current { preview = result }
             } catch PayEditorRetry.Issue.stale {
                 if draft == current { self.error = PayEntryCopy.conflict }
+            } catch ReviewFailure.read {
+                if draft == current { self.error = "Не удалось открыть период. Выберите актуальные условия и повторите попытку." }
             } catch PayError.overlappingPremiums(let ids) {
                 if draft == current {
                     self.error = "На одни часы претендуют несколько надбавок. Измените условия или порядок совмещения."
@@ -126,7 +153,11 @@ struct PayFactorsSheet: View {
             }
             let event = preview.event
             let stamped = PayEvent(id: event.id, profile: event.profile, recorded: .now, entry: event.entry)
-            let failure = await save(stamped, preview.revision)
+            var consent = preview.consent
+            consent.allowAccrual = allowAccrual
+            var expected = preview.revision
+            expected.factorReview = consent
+            let failure = await save(stamped, expected)
             if failure == nil { return nil }
             self.preview = nil
             confirmed = false

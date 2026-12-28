@@ -28,7 +28,6 @@ struct PayRulesEditor: View {
     @State private var outcome: PayCheckOutcome?
     @State private var pending: PayDraftKind?
     @State private var confirmSwitch = false
-    @State private var roundingExpanded = false
     @State private var specialDate: Date
 
     init(profileName: String, zone: String, currencyCode: String?, source: PayTimeline.Version?,
@@ -111,7 +110,7 @@ struct PayRulesEditor: View {
             }
             mainPay(scroll)
             if draft.combined || !draft.bases.isEmpty {
-                rounding(scroll)
+                PayRoundingSection(scroll: scroll, mode: $draft.rounding, scale: $draft.scale)
                 Section("Надбавки") {
                     PayComponentList(rows: $draft.additions, group: .addition,
                                      currency: draft.currency, hours: draft.hours, scroll: scroll)
@@ -284,52 +283,6 @@ struct PayRulesEditor: View {
         } else {
             pending = kind
             confirmSwitch = true
-        }
-    }
-
-    private func rounding(_ scroll: ScrollViewProxy) -> some View {
-        Section {
-            Button {
-                dismissKeyboard()
-                roundingExpanded.toggle()
-            } label: {
-                HStack {
-                    Text("Округление").multilineTextAlignment(.leading)
-                    Spacer()
-                    Image(systemName: roundingExpanded ? "chevron.down" : "chevron.forward")
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: Mono.minimumTarget)
-                .contentShape(Rectangle())
-            }
-            .accessibilityValue(roundingExpanded ? Text("Развёрнуто") : Text("Свёрнуто"))
-            .accessibilityIdentifier("pay.rounding.expand")
-            .id("pay.rounding.header")
-            .onChange(of: roundingExpanded) { _, open in
-                if open { scroll.scrollTo("pay.rounding.header", anchor: .top) }
-            }
-            // Sibling form rows have independent accessibility elements at
-            // all text sizes, including when the form reuses its cells.
-            if roundingExpanded {
-                Picker("Способ", selection: $draft.rounding) {
-                    Text("Выберите").tag(PayRounding.Mode?.none)
-                    Text("Ближайшее, половины вверх").tag(Optional(PayRounding.Mode.nearestAway))
-                    Text("Ближайшее, половины к чётному").tag(Optional(PayRounding.Mode.nearestEven))
-                    Text("Вниз").tag(Optional(PayRounding.Mode.down))
-                    Text("Вверх").tag(Optional(PayRounding.Mode.up))
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("pay.rounding.mode")
-                Picker("Знаков после запятой", selection: $draft.scale) {
-                    Text("Выберите").tag(Int?.none)
-                    ForEach(0...8, id: \.self) { n in Text(verbatim: String(n)).tag(Optional(n)) }
-                }
-                .pickerStyle(.menu)
-                .accessibilityIdentifier("pay.rounding.scale")
-                Text("Каждая строка округляется один раз после суммирования её часов или единиц. Итог складывается из округлённых строк.")
-                    .font(Mono.detail)
-            }
-            if draft.rounding == nil || draft.scale == nil { MonoWarning(PayDraftIssue.rounding.message) }
         }
     }
 
