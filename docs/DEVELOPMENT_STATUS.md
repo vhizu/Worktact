@@ -2,6 +2,10 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to 10e517e
+
+Both independent reviewers reproduced a C36-01 collision with a literal numbered profile name. When any two names match, prefix every active shift with its unique position. Check names with a literal prefix and suffix at identical start times after reordering. Require the [paired matrix](SIMULATOR_MATRIX.md) on one revision with 562 ordinary methods, 21 UI methods and 116 named images per size.
+
 ## Follow-up to 66a0c86
 
 The technical and source UI reviews of the preceding changes passed within scope. Finance and Workspace still need independent native acceptance.
@@ -16,7 +20,7 @@ The independent technical review passed the production scenario, partial amounts
 - UI-FIN-08. On [run 34](https://github.com/vhizu/Worktact/actions/runs/52354226548) Pro, 555 of 556 tests passed. Night earnings reached 4,760 RUB, then the break picker could not be reached. Use sibling form rows, scroll to the newly inserted picker and verify its value before and after selection. Check 4,550 RUB after the unpaid break and zero postings after restart.
 - UI-FIN-09. Two Pro images truncated the deduction explanation. Check the entire text, values, date contrast and the announced state of the planned rules on both sizes.
 - UI-WS-13. Check both edges of the corrected input before dismissal. Filter and journal search now use separate input identifiers. Distinguish removal from a draft from a saved change.
-- Run the [paired matrix](SIMULATOR_MATRIX.md) for a single revision. Require all 559 ordinary methods, 21 UI methods and 113 named images per size. Finance and Workspace remain open.
+- This checkpoint required 559 ordinary methods, 21 UI methods and 113 named images per size. Finance and Workspace remain open.
 
 ## Follow-up to bd5d645
 

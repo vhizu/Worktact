@@ -90,15 +90,18 @@ struct ShiftOverview: Equatable, Sendable {
     /// Use the same caption in the selector and in the controls that
     /// remain visible after the selector has scrolled off screen.
     func actionOwner(for id: UUID, names: [UUID: String]) -> String? {
-        guard let shift = active.first(where: { $0.id == id }), let name = names[shift.profile] else { return nil }
-        let matches = active.filter { item in
-            guard let label = names[item.profile] else { return false }
-            return label.compare(name, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame
+        guard let index = active.firstIndex(where: { $0.id == id }),
+              let name = names[active[index].profile] else { return nil }
+        // A literal profile name may already include a number. If any names
+        // collide, prefix every row with its unique position in the same
+        // chronological order. A changed set clears the explicit selection.
+        var seen = Set<String>()
+        for item in active {
+            guard let label = names[item.profile] else { continue }
+            let key = label.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+            if !seen.insert(key).inserted { return "№ " + String(index + 1) + " · " + name }
         }
-        // The active order is chronological with an ID tie-break. A change
-        // to the active set also clears the dashboard's explicit selection.
-        guard matches.count > 1, let index = matches.firstIndex(where: { $0.id == id }) else { return name }
-        return name + " · № " + String(index + 1)
+        return name
     }
 
     var needsSelection: Bool { active.count > 1 && selected == nil }

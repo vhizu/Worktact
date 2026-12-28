@@ -15,6 +15,21 @@ struct ShiftOverviewTests {
                                policy: BreakPolicy(kinds: [sample], defaultKind: kind), now: at(0))
     }
 
+    @Test func literalNumberedNamesCannotImpersonateAnAutomaticallyNumberedShift() throws {
+        let c = UUID()
+        let shifts = try [manual(a), manual(a), manual(b), manual(c)]
+        let names = [a: "Sample", b: "Sample · № 1", c: "№ 1 · Sample"]
+        let first = try ShiftOverview(profile: a, selectedID: nil, shifts: shifts, periods: [], now: at(5))
+        let second = try ShiftOverview(profile: b, selectedID: shifts[2].id,
+                                       shifts: shifts.reversed(), periods: [], now: at(6))
+        for (index, shift) in first.active.enumerated() {
+            let name = try #require(names[shift.profile])
+            let expected = "№ " + String(index + 1) + " · " + name
+            #expect(first.actionOwner(for: shift.id, names: names) == expected)
+            #expect(second.actionOwner(for: shift.id, names: names) == expected)
+        }
+    }
+
     @Test func simultaneousShiftsRequireAnExplicitTarget() throws {
         let first = try manual(a)
         var second = try manual(b)
