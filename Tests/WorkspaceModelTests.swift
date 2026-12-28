@@ -7,16 +7,34 @@ private struct WorkspaceTestClock: WorkClock {
     func now() -> Date { instant }
 }
 
-private actor WorkspaceTestGateway: WorkspaceGateway {
+private actor WorkspaceTestGateway: WorkspaceGateway, WorkspaceDraftReading {
     let profile: UUID
     let reply: WorkspaceSnapshot?
+    private let review: WorkspaceDraftReview?
+    private let pauseReview: Bool
+    private(set) var writeGenerations = [Int]()
     private(set) var writes = [WorkspaceChange]()
     private var readBlocked: CheckedContinuation<Void, Never>?
     private var entered: CheckedContinuation<Void, Never>?
 
-    init(profile: UUID, reply: WorkspaceSnapshot? = nil) {
+    init(profile: UUID, reply: WorkspaceSnapshot? = nil, review: WorkspaceDraftReview? = nil,
+         pauseReview: Bool = false) {
         self.profile = profile
         self.reply = reply
+        self.review = review
+        self.pauseReview = pauseReview
+    }
+
+    func reviewDraft(_ owner: UUID, launch: WorkspaceLaunch, record: UUID?) async throws -> WorkspaceDraftReview {
+        guard owner == profile, let review else { throw JournalIssue.stale }
+        if pauseReview {
+            await withCheckedContinuation { continuation in
+                readBlocked = continuation
+                entered?.resume()
+                entered = nil
+            }
+        }
+        return review
     }
 
     func page(_ query: JournalQuery, after: JournalQuery.Cursor?, generation: Int) async throws -> JournalQuery.Page {
@@ -47,6 +65,7 @@ private actor WorkspaceTestGateway: WorkspaceGateway {
 
     func save(_ change: WorkspaceChange, profile: UUID, generation: Int) async throws -> WorkspaceSnapshot {
         guard profile == self.profile else { throw JournalIssue.wrongProfile }
+        writeGenerations.append(generation)
         writes.append(change)
         guard let reply else { throw JournalIssue.stale }
         return reply
@@ -150,6 +169,156 @@ struct WorkspaceModelTests {
         #expect(problem == .stale)
         let writes = await gateway.writes
         #expect(writes.isEmpty)
+    }
+
+    @Test @MainActor func explicitReviewAfterScheduledRunCommitsCurrentPhotoDraftOnlyOnce() async throws {
+        let slot = ChecklistSchedule.Slot(id: UUID(), time: try #require(WallTime(hour: 0, minute: 1)))
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let schedule = ChecklistSchedule(zone: "UTC", first: day, rhythm: .every(days: 1), slots: [slot])
+        let task = ChecklistDraft.Item(id: UUID(), title: "Task", required: true)
+        let list = try ChecklistTemplate(profile: profile, schema: .init(title: "List", items: [task], schedule: schedule))
+        let key = ChecklistKey(profile: profile, template: list.id, source: .scheduled(slot: slot.id, day: day))
+        let run = try list.start(key, at: clock.now(), basedOn: list.current.id, existing: nil)
+        let photo = UUID()
+        let field = FormField(label: "Photo", kind: .photo, required: true)
+        let form = try FormTemplate(profileID: profile, schema: .init(title: "Inspection", fields: [field]))
+        let archivedPageChoice = WorkspaceShift(id: UUID(), profile: profile, title: "Earlier shift")
+        func state(_ generation: Int, includeChoice: Bool = false) throws -> WorkspaceSnapshot {
+            try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt, generation: generation,
+                                  shifts: includeChoice ? [archivedPageChoice] : [], forms: [form], checklists: [list],
+                                  runs: generation > 4 ? [run] : [])
+        }
+        let review = try WorkspaceDraftReview(snapshot: state(5, includeChoice: true), head: nil)
+        let gateway = try WorkspaceTestGateway(profile: profile, reply: state(6), review: review)
+        let model = try WorkspaceModel(snapshot: state(4), gateway: gateway, clock: clock)
+        model.start(.form(template: form.id, shift: nil), locale: locale)
+        let editor = try #require(model.sheet)
+        try editor.select(archivedPageChoice)
+        var draft = WorkspaceRecordDraft(previous: nil, zone: .gmt, shift: archivedPageChoice.id, now: clock.now())
+        try draft.accept(source: .new(form.current), answers: [.init(fieldID: field.id, value: .photo(photo))],
+                         in: editor.snapshot)
+        model.receive(try state(5))
+        let first = try draft.change(in: editor.snapshot)
+        let rejected = await model.save(first, from: editor.snapshot)
+        #expect(rejected == .stale)
+        draft.value.title = "Revised"
+        let current = try draft.change(in: editor.snapshot)
+        let result = await model.recheckAndSave(current, in: editor)
+        #expect(result == nil && model.snapshot.generation == 6 && model.snapshot.runs == [run])
+        let repeated = await model.recheckAndSave(current, in: editor)
+        #expect(repeated == .stale)
+        let writes = await gateway.writes
+        let generations = await gateway.writeGenerations
+        #expect(writes == [current] && generations == [5])
+        #expect(draft.value.attachmentIDs == [photo])
+    }
+
+    @Test @MainActor func reviewRejectsChangedHeadAndEvenHistoricallyValidLinkChanges() async throws {
+        let shift = WorkspaceShift(id: UUID(), profile: profile, title: "Original")
+        let category = try JournalItem(id: UUID(), profile: profile, kind: .category, detail: .init(title: "Category"))
+        let field = FormField(label: "Field", kind: .line)
+        let form = try FormTemplate(profileID: profile, schema: .init(title: "Form", fields: [field]))
+        let entry = try form.makeEntry([], basedOn: form.current.id)
+        let draft = JournalDraft(occurred: clock.now(), zone: "UTC", shift: shift.id, category: category.reference,
+                                 title: "Original", form: entry)
+        let context = JournalContext(profile: profile, catalog: [category.id: category], shifts: [shift.id],
+                                     templates: [form.id: form])
+        let row = try JournalRecord(id: UUID(), draft: draft, now: clock.now(), in: context)
+        var edit = draft
+        edit.title = "Edited"
+        let change = WorkspaceChange.record(id: row.id, previous: row, draft: edit)
+        let original = try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt, generation: 4,
+                                             shifts: [shift], catalog: [category], forms: [form])
+        for conflict in ["shift", "category", "version", "archive", "owner", "record", "deleted", "zone"] {
+            var latest = form
+            if conflict == "archive" { latest.setArchived(true) }
+            if conflict == "version" {
+                try latest.publish(.init(title: "New version", fields: [field]), basedOn: form.current.id)
+            }
+            let link = conflict == "shift" ? WorkspaceShift(id: shift.id, profile: profile, title: "Moved") : shift
+            let item = try category.updating(category.detail, archived: conflict == "category", expected: 1)
+            let zone = try #require(TimeZone(identifier: "Europe/Berlin"))
+            let fresh = try WorkspaceSnapshot(profile: profile, profileName: "A", zone: conflict == "zone" ? zone : .gmt,
+                                              generation: 5, shifts: [link], catalog: [item], forms: [latest],
+                                              archived: conflict == "owner")
+            var head = row
+            if conflict == "record" || conflict == "deleted" {
+                head = try row.applying(conflict == "record" ? .edit(edit) : .delete, expected: 1, confirmed: true,
+                                        now: clock.now(), in: context)
+            }
+            let gateway = WorkspaceTestGateway(profile: profile, review: .init(snapshot: fresh, head: head))
+            let model = WorkspaceModel(snapshot: original, gateway: gateway, clock: clock)
+            model.open(.record(row, shift: nil, form: nil))
+            let sheet = try #require(model.sheet)
+            model.receive(fresh)
+            let first = await model.save(change, from: sheet.snapshot)
+            let result = await model.recheckAndSave(change, in: sheet)
+            #expect(first == .stale && result != nil)
+            #expect(model.sheet === sheet && sheet.snapshot == original && !model.saving)
+            let writes = await gateway.writes
+            #expect(writes.isEmpty)
+        }
+    }
+
+    @Test @MainActor func reviewIsExclusiveAndCannotOutliveOwnerSheetOrObservedGeneration() async throws {
+        for interruption in ["owner", "sheet", "generation"] {
+            let original = try snapshot(1)
+            let fresh = try snapshot(2)
+            let gateway = try WorkspaceTestGateway(profile: profile, reply: snapshot(3),
+                review: .init(snapshot: fresh, head: nil), pauseReview: true)
+            let model = WorkspaceModel(snapshot: original, gateway: gateway, clock: clock)
+            model.newEntry(shift: nil)
+            let editor = try #require(model.sheet)
+            model.receive(fresh)
+            let draft = JournalDraft(occurred: clock.now(), zone: "UTC", title: "Review")
+            let change = WorkspaceChange.record(id: UUID(), previous: nil, draft: draft)
+            let first = await model.save(change, from: editor.snapshot)
+            #expect(first == .stale)
+            let reviewing = Task { @MainActor in await model.recheckAndSave(change, in: editor) }
+            await gateway.waitForRequest()
+            let duplicate = await model.recheckAndSave(change, in: editor)
+            #expect(duplicate == .stale && model.saving)
+            switch interruption {
+            case "owner": model.selecting(UUID())
+            case "sheet": model.sheet = nil
+            default: model.receive(try snapshot(3))
+            }
+            await gateway.release()
+            let outcome = await reviewing.value
+            let writes = await gateway.writes
+            #expect(outcome == .stale && writes.isEmpty && !model.saving)
+        }
+    }
+
+    @Test @MainActor func linkedRunFreezesOnlyItsExactShiftFromTheSameProfileAndGeneration() async throws {
+        let shift = WorkspaceShift(id: UUID(), profile: profile, title: "Previous shift")
+        let task = ChecklistDraft.Item(id: UUID(), title: "Task", required: true)
+        let template = try ChecklistTemplate(profile: profile, schema: .init(title: "List", items: [task], atShiftStart: true))
+        let key = ChecklistKey(profile: profile, template: template.id, source: .shift(shift.id))
+        let run = try template.start(key, at: clock.now(), basedOn: template.current.id, existing: nil)
+        for scenario in ["old", "foreign", "wrongID", "wrongOwner", "changed", "current", "alreadyLoaded"] {
+            let owner = scenario == "foreign" ? UUID() : profile
+            let page = WorkspaceHistoryPage(profile: owner, generation: scenario == "old" ? 3 : 4, rows: [run], next: nil)
+            let original = try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt, generation: 4,
+                shifts: scenario == "alreadyLoaded" ? [shift] : [], checklists: [template])
+            let model = WorkspaceModel(snapshot: original, gateway: WorkspaceTestGateway(profile: profile), clock: clock)
+            var reads = 0
+            await model.openRun(run, from: page) { user, generation, id in
+                #expect(user == profile && generation == 4 && id == shift.id)
+                reads += 1
+                if scenario == "changed" { model.receive(try snapshot(5)) }
+                return WorkspaceShift(id: scenario == "wrongID" ? UUID() : id,
+                                      profile: scenario == "wrongOwner" ? UUID() : user, title: shift.title)
+            }
+            let expected = ["old", "foreign", "alreadyLoaded"].contains(scenario) ? 0 : 1
+            #expect(reads == expected)
+            if scenario == "current" || scenario == "alreadyLoaded" {
+                let frozen = try #require(model.sheet?.snapshot)
+                #expect(frozen.shifts == [shift] && frozen.runs == [run] && frozen.generation == 4)
+            } else {
+                #expect(model.sheet == nil && model.notice == .stale)
+            }
+        }
     }
 
     @Test @MainActor func saveFailureRetainsSheetAndSuccessfulCommitAdvancesGeneration() async throws {

@@ -75,7 +75,7 @@ struct WorkspaceFilterSheet: View {
                 Picker("Шаблон", selection: $draft.template) {
                     Text("Все шаблоны").tag(nil as UUID?)
                     ForEach(snapshot.forms) { template in
-                        Text(verbatim: template.current.schema.title).tag(Optional(template.id))
+                        Text(verbatim: snapshot.templateTitles.title(template.current)).tag(Optional(template.id))
                     }
                 }
             }

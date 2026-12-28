@@ -79,14 +79,15 @@ enum ModuleReminders {
     static func project(
         state: FoundationState, tracking: TrackingSnapshot,
         workspaces: [UUID: WorkspaceSnapshot], books: [UUID: PayBook],
-        options: [UUID: ModuleReminderOptions] = [:], until: Date, capacity: Int = 60
+        options: [UUID: ModuleReminderOptions] = [:], until: Date, capacity: Int = 60,
+        scheduledRun: (ChecklistKey) throws -> ChecklistRun? = { _ in nil }
     ) throws -> Batch {
         guard capacity >= 0, let window = WorkInterval(start: tracking.asOf, end: until),
               window.seconds <= 366 * 86_400 else { throw TrackingError.invalidWindow }
         try state.validate()
         var result = Projection(limit: min(capacity, 60), window: window, tap: nil)
         if capacity > 0 {
-            try result.collect(state, tracking, workspaces, books, options)
+            try result.collect(state, tracking, workspaces, books, options, scheduledRun: scheduledRun)
         }
         return Batch(requests: result.nearest, warnings: result.warnings)
     }
@@ -96,7 +97,8 @@ enum ModuleReminders {
     static func resolve(
         _ tap: ModuleReminderTap, state: FoundationState, tracking: TrackingSnapshot,
         workspaces: [UUID: WorkspaceSnapshot], books: [UUID: PayBook],
-        options: [UUID: ModuleReminderOptions] = [:]
+        options: [UUID: ModuleReminderOptions] = [:],
+        scheduledRun: (ChecklistKey) throws -> ChecklistRun? = { _ in nil }
     ) throws -> ModuleReminderRoute? {
         let value = tap.fire.timeIntervalSinceReferenceDate
         guard ModuleReminderRequest.owns(tap.id), tap.id.utf8.count <= 512,
@@ -106,7 +108,7 @@ enum ModuleReminders {
         else { return nil }
         try state.validate()
         var replay = Projection(limit: 2, window: window, tap: tap)
-        try replay.collect(state, tracking, workspaces, books, options)
+        try replay.collect(state, tracking, workspaces, books, options, scheduledRun: scheduledRun)
         return replay.destination
     }
 
@@ -129,7 +131,7 @@ enum ModuleReminders {
                       deadline.map({ $0 > tracking.asOf }) ?? true else { continue }
                 for (template, automatic) in index.checklists where automatic {
                     let key = index.checklist(template, shift: shift.id)
-                    if index.completed[key] == nil { missing.insert(key) }
+                    if index.runs[key] == nil { missing.insert(key) }
                 }
             }
         }
@@ -142,7 +144,8 @@ enum ModuleReminders {
         let profile: UUID
         let forms: Set<UUID>
         let checklists: [UUID: Bool]
-        let completed: [ChecklistKey: Bool]
+        let runs: [ChecklistKey: ChecklistRun]
+        let schedules: [UUID: Schedule]
 
         init(_ snapshot: WorkspaceSnapshot, profile: WorkProfile) throws {
             guard snapshot.profile == profile.id, snapshot.zone == TimeZone(identifier: profile.zone)
@@ -152,17 +155,73 @@ enum ModuleReminders {
             checklists = Dictionary(uniqueKeysWithValues: snapshot.checklists.filter { !$0.archived }.map {
                 ($0.id, $0.current.schema.atShiftStart)
             })
-            completed = Dictionary(uniqueKeysWithValues: snapshot.runs.map { ($0.id, $0.completed) })
+            runs = Dictionary(uniqueKeysWithValues: snapshot.runs.map { ($0.id, $0) })
+            var schedules = [UUID: Schedule]()
+            for template in snapshot.checklists where !template.archived {
+                if let plan = template.current.schema.schedule {
+                    schedules[template.id] = try Schedule(template.current, plan: plan)
+                }
+            }
+            self.schedules = schedules
         }
 
         func checklist(_ template: UUID, shift: UUID) -> ChecklistKey {
             let automatic = ChecklistKey(profile: profile, template: template, source: .shift(shift))
             let manual = ChecklistKey(profile: profile, template: template, source: .prompted(shift))
-            // Keep a prior occurrence through a template change. All retries and
-            // reminder rules for the same template and shift use the same key.
-            if completed[automatic] != nil { return automatic }
-            if completed[manual] != nil { return manual }
+            // Keep a prior shift occurrence through a template change.
+            // Exact schedule matches take precedence at each individual fire.
+            if runs[automatic] != nil { return automatic }
+            if runs[manual] != nil { return manual }
             return checklists[template] == true ? automatic : manual
+        }
+    }
+
+    private struct Schedule {
+        let version: ChecklistVersion
+        let plan: ChecklistSchedule
+        let clock: WorkCalendar
+        let slots: [WallTime: ChecklistSchedule.Slot]
+
+        init(_ version: ChecklistVersion, plan: ChecklistSchedule) throws {
+            self.version = version
+            self.plan = plan
+            clock = try plan.validate()
+            slots = Dictionary(uniqueKeysWithValues: plan.slots.map { ($0.time, $0) })
+        }
+
+        /// Use the schedule's civil day and the first instant in a fold,
+        /// exactly as ChecklistEngine does. A rounded OS second is not a match.
+        func key(at instant: Date) throws -> ChecklistKey? {
+            guard let time = clock.wallTime(at: instant), let slot = slots[time],
+                  let day = clock.localDay(containing: instant) else { return nil }
+            // Validate the complete plan once at construction. Resolve only
+            // the matching wall time here, preserving its rhythm and origin.
+            var selected = plan
+            selected.slots = [slot]
+            guard let due = try selected.due(on: day).first, due.resolution?.date == instant
+            else { return nil }
+            return ChecklistKey(profile: version.profile, template: version.template, source: due.source)
+        }
+
+        /// Once the shift run is complete, only exact schedule hits matter.
+        /// Seek those slots instead of walking every interval in a long shift.
+        func intervals(_ rule: WorkspaceReminder.Rule, shift: WorkspaceReminder.Shift, window: WorkInterval,
+                       accept: (WorkspaceReminder) throws -> Bool) throws {
+            guard let range = WorkInterval(start: max(window.start, shift.start),
+                                           end: min(window.end, shift.end ?? window.end)) else { return }
+            let bounds = try clock.civilBounds(in: range)
+            var day = bounds.lowerBound
+            while day <= bounds.upperBound {
+                try Task.checkCancellation()
+                for due in try plan.due(on: day) {
+                    guard let fire = due.resolution?.date, range.contains(fire), fire > window.start else { continue }
+                    let batch = try WorkspaceReminder.project(rule, shift: shift, now: fire.addingTimeInterval(-1),
+                                                              until: fire.addingTimeInterval(1), capacity: 2)
+                    if let row = batch.requests.first(where: { $0.fire == fire }), try accept(row) { return }
+                }
+                guard let next = day.adding(days: 1) else { break }
+                day = next
+            }
         }
     }
 
@@ -198,7 +257,8 @@ enum ModuleReminders {
         mutating func collect(
             _ state: FoundationState, _ tracking: TrackingSnapshot,
             _ workspaces: [UUID: WorkspaceSnapshot], _ books: [UUID: PayBook],
-            _ options: [UUID: ModuleReminderOptions]
+            _ options: [UUID: ModuleReminderOptions],
+            scheduledRun: (ChecklistKey) throws -> ChecklistRun?
         ) throws {
             let modules = state.preferences.modules
             for profile in state.active {
@@ -231,14 +291,15 @@ enum ModuleReminders {
                     }
                     guard !rules.isEmpty else { continue }
                     try work(profile: id, tracking: tracking, scheduleEnabled: modules.contains(.schedule),
-                             rules: rules, index: index, sound: choice.sound)
+                             rules: rules, index: index, sound: choice.sound, scheduledRun: scheduledRun)
                 }
             }
         }
 
         mutating func work(
             profile: UUID, tracking: TrackingSnapshot, scheduleEnabled: Bool,
-            rules: [WorkspaceReminder.Rule], index: Index, sound: Bool
+            rules: [WorkspaceReminder.Rule], index: Index, sound: Bool,
+            scheduledRun: (ChecklistKey) throws -> ChecklistRun?
         ) throws {
             var seen = Set<UUID>()
             var linked = Set<OccurrenceKey>()
@@ -262,7 +323,8 @@ enum ModuleReminders {
                 guard start < window.end, stop.map({ $0 > window.start }) ?? true else { continue }
                 let shift = WorkspaceReminder.Shift(profile: profile, id: item.id, zone: item.zone, start: start, end: stop)
                 let origin = item.planned.map { Origin.occurrence($0.id) } ?? .actual(item.id)
-                try emit(shift, origin: origin, actual: item.id, rules: rules, index: index, sound: sound)
+                try emit(shift, origin: origin, actual: item.id, rules: rules, index: index, sound: sound,
+                         scheduledRun: scheduledRun)
             }
             // Project future automatic starts from the existing resolver window.
             // A tap must first reconcile attendance and resolve to a real shift.
@@ -289,13 +351,15 @@ enum ModuleReminders {
                 }
                 let shift = WorkspaceReminder.Shift(profile: profile, id: periodID, zone: plan.zone,
                                                      start: plan.span.start, end: plan.span.end)
-                try emit(shift, origin: .occurrence(plan.id), actual: nil, rules: rules, index: index, sound: sound)
+                try emit(shift, origin: .occurrence(plan.id), actual: nil, rules: rules, index: index, sound: sound,
+                         scheduledRun: scheduledRun)
             }
         }
 
         mutating func emit(
             _ shift: WorkspaceReminder.Shift, origin: Origin, actual: UUID?,
-            rules: [WorkspaceReminder.Rule], index: Index, sound: Bool
+            rules: [WorkspaceReminder.Rule], index: Index, sound: Bool,
+            scheduledRun: (ChecklistKey) throws -> ChecklistRun?
         ) throws {
             let prefix = ModuleReminderRequest.workPrefix + shift.profile.uuidString + "." + origin.key + "."
             if let tap, !tap.id.hasPrefix(prefix) { return }
@@ -303,30 +367,71 @@ enum ModuleReminders {
                 try Task.checkCancellation()
                 let target: String
                 let kind: ModuleReminderRequest.Kind
-                let route: ModuleReminderRoute?
+                let fallback: ModuleReminderRoute?
+                let shiftComplete: Bool
+                let schedule: Schedule?
                 switch rule.destination {
                 case .form(let id):
                     target = "form." + id.uuidString
                     kind = .task
-                    route = actual.map { .form(profile: shift.profile, template: id, shift: $0) }
+                    fallback = actual.map { .form(profile: shift.profile, template: id, shift: $0) }
+                    shiftComplete = false
+                    schedule = nil
                 case .checklist(let id):
                     target = "list." + id.uuidString
                     kind = .checklist
                     let key = actual.map { index.checklist(id, shift: $0) }
-                    if let key, index.completed[key] == true { continue }
-                    route = key.map(ModuleReminderRoute.checklist)
+                    shiftComplete = key.flatMap { index.runs[$0]?.completed } == true
+                    schedule = index.schedules[id]
+                    if shiftComplete && schedule == nil { continue }
+                    fallback = key.map(ModuleReminderRoute.checklist)
                 }
                 let rulePrefix = prefix + rule.id.uuidString + "." + target + "."
                 if let tap, !tap.id.hasPrefix(rulePrefix) { continue }
-                let batch = try WorkspaceReminder.project(rule, shift: shift, now: window.start,
-                                                          until: window.end, capacity: limit)
-                warnings += batch.warnings.map { .work(profile: shift.profile, origin: origin, rule: rule.id, $0) }
-                for row in batch.requests {
-                    let request = ModuleReminderRequest(id: rulePrefix + row.key, kind: kind,
-                                                        fire: row.fire, sound: sound)
+                var accepted = 0
+                func submit(_ row: WorkspaceReminder) throws -> Bool {
+                    var identifier = rulePrefix + row.key
+                    let route: ModuleReminderRoute?
+                    let slot: String
+                    if let schedule, let key = try schedule.key(at: row.fire) {
+                        // Bind the tap to the exact publication and civil slot.
+                        // Overlapping shifts may point at the same scheduled run.
+                        identifier += ".slot." + schedule.version.id.uuidString + "." + key.storageKey
+                        if let tap, tap.id != identifier { return false }
+                        if let existing = try index.runs[key] ?? scheduledRun(key) {
+                            guard existing.id == key, existing.version == schedule.version,
+                                  existing.created == row.fire, !existing.completed else { return false }
+                        } else if tap != nil {
+                            // Reconciliation owns creation. Never substitute a
+                            // prompted run if the scheduled run is still absent.
+                            return false
+                        }
+                        route = .checklist(key)
+                        slot = key.profile.uuidString + "." + key.storageKey
+                    } else {
+                        guard !shiftComplete else { return false }
+                        route = fallback
+                        slot = prefix + target + "." + String(row.fire.timeIntervalSinceReferenceDate.rounded(.up))
+                    }
+                    let request = ModuleReminderRequest(id: identifier, kind: kind, fire: row.fire, sound: sound)
                     // Two explicit rules can point to one action in the same OS second.
-                    let slot = prefix + target + "." + String(request.tap.fire.timeIntervalSinceReferenceDate)
                     add(request, key: slot, route: route)
+                    accepted += 1
+                    return accepted >= limit
+                }
+                if shiftComplete, case .every = rule.timing, let schedule {
+                    try schedule.intervals(rule, shift: shift, window: window, accept: submit)
+                    continue
+                }
+                var start = window.start
+                while start < window.end, accepted < limit {
+                    let count = limit - accepted
+                    let batch = try WorkspaceReminder.project(rule, shift: shift, now: start,
+                                                              until: window.end, capacity: count)
+                    warnings += batch.warnings.map { .work(profile: shift.profile, origin: origin, rule: rule.id, $0) }
+                    for row in batch.requests { _ = try submit(row) }
+                    guard batch.requests.count == count, let next = batch.requests.last?.fire, next > start else { break }
+                    start = next
                 }
             }
         }

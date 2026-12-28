@@ -80,6 +80,7 @@ struct ModuleAudit {
             try emit(.pay(event))
         }
         windows += book.buckets.count
+        guard try PayLedger(db: db).remainders(profile) == book.unmatched else { throw StoreFailure.damaged }
     }
 
     private mutating func paymentIndexes(_ event: PayEvent, ordinal: Int) throws {

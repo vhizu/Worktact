@@ -72,7 +72,7 @@ struct PayHome: View {
                 } else if screen.value != nil {
                     Section { PayExport(page: page) }
                 }
-                PayHistory(page: page)
+                PayHistory(page: page).id(page.readID)
                 PayScheduleHistory(page: page)
             } else if failed {
                 Section {
@@ -249,7 +249,7 @@ struct PayHome: View {
             }
             if screen.value != nil { PayExport(page: page) }
             LabeledContent("Событий в истории профиля") {
-                Text(page.book.history.count, format: .number).monospacedDigit()
+                Text(page.book.decisionCount, format: .number).monospacedDigit()
             }
             .accessibilityIdentifier("pay.history.count")
         }.disabled(loading)
@@ -307,9 +307,36 @@ private struct PayPresentation: View {
     let item: PayModal
     let read: PayCorrectionRead
     let save: @MainActor (PayEvent) async -> LocalizedStringKey?
+    @State private var posting: PayScreen?
+    @State private var failed = false
 
     var body: some View {
-        let page = item.screen.page
+        switch item.route {
+        case .receipt, .adjustment:
+            if let posting { editor(posting) }
+            else if failed { MonoWarning(PayEntryCopy.conflict) }
+            else {
+                ProgressView().task {
+                    let original = item.screen.page
+                    let query = PayRequest(calendar: original.window.calendar?.id, day: original.window.period?.first,
+                                           currency: original.window.currency?.code, valuation: original.now, inventory: .destinations)
+                    do {
+                        let result = try await read(original.profile.id, query)
+                        guard result.profile == original.profile, result.revision == original.revision,
+                              result.window.period == original.window.period, result.book.sameSource(as: original.book)
+                        else { throw PayBook.Issue.stale }
+                        let ready = try await PayScreen.prepare(result)
+                        try Task.checkCancellation()
+                        posting = ready
+                    } catch { if !Task.isCancelled { failed = true } }
+                }
+            }
+        default: editor(item.screen)
+        }
+    }
+
+    @ViewBuilder private func editor(_ screen: PayScreen) -> some View {
+        let page = screen.page
         let profile = page.profile
         let window = page.window
         switch item.route {
@@ -334,7 +361,7 @@ private struct PayPresentation: View {
                 catch { return PayEntryCopy.conflict }
             }
         case .receipt:
-            if let currency = window.currency, let periods = item.screen.options {
+            if let currency = window.currency, let periods = screen.options {
                 PayReceiptSheet(profileName: profile.name, zone: profile.zone, currency: currency, periods: periods) {
                     payment, date, purpose in
                     do { return try await save(page.receipt(payment, received: date, purpose: purpose, recorded: .now)) }
@@ -342,7 +369,7 @@ private struct PayPresentation: View {
                 }
             } else { MonoWarning(PayEntryCopy.conflict) }
         case .adjustment:
-            if let currency = window.currency, let periods = item.screen.options {
+            if let currency = window.currency, let periods = screen.options {
                 PayAdjustmentSheet(profileName: profile.name, zone: profile.zone, currency: currency, periods: periods) {
                     delta, date in
                     do { return try await save(page.adjustment(delta, date: date, recorded: .now)) }

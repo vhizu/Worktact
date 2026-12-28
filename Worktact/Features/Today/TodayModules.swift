@@ -92,7 +92,11 @@ struct TodayEntries: View {
     @Environment(Session.self) private var session
     let profile: WorkProfile
     let shift: UUID?
-    @State private var forms: [FormTemplate] = []
+    private struct Choice: Identifiable {
+        let id: UUID
+        let title: String
+    }
+    @State private var forms: [Choice] = []
     @State private var selection: UUID?
     @State private var failed = false
 
@@ -114,7 +118,7 @@ struct TodayEntries: View {
                         Button {
                             selection = template.id
                         } label: {
-                            Text(verbatim: template.current.schema.title)
+                            Text(verbatim: template.title)
                         }
                     }
                 } label: {
@@ -133,7 +137,10 @@ struct TodayEntries: View {
             do {
                 let snapshot = try await session.modules.workspace(profile.id)
                 try Task.checkCancellation()
-                forms = snapshot.forms.filter { !$0.archived }
+                forms = snapshot.forms.compactMap { template in
+                    guard !template.archived else { return nil }
+                    return Choice(id: template.id, title: snapshot.templateTitles.title(template.current))
+                }
                 failed = false
             } catch {
                 guard !Task.isCancelled else { return }

@@ -41,12 +41,15 @@ enum FoundationDatabase {
         migrations.registerMigration(WorkspacePauseStore.migration) { db in
             try WorkspacePauseStore.install(in: db)
         }
+        migrations.registerMigration(ModuleSchema.balanceMigration) { db in
+            try ModuleSchema.installBalances(in: db)
+        }
         try queue.read { db in
             if try db.tableExists("grdb_migrations") {
                 let ids = try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid")
                 // GRDB can create an empty ledger before the first migration rolls back.
                 let known = ["foundation-v1", TrackingSchema.name, TrackingBudget.migration, ModuleSchema.migration,
-                             ProfileArchiveStore.migration, WorkspacePauseStore.migration]
+                             ProfileArchiveStore.migration, WorkspacePauseStore.migration, ModuleSchema.balanceMigration]
                 guard ids == Array(known.prefix(ids.count)) else { throw StoreFailure.unsupported }
             }
         }

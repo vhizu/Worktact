@@ -2,6 +2,15 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Finance and Workspace recheck
+
+- Both gates remain open. Device packaging passed for builds 26–29. Build 26 encountered repeated failures when selecting rounding. Builds 27–29 saw slow or unavailable accessibility snapshots and timeouts. [Build 29](https://github.com/vhizu/Worktact/actions/runs/52158600651) passed the 509 ordinary checks on Pro but failed 17 of 20 UI journeys. The available 32 frames from builds 28–29 were insufficient for visual sign-off. UI-WS-07 needs a fresh compact screenshot of the template editor.
+- Candidate bcf2dd6 started four paired [simulator groups](SIMULATOR_MATRIX.md). The Pro job of [build 30](https://github.com/vhizu/Worktact/actions/runs/52343504226) was cancelled before a machine was assigned. The [build 31 device job](https://github.com/vhizu/Worktact/actions/runs/52343558708/job/161892800804) passed. No group is a substitute for the full set on a single revision.
+- Independent review rejected bcf2dd6. Verify FIN-11 through FIN-15 on the replacement candidate. These cover expired custom periods on Today, receipt overflow, same-name shift types, bounded statement reads and skipped civil dates. UI-FIN-03 requires earned amounts before forecast and the settlement after it.
+- Schema 7 indexes the unused portion of receipts by owner and currency. Restore rebuilds balances from original decisions. Statement reads include configuration and selected postings. The profile operation list uses 32-row keyset pages. Corrections reload each affected period and validate the original revision. Saving a rule or input rechecks cross-period unit assignments.
+- Recheck WS-11 through WS-15 for separate scheduled alerts in one shift, explicit draft review after a background save, linked skipped shifts, editing 800 fields and restoring a large catalog. UI-WS-08 and UI-WS-09 cover labelled values with units and distinct choices for same-name templates.
+- Isolated Windows checks passed 432 domain tests in 56 suites. The separate SQLite adapter run passed 127 checks in 22 suites including 24 overlapping domain checks and 14 local probes. These checks do not exercise native GRDB, PDFKit or ImageIO. Verify all native tests, both simulator layouts and independent reviews on the next candidate. Integration is pending those gates.
+
 ## Current work
 
 - [Build 21](https://github.com/vhizu/Worktact/actions/runs/52128815508), d61fa67fc791f9b98ec47b310ff42461517535a8. Independent technical and UI assessments passed Core on this exact revision. Pro 270/270 and Compact 8/8, no skips, 94 verified screenshots. UI-C08 passed for both languages across 30 Today states. A device runner was unavailable on the first attempt. The device-only retry passed on the same commit. Verified unsigned arm64 IPA SHA-256 0966d3ddd708932995abfece759473d320d7172246fa1b775519bff89fcc0229. Physical installation, VoiceOver, Reduce Motion and real notification delivery remain open.

@@ -20,6 +20,7 @@ struct WorkspaceShift: Identifiable, Equatable, Sendable {
     let id: UUID
     let profile: UUID
     let title: String
+    var skipped = false
 }
 
 /// Include archived catalog/template references, the applicable shift choices and
@@ -34,6 +35,7 @@ struct WorkspaceSnapshot: Equatable, Sendable {
     let catalog: [JournalItem]
     let forms: [FormTemplate]
     let checklists: [ChecklistTemplate]
+    let templateTitles: WorkspaceTemplateTitles
     let runs: [ChecklistRun]
     let reminders: [WorkspaceReminder.Rule]
     let archived: Bool
@@ -70,6 +72,7 @@ struct WorkspaceSnapshot: Equatable, Sendable {
         self.catalog = catalog
         self.forms = forms
         self.checklists = checklists
+        templateTitles = WorkspaceTemplateTitles(forms: forms, checklists: checklists)
         self.runs = runs
         self.reminders = reminders
         self.archived = archived
@@ -106,7 +109,8 @@ enum WorkspaceChange: Equatable, Sendable {
                 guard previous.id == id, previous.profile == source.profile, !previous.deleted
                 else { throw JournalIssue.stale }
             }
-            if let shift = draft.shift, previous?.draft.shift != shift, !source.shifts.contains(where: { $0.id == shift }) {
+            if let shift = draft.shift, previous?.draft.shift != shift,
+               !source.shifts.contains(where: { $0.id == shift && !$0.skipped }) {
                 throw JournalIssue.missingLink
             }
             for (next, old) in [(draft.category, previous?.draft.category),

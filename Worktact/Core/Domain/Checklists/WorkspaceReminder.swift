@@ -3,7 +3,7 @@ import Foundation
 /// Data for a local notification. Resolve its IDs again against current
 /// permissions, profile and archive status before opening the destination.
 struct WorkspaceReminder: Identifiable, Equatable, Sendable {
-    enum Destination: Codable, Equatable, Sendable {
+    enum Destination: Codable, Hashable, Sendable {
         case checklist(UUID)
         case form(UUID)
     }

@@ -108,9 +108,17 @@ struct PayCorrectionReview: Sendable {
         try Task.checkCancellation()
         let version = try draft.proposal(on: page)
         let end = draft.end(in: page.book)
-        let (_, after) = try candidate(draft, replacement: version, page: page, recorded: page.now)
-        let scope = try PayCorrectionPeriods(page: page, start: version.effective, end: end)
-        let counts = Dictionary(grouping: page.book.adjustments, by: \.period).mapValues(\.count)
+        let (event, _) = try candidate(draft, replacement: version, page: page, recorded: page.now)
+        let source: PayPage
+        if page.book.tail != nil, let read {
+            let request = PayRequest(calendar: page.window.calendar?.id, day: page.window.period?.first,
+                                     currency: page.window.currency?.code, valuation: page.now, inventory: .future)
+            source = try await read(page.profile.id, request)
+            guard source.revision == page.revision, source.profile == page.profile,
+                  source.window.period == page.window.period, source.now == page.now,
+                  source.book.sameSource(as: page.book) else { throw PayCorrectionIssue.stale }
+        } else { source = page }
+        let scope = try PayCorrectionPeriods(page: source, start: version.effective, end: end)
         var impacts: [Impact] = []
 
         for item in scope.items {
@@ -128,9 +136,12 @@ struct PayCorrectionReview: Sendable {
                 loaded = page
             }
             guard loaded.profile == page.profile, loaded.revision == page.revision,
-                  loaded.book == page.book, loaded.window.period == period,
+                  loaded.book.sameSource(as: page.book), loaded.window.period == period,
                   loaded.work.profile == page.profile.id else { throw PayCorrectionIssue.stale }
 
+            let counts = Dictionary(grouping: loaded.book.adjustments, by: \.period).mapValues(\.count)
+            var after = loaded.book
+            guard try after.append(event) else { throw PayCorrectionIssue.stale }
             var codes = Set([version.rules.currency.code])
             if draft.target == nil {
                 // Filling a previously unpriced gap can also make the other
@@ -143,7 +154,7 @@ struct PayCorrectionReview: Sendable {
             }
             for code in codes.sorted() {
                 let currency = try PayCurrency(code)
-                let bucket = page.book.registered(period, currency: currency)
+                let bucket = loaded.book.registered(period, currency: currency)
                     ?? PayBucket(id: UUID(), calendar: period.calendar, first: period.first, currency: currency)
                 func value(_ book: PayBook, failure: PayCorrectionIssue) throws -> Amounts {
                     do {
@@ -153,14 +164,14 @@ struct PayCorrectionReview: Sendable {
                     } catch is CancellationError { throw CancellationError() }
                     catch { throw failure }
                 }
-                let before = try value(page.book, failure: .invalidBefore)
+                let before = try value(loaded.book, failure: .invalidBefore)
                 let proposed = try value(after, failure: .invalidAfter)
                 // A repair may leave a separate, unchanged conflict in another
                 // version. It must resolve the target and introduce no new one.
                 guard proposed.conflicts.allSatisfy({ before.conflicts.contains($0) && $0.version != version.id })
                 else { throw PayCorrectionIssue.invalidAfter }
                 guard before.actual.paid == proposed.actual.paid else { throw PayCorrectionIssue.stale }
-                let fields = draft.target.flatMap { page.book.factors(for: bucket, version: $0.id) }?.value.fields
+                let fields = draft.target.flatMap { loaded.book.factors(for: bucket, version: $0.id) }?.value.fields
                 let key = PayBook.Window(calendar: period.calendar, first: period.first, currency: code)
                 let running = period.coverage.contains(valuation) && loaded.work.facts.contains { fact in
                     if case .active = fact.stage { return true }

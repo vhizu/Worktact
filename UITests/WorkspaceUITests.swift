@@ -333,7 +333,8 @@ private final class WorkspaceJourney {
         commitOuter()
         let created = row("B17")
         reveal(created)
-        XCTAssertTrue(created.label.contains("-0,25"))
+        XCTAssertTrue(created.label.contains("-0,25 kg") && created.label.contains("Weight"))
+        XCTAssertTrue(created.label.contains("Batch"))
         _ = try journalID(created)
     }
 
@@ -346,7 +347,7 @@ private final class WorkspaceJourney {
     func transferSavedReading() throws -> UUID {
         let old = row("Weighing")
         reveal(old)
-        XCTAssertTrue(old.label.contains("+0,50"))
+        XCTAssertTrue(old.label.contains("+0,50 kg") && old.label.contains("Mass"))
         let id = try journalID(old)
         tap(old)
         tap(button("workspace.record.migrate"))
@@ -369,11 +370,12 @@ private final class WorkspaceJourney {
     func verifyTransferredReading(_ id: UUID) {
         let fresh = row("B17")
         reveal(fresh)
-        XCTAssertTrue(fresh.label.contains("-0,25"))
+        XCTAssertTrue(fresh.label.contains("-0,25 kg") && fresh.label.contains("Weight"))
         let transferred = row("A03")
         reveal(transferred)
         XCTAssertEqual(transferred.identifier, "workspace.journal.row." + id.uuidString)
-        XCTAssertTrue(transferred.label.contains("+0,50") && transferred.label.contains("Balance"))
+        XCTAssertTrue(transferred.label.contains("+0,50 kg") && transferred.label.contains("Balance"))
+        XCTAssertTrue(transferred.label.contains("Weight") && transferred.label.contains("Batch"))
         XCTAssertFalse(row("Weighing").exists)
         XCTAssertEqual(rows.count, 2)
         capture("wsTransferred")

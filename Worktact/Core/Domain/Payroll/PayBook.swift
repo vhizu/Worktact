@@ -78,8 +78,61 @@ struct PayBook: Sendable, Equatable {
     private var inputs: [EntryKey: UUID] = [:]
     private var assignedUnits: [UUID: EntryKey] = [:]
     private var reserved = Set<UUID>()
-    private var unmatched = [String: PayNumber]()
+    private(set) var unmatched = [String: PayNumber]()
     private var paid = [UUID: PayNumber]()
+
+    /// A statement replays only decisions that apply to its civil window,
+    /// plus the configuration timeline. Its tail still covers the profile.
+    struct Tail: Sendable, Equatable {
+        let count: Int
+        let id: UUID
+        let recorded: Date
+    }
+    private(set) var tail: Tail?
+    private(set) var omitted = [String: PayNumber]()
+    private(set) var knownCurrencies = Set<String>()
+    var decisionCount: Int { tail?.count ?? history.count }
+    var latest: UUID? { tail?.id ?? history.last?.id }
+    var lastDate: Date? { tail?.recorded ?? history.last?.recorded }
+
+    func sameSource(as other: Self) -> Bool {
+        guard tail != nil && other.tail != nil else { return self == other }
+        return profile == other.profile && tail == other.tail && timeline == other.timeline &&
+            calendars == other.calendars && credits == other.credits &&
+            unmatched == other.unmatched && knownCurrencies == other.knownCurrencies
+    }
+
+    mutating func scope(to tail: Tail, totals: [String: PayNumber], codes: Set<String>) throws {
+        guard self.tail == nil, tail.count >= history.count, history.last.map({ $0.recorded <= tail.recorded }) ?? true,
+              Set(unmatched.keys).isSubset(of: totals.keys) else { throw Issue.stale }
+        var outside = [String: PayNumber]()
+        for (code, amount) in totals {
+            let rest = try amount.subtracting(unmatched[code] ?? .zero)
+            guard rest.decimal >= 0 else { throw Issue.stale }
+            outside[code] = rest
+        }
+        omitted = outside
+        unmatched = totals
+        knownCurrencies = codes
+        self.tail = tail
+    }
+
+    /// Resolve adjacent or explicitly requested destinations without
+    /// replaying their postings. Only the write transaction can bind a new ID.
+    mutating func reference(_ value: PayBucket) throws {
+        if let existing = buckets[value.id] {
+            guard existing == value else { throw Issue.stale }
+            return
+        }
+        guard !reserved.contains(value.id), windows[key(value)] == nil,
+              calendarIndex[value.calendar] != nil else { throw Issue.stale }
+        register([value])
+    }
+
+    mutating func priorPayments(_ amount: PayNumber, for destination: PayBucket) throws {
+        guard buckets[destination.id] == destination, amount.decimal >= 0, receipts.isEmpty else { throw Issue.stale }
+        paid[destination.id] = amount
+    }
 
     init(profile: UUID) {
         self.profile = profile
@@ -174,7 +227,7 @@ struct PayBook: Sendable, Equatable {
             time.timeIntervalSinceReferenceDate.isFinite && time <= event.recorded &&
                 clock.localDay(containing: time) != nil
         }
-        guard valid(event.recorded), history.last.map({ $0.recorded <= event.recorded }) ?? true
+        guard valid(event.recorded), lastDate.map({ $0 <= event.recorded }) ?? true
         else { throw Issue.invalidTime }
         switch event.entry {
         case let .calendar(value, credit):
@@ -255,6 +308,7 @@ struct PayBook: Sendable, Equatable {
         reserved.insert(event.id)
         indices[event.id] = history.count
         history.append(event)
+        if let tail { self.tail = Tail(count: tail.count + 1, id: event.id, recorded: event.recorded) }
         return true
     }
 }

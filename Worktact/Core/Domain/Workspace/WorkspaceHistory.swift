@@ -5,6 +5,7 @@ enum WorkspaceRunGroup: Hashable, Sendable { case all, active, completed }
 struct WorkspaceHistoryPosition: Hashable, Sendable {
     enum Boundary: Hashable, Sendable {
         case shift(start: Date, id: UUID)
+        case filterShift(start: Date, id: UUID)
         case run(WorkspaceRunGroup, created: Date, target: String)
     }
 
@@ -22,6 +23,8 @@ struct WorkspaceHistoryPage<Element: Sendable>: Sendable {
 
 /// Read-only capability exposed to both the active and archived presenters.
 protocol WorkspaceHistory: Sendable {
+    func filterShiftPage(_ owner: UUID, generation: Int,
+                         after cursor: WorkspaceHistoryPosition?) async throws -> WorkspaceHistoryPage<WorkspaceShift>
     func shiftPage(_ owner: UUID, generation: Int,
                    after cursor: WorkspaceHistoryPosition?) async throws -> WorkspaceHistoryPage<WorkspaceShift>
     func shiftChoice(_ owner: UUID, generation: Int, id: UUID) async throws -> WorkspaceShift

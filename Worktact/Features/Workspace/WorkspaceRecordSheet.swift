@@ -74,12 +74,14 @@ struct WorkspaceRecordSheet: View {
         .interactiveDismissDisabled(changed || picking || deleting)
         .sheet(item: $capture) { target in
             FormEntrySheet(profileName: snapshot.profileName, zone: draft.zone, source: target.source,
+                           sourceTitle: snapshot.templateTitles.title(target.source.version),
                            locale: locale, photos: attachments?.forms, save: acceptForm)
         }
         .sheet(item: $transfer, onDismiss: {
             if transferred { dismiss() }
         }) { review in
-            WorkspaceTransferSheet(review: review, profileName: snapshot.profileName, zone: draft.zone,
+            WorkspaceTransferSheet(review: review, profileName: snapshot.profileName,
+                                   titles: snapshot.templateTitles, zone: draft.zone,
                                    photos: attachments?.forms) { change in
                 guard !changed, !deleting, !picking else { return WorkspaceProblem.stale.message }
                 let failure = await save(change)
@@ -110,8 +112,8 @@ struct WorkspaceRecordSheet: View {
                 Button {
                     capture = Capture(source: .editing(entry))
                 } label: {
-                    MonoRow(title: Text(verbatim: entry.version.schema.title), symbol: "list.bullet.rectangle",
-                            detail: Text("Открыть значения формы"))
+                    MonoRow(title: Text(verbatim: snapshot.templateTitles.title(entry.version)),
+                            symbol: "list.bullet.rectangle", detail: Text("Открыть значения формы"))
                 }
                     .accessibilityIdentifier("workspace.record.form")
                 LabeledContent("Версия формы") { Text(entry.version.number, format: .number) }
@@ -138,7 +140,7 @@ struct WorkspaceRecordSheet: View {
                 Button {
                     capture = Capture(source: .new(selectedTemplate.current))
                 } label: {
-                    MonoRow(title: Text(verbatim: selectedTemplate.current.schema.title),
+                    MonoRow(title: Text(verbatim: snapshot.templateTitles.title(selectedTemplate.current)),
                             symbol: "square.and.pencil", detail: Text("Заполнить форму"))
                 }
                 Button("Продолжить без формы") { self.selectedTemplate = nil }
@@ -149,7 +151,7 @@ struct WorkspaceRecordSheet: View {
                             opened = true
                             selectedTemplate = form
                             capture = Capture(source: .new(form.current))
-                        } label: { Text(verbatim: form.current.schema.title) }
+                        } label: { Text(verbatim: snapshot.templateTitles.title(form.current)) }
                     }
                 }
             } else {

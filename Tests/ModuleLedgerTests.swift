@@ -14,6 +14,7 @@ struct ModuleLedgerTests {
             try db.execute(sql: "CREATE TABLE profile(id BLOB PRIMARY KEY NOT NULL)")
             try db.execute(sql: "INSERT INTO profile(id) VALUES(?),(?)", arguments: [profile, other])
             try ModuleSchema.install(in: db)
+            try ModuleSchema.installBalances(in: db)
         }
         return queue
     }
@@ -50,6 +51,101 @@ struct ModuleLedgerTests {
             try audit.pay(profile: f.profile.id) { if case .pay(let event) = $0 { inspected.append(event) } }
             try audit.verifyCounts()
             #expect(inspected == replay.history)
+        }
+    }
+
+    @Test func oneDayReadKeepsOnlyItsOwnPostingsAndPagesTheProfileHistory() throws {
+        let queue = try database()
+        let owner = WorkProfile(id: profile, name: "Test", zone: "UTC")
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC",
+            scheme: .repeatingDays(anchor: day, length: 1), payments: [])
+        let currency = try PayCurrency("EUR")
+        try queue.write { db in
+            let ledger = PayLedger(db: db)
+            var book = PayBook(profile: profile)
+            let start = PayEvent(id: calendar.id, profile: profile, recorded: now, entry: .calendar(calendar, credit: .end))
+            book = try ledger.insert(start, after: book)
+            let chosen = PayBucket(id: UUID(), calendar: calendar.id, first: day, currency: currency)
+            var ids = [UUID]()
+            let amount = try PayMoney(amount: PayNumber("10.25"), currency: currency)
+            for index in 0..<288 {
+                let first = try #require(day.adding(days: -index * 30))
+                let bucket = index == 0 ? chosen : PayBucket(id: UUID(), calendar: calendar.id, first: first, currency: currency)
+                let payment = try PaySettlement.Payment(id: UUID(), amount: amount, allocations: [bucket.id: PayNumber("10")])
+                let receipt = PayEvent.Receipt(payment: payment, received: now, purpose: "Test", destinations: [bucket])
+                let event = PayEvent(id: payment.id, profile: profile, recorded: now, entry: .receipt(receipt))
+                book = try ledger.insert(event, after: book)
+                ids.append(payment.id)
+            }
+            let request = PayRequest(day: day, currency: "EUR")
+            let current = try ledger.statement(owner, request: request, now: now)
+            #expect(current.decisionCount == 289 && current.latest == ids.last)
+            #expect(current.history.count == 2 && current.receipts.count == 1)
+            #expect(current.buckets.count == 1 && current.buckets[chosen.id] == chosen)
+            #expect(try ledger.reminderCalendars(profile).history == [start])
+            let source = PayWorkSource(profile: profile, plans: [], facts: [])
+            let projection = try PayProjection(book: current, bucket: chosen, source: source, asOf: now)
+            let full = try PayProjection(book: book, bucket: chosen, source: source, asOf: now)
+            #expect(projection.actual.settlement == full.actual.settlement)
+            #expect(projection.actual.settlement.paid.amount.decimal == 10)
+            #expect(projection.actual.settlement.unallocated.amount.decimal == 72)
+            let selected = try ledger.statement(owner, request: .init(day: day, currency: "EUR", inventory: .destinations), now: now)
+            #expect(selected.buckets.count == 288 && selected.receipts.count == 1 && selected.sameSource(as: current))
+            let revision = PayRevision(profile: profile, profileRevision: owner.revision, lastEvent: current.latest, workRevision: 1)
+            var before: Int?
+            var listed = [UUID]()
+            repeat {
+                let page = try ledger.operations(revision, bucket: chosen, before: before)
+                #expect(page.events.count <= 32)
+                listed.append(contentsOf: page.events.map(\.id))
+                before = page.before
+            } while before != nil
+            #expect(listed == Array(ids.reversed()))
+            let payment = try PaySettlement.Payment(id: UUID(), amount: amount, allocations: [chosen.id: PayNumber("5")])
+            let value = PayEvent.Receipt(payment: payment, received: now, purpose: "Test", destinations: [chosen])
+            let extra = PayEvent(id: payment.id, profile: profile, recorded: now, entry: .receipt(value))
+            let prior = try ledger.forWrite(extra)
+            #expect(prior.history == [start] && prior.latest == current.latest)
+            _ = try ledger.insert(extra, after: prior)
+            #expect(throws: StoreFailure.stale) { try ledger.operations(revision, bucket: chosen, before: nil) }
+            let complete = try ledger.read(profile: profile)
+            #expect(complete.history.count == 290 && complete.history.last == extra)
+            #expect(try ledger.remainders(profile) == complete.unmatched)
+            let retry = try ledger.forWrite(extra)
+            #expect(try ledger.insert(extra, after: retry) == retry)
+            try db.execute(sql: "DROP TABLE payRemainder; DROP INDEX pay_history")
+            try ModuleSchema.installBalances(in: db)
+            #expect(try ledger.remainders(profile) == complete.unmatched)
+        }
+    }
+
+    @Test func scopedWriteRefusesOverflowWithoutMutatingTheReceiptIndex() throws {
+        let queue = try database()
+        let currency = try PayCurrency("EUR")
+        func receipt(_ text: String) throws -> PayEvent {
+            let amount = try PayMoney(amount: PayNumber(text), currency: currency)
+            let payment = PaySettlement.Payment(id: UUID(), amount: amount, allocations: [:])
+            let value = PayEvent.Receipt(payment: payment, received: now, purpose: "Test", destinations: [])
+            return PayEvent(id: payment.id, profile: profile, recorded: now, entry: .receipt(value))
+        }
+        let initial = try receipt("999999999999999999")
+        let overflow = try receipt("1")
+        try queue.write { db in
+            let ledger = PayLedger(db: db)
+            _ = try ledger.insert(initial, after: ledger.forWrite(initial))
+        }
+        #expect(throws: PayError.precisionLimit) {
+            try queue.write { db in
+                let ledger = PayLedger(db: db)
+                _ = try ledger.insert(overflow, after: ledger.forWrite(overflow))
+            }
+        }
+        try queue.read { db in
+            let ledger = PayLedger(db: db)
+            let result = try ledger.read(profile: profile)
+            #expect(result.history == [initial])
+            #expect(try ledger.remainders(profile) == result.unmatched)
         }
     }
 

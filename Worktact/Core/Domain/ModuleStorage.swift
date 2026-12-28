@@ -18,6 +18,12 @@ struct WorkspaceSaved: Sendable {
 }
 
 protocol PayStorage: Sendable {
+    func payOperations(_ revision: PayRevision, bucket: PayBucket, before: Int?) async throws -> PayOperations
     func payPage(_ owner: UUID, request: PayRequest) async throws -> PayPage
     func savePay(_ event: PayEvent, expected: PayRevision) async throws -> FoundationState
+}
+
+struct PayOperations: Sendable {
+    let events: [PayEvent]
+    let before: Int?
 }

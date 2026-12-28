@@ -30,7 +30,7 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
         return try access().read { db in
             let state = try FoundationDatabase.read(db)
             let profile = try Self.owner(owner, in: state, module: .earnings, history: true)
-            let book = try PayLedger(db: db).read(profile: owner)
+            let book = try PayLedger(db: db).statement(profile, request: request, now: now)
             return try PayPage(profile: profile, book: book, workRevision: Int64(state.revision),
                                request: request, now: now, archiveGaps: state.archiveGaps?[owner] ?? []) { period in
                 let reader = TrackingWriter(state: state, now: now, in: db, includingArchived: true)
@@ -50,6 +50,17 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
         }
     }
 
+    func payOperations(_ revision: PayRevision, bucket: PayBucket, before: Int?) throws -> PayOperations {
+        try access().read { db in
+            let state = try FoundationDatabase.read(db)
+            let owner = try Self.owner(revision.profile, in: state, module: .earnings, history: true)
+            guard revision.profileRevision == owner.revision, Int64(state.revision) == revision.workRevision else {
+                throw StoreFailure.stale
+            }
+            return try PayLedger(db: db).operations(revision, bucket: bucket, before: before)
+        }
+    }
+
     func savePay(_ event: PayEvent, expected: PayRevision) throws -> FoundationState {
         let workClock = clock
         return try access().write { db in
@@ -58,8 +69,8 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             guard profile.id == expected.profile, profile.revision == expected.profileRevision,
                   expected.workRevision == Int64(state.revision) else { throw StoreFailure.stale }
             let ledger = PayLedger(db: db)
-            let prior = try ledger.read(profile: profile.id)
-            guard prior.history.last?.id == expected.lastEvent else { throw StoreFailure.stale }
+            let prior = try ledger.forWrite(event)
+            guard prior.latest == expected.lastEvent else { throw StoreFailure.stale }
             let saved = try ledger.insert(event, after: prior)
             let inserted = saved.history.count != prior.history.count
             var updated = state
@@ -79,7 +90,9 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
                 let page = try reader.page(for: [profile.id], range: period.range)
                 var (source, _) = try page.earnings(profile: profile.id, coverage: period.coverage)
                 try source.applyAvailability(archived: false, gaps: state.archiveGaps?[profile.id] ?? [])
-                let checked = try PayProjection(book: saved, bucket: bucket, source: source,
+                let selected = PayRequest(calendar: bucket.calendar, day: bucket.first, currency: bucket.currency.code)
+                let statement = try ledger.statement(profile, request: selected, now: now)
+                let checked = try PayProjection(book: statement, bucket: bucket, source: source,
                                                 asOf: now, diagnoseOverlaps: true)
                 try checked.checkInputs(for: inputs.version)
             }
@@ -181,6 +194,23 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             let updated = try Self.advance(state, in: db)
             let snapshot = try Self.workspace(profile, state: updated, now: now, ledger: ledger)
             return WorkspaceSaved(state: updated, snapshot: snapshot, added: event.value.fileIDs.intersection(staged.keys))
+        }
+    }
+}
+
+extension LocalRepository: WorkspaceDraftReading {
+    /// Read the record head and any historical picker choice at the same
+    /// generation. A subsequent write still checks this generation atomically.
+    func reviewDraft(_ owner: UUID, launch: WorkspaceLaunch, record: UUID?) throws -> WorkspaceDraftReview {
+        let now = clock.now()
+        return try access().read { db in
+            try Task.checkCancellation()
+            let state = try FoundationDatabase.read(db)
+            let profile = try Self.owner(owner, in: state, module: .workspace, history: true)
+            let ledger = WorkspaceLedger(db: db)
+            let snapshot = try Self.workspace(profile, state: state, now: now, ledger: ledger, launch: launch)
+            let head = try record.flatMap { try ledger.record(profile: owner, id: $0) }
+            return WorkspaceDraftReview(snapshot: snapshot, head: head)
         }
     }
 }

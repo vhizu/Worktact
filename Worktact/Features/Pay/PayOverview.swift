@@ -148,16 +148,30 @@ struct PayComponents: View {
 
 struct PayHistory: View {
     let page: PayPage
+    @Environment(Session.self) private var session
+    @State private var operations: [PayEvent] = []
+    @State private var before: Int?
+    @State private var loading = false
+    @State private var loaded = false
+    @State private var failed = false
+    @State private var request = 0
+
+    private func fetch() async {
+        guard !loading, let bucket = page.window.bucket, !loaded || before != nil else { return }
+        loading = true
+        failed = false
+        defer { loading = false }
+        do {
+            let batch = try await session.modules.payOperations(page.revision, bucket: bucket, before: before)
+            try Task.checkCancellation()
+            operations.append(contentsOf: batch.events)
+            before = batch.before
+            loaded = true
+        } catch { if !Task.isCancelled { failed = true } }
+    }
 
     var body: some View {
-        let operations = page.book.history.reversed().filter { event in
-            switch event.entry {
-            case .receipt(let value): return value.payment.amount.currency == page.window.currency
-            case .adjustment(_, _, let destination): return destination == page.window.bucket
-            default: return false
-            }
-        }
-        if !operations.isEmpty {
+        if page.window.bucket != nil && (!operations.isEmpty || !loaded) {
             Section {
                 DisclosureGroup("История операций") {
                     ForEach(operations) { item in
@@ -183,7 +197,17 @@ struct PayHistory: View {
                             }
                         }.font(Mono.detail)
                     }
+                    if failed {
+                        MonoWarning("Не удалось загрузить операции за период.")
+                        Button("Обновить") { request += 1 }
+                    } else if loading {
+                        ProgressView()
+                    } else if before != nil {
+                        Button("Показать ещё") { request += 1 }
+                            .accessibilityIdentifier("pay.history.more")
+                    }
                 }
+                .task(id: request) { await fetch() }
             }
         }
         if !page.book.timeline.history.isEmpty {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorkspaceReminderSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     let snapshot: WorkspaceSnapshot
     let save: WorkspaceSave
     @State private var initial: WorkspaceReminderDraft
@@ -91,23 +92,30 @@ struct WorkspaceReminderSheet: View {
             Picker("Чек-лист", selection: $draft.checklist) {
                 Text("Не указано").tag(nil as UUID?)
                 if let id = draft.checklist, !snapshot.available(.checklist(id)) {
-                    Text("Недоступно").tag(Optional(id))
+                    unavailable(.checklist(id)).tag(Optional(id))
                 }
                 ForEach(snapshot.checklists.filter { !$0.archived }) { template in
-                    Text(verbatim: template.current.schema.title).tag(Optional(template.id))
+                    Text(verbatim: snapshot.templateTitles.title(template.current)).tag(Optional(template.id))
                 }
             }
         case .form:
             Picker("Шаблон", selection: $draft.form) {
                 Text("Не указано").tag(nil as UUID?)
                 if let id = draft.form, !snapshot.available(.form(id)) {
-                    Text("Недоступно").tag(Optional(id))
+                    unavailable(.form(id)).tag(Optional(id))
                 }
                 ForEach(snapshot.forms.filter { !$0.archived }) { template in
-                    Text(verbatim: template.current.schema.title).tag(Optional(template.id))
+                    Text(verbatim: snapshot.templateTitles.title(template.current)).tag(Optional(template.id))
                 }
             }
         }
+    }
+
+    private func unavailable(_ target: WorkspaceReminder.Destination) -> Text {
+        if let name = snapshot.templateTitles.title(of: target) {
+            return Text(verbatim: String(localized: "Недоступно", locale: locale) + " · " + name)
+        }
+        return Text("Недоступно")
     }
 
     private func delete(_ rule: WorkspaceReminder.Rule) {

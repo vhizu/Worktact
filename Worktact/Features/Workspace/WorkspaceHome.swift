@@ -1,5 +1,32 @@
 import SwiftUI
 
+extension WorkspaceTemplateTitles {
+    // Reserve picker actions in every bundled language. The code on a
+    // saved template should stay the same after a language switch.
+    private static let commands: Set<String> = {
+        let keys = ["Все шаблоны", "Не указано", "Недоступно", "Цель напоминания недоступна."]
+        var labels = keys
+        for language in Bundle.main.localizations {
+            guard let url = Bundle.main.url(forResource: language, withExtension: "lproj"),
+                  let resources = Bundle(url: url) else { continue }
+            labels += keys.map { resources.localizedString(forKey: $0, value: nil, table: nil) }
+        }
+        return Set(labels.map(WorkspaceTemplateTitles.normalized))
+    }()
+
+    func title(_ form: FormVersion) -> String {
+        caption(.form(form.templateID), saved: form.schema.title, reserving: Self.commands) ?? form.schema.title
+    }
+
+    func title(_ list: ChecklistVersion) -> String {
+        caption(.checklist(list.template), saved: list.schema.title, reserving: Self.commands) ?? list.schema.title
+    }
+
+    func title(of target: Target) -> String? {
+        caption(target, reserving: Self.commands)
+    }
+}
+
 /// Present in a NavigationStack. Keep the identity stable for a profile while editing.
 struct WorkspaceHome: View {
     @Environment(\.locale) private var locale
@@ -167,7 +194,20 @@ private struct WorkspaceEditorHost: View {
     }
 
     private func commit(_ change: WorkspaceChange) async -> LocalizedStringKey? {
+        let attempt = MonoEditorAttempt.current
+        if attempt?.retrying == true {
+            let failure = await model.recheckAndSave(change, in: presentation)
+            if failure == .stale {
+                return "Сохранить не удалось. Запись или связанные данные изменились. Черновик остался открыт."
+            }
+            return failure?.message
+        }
         let failure = await model.save(change, from: snapshot)
+        if failure == .stale, let attempt, model.sheet === presentation,
+           (try? presentation.reviewScope(for: change)) != nil {
+            attempt.retryTitle = "Сверить и сохранить"
+            return "Данные обновились. Сохранить правки, если запись и связанные данные не изменились?"
+        }
         return failure?.message
     }
 }
@@ -226,21 +266,22 @@ private struct WorkspaceFormSections: View {
                       detail: "Для повторяющихся записей создайте собственную форму.")
         }
         ForEach(templates) { template in
+            let name = model.snapshot.templateTitles.title(template.current)
             Section {
                 if !archive {
                     Button {
                         model.newEntry(shift: model.snapshot.suggestedShift, form: template)
                     } label: {
-                        MonoRow(title: Text(verbatim: template.current.schema.title), symbol: "square.and.pencil",
+                        MonoRow(title: Text(verbatim: name), symbol: "square.and.pencil",
                                 detail: Text("Заполнить форму"))
                     }
                     .accessibilityIdentifier("workspace.template.fill")
                 } else {
-                    Text(verbatim: template.current.schema.title).font(Mono.action)
+                    Text(verbatim: name).font(Mono.action)
                 }
                 LabeledContent("Версия формы") { Text(template.current.number, format: .number) }
                 LabeledContent("Количество полей") { Text(template.current.schema.fields.count, format: .number) }
-                DisclosureGroup("Действия с шаблоном") {
+                DisclosureGroup {
                     if !archive {
                         Button("Изменить шаблон") { model.open(.template(template, copy: false)) }
                             .accessibilityIdentifier("workspace.template.edit")
@@ -252,8 +293,11 @@ private struct WorkspaceFormSections: View {
                         model.apply(filter, locale: locale)
                     }
                     WorkspaceArchiveButton(archived: archive, change: archiveChange(template), model: model)
+                } label: {
+                    Text("Действия с шаблоном")
+                        .accessibilityValue(Text(verbatim: name))
+                        .accessibilityIdentifier("workspace.template.actions")
                 }
-                    .accessibilityIdentifier("workspace.template.actions")
             }
         }
     }

@@ -20,6 +20,13 @@ extension LocalRepository: WorkspaceHistory {
         }
     }
 
+    func filterShiftPage(_ owner: UUID, generation: Int,
+                         after cursor: WorkspaceHistoryPosition?) throws -> WorkspaceHistoryPage<WorkspaceShift> {
+        try history(owner, generation: generation) {
+            try $0.shiftPage(owner, generation: generation, after: cursor, filtering: true)
+        }
+    }
+
     func shiftChoice(_ owner: UUID, generation: Int, id: UUID) throws -> WorkspaceShift {
         try history(owner, generation: generation) { try $0.choice(owner, id: id) }
     }
@@ -52,6 +59,10 @@ extension WorkspaceLedger {
         let planned = row.planned?.title.split(whereSeparator: \.isNewline).joined(separator: " ") ?? ""
         let interval = start.formatted(format) + " – " + (end?.formatted(format) ?? "…")
         let label = [planned, interval, row.zone, "#" + (try suffix(row))].filter { !$0.isEmpty }.joined(separator: " · ")
+        if row.phase == .skipped {
+            let prefix = NSLocalizedString("Пропуск", comment: "")
+            return WorkspaceShift(id: row.id, profile: row.profile, title: prefix + " · " + label, skipped: true)
+        }
         return WorkspaceShift(id: row.id, profile: row.profile, title: label)
     }
 
@@ -73,15 +84,37 @@ extension WorkspaceLedger {
     }
 
     func shiftPage(_ owner: UUID, generation: Int,
-                   after cursor: WorkspaceHistoryPosition?) throws -> WorkspaceHistoryPage<WorkspaceShift> {
-        let scope = "SELECT id,begin FROM actualShift WHERE profile=? AND status IN ('working','finished')"
+                   after cursor: WorkspaceHistoryPosition?, filtering: Bool = false) throws -> WorkspaceHistoryPage<WorkspaceShift> {
+        // Preserve the original fact link after a skip. Only the history
+        // filter can see such rows, and only while a live record uses them.
+        let scope = """
+            SELECT id,begin FROM actualShift WHERE profile=? AND status IN ('working','finished')
+            """
+        let skips = """
+            UNION ALL SELECT a.id,a.plannedStart AS begin FROM actualShift AS a
+            WHERE a.profile=? AND a.status='skipped' AND EXISTS (
+                SELECT 1 FROM workspaceHead AS h WHERE h.profile=a.profile AND h.kind='record'
+                AND h.shift=a.id AND h.archived=0
+            )
+            """
         let order = "ORDER BY begin DESC,id DESC LIMIT ?"
         let results: [Row]
         if let cursor {
-            guard cursor.profile == owner, cursor.generation == generation, case .shift(let start, let id) = cursor.boundary
-            else { throw JournalIssue.stale }
-            results = try Row.fetchAll(db, sql: "\(scope) AND (begin,id)<(?,?) \(order)",
-                                       arguments: [owner, start.timeIntervalSinceReferenceDate, id, Self.window + 1])
+            guard cursor.profile == owner, cursor.generation == generation else { throw JournalIssue.stale }
+            switch (filtering, cursor.boundary) {
+            case (false, .shift(let start, let id)):
+                results = try Row.fetchAll(db, sql: "\(scope) AND (begin,id)<(?,?) \(order)",
+                                           arguments: [owner, start.timeIntervalSinceReferenceDate, id, Self.window + 1])
+            case (true, .filterShift(let start, let id)):
+                let tick = start.timeIntervalSinceReferenceDate
+                results = try Row.fetchAll(db, sql: """
+                    \(scope) AND (begin,id)<(?,?)
+                    \(skips) AND (a.plannedStart,a.id)<(?,?) \(order)
+                    """, arguments: [owner, tick, id, owner, tick, id, Self.window + 1])
+            default: throw JournalIssue.stale
+            }
+        } else if filtering {
+            results = try Row.fetchAll(db, sql: "\(scope) \(skips) \(order)", arguments: [owner, owner, Self.window + 1])
         } else {
             results = try Row.fetchAll(db, sql: "\(scope) \(order)", arguments: [owner, Self.window + 1])
         }
@@ -92,7 +125,8 @@ extension WorkspaceLedger {
             let id: UUID = try item.decode(forColumn: "id")
             let date = Date(timeIntervalSinceReferenceDate: try item.decode(forColumn: "begin"))
             rows.append(try choice(owner, id: id))
-            last = WorkspaceHistoryPosition(profile: owner, generation: generation, boundary: .shift(start: date, id: id))
+            let boundary: WorkspaceHistoryPosition.Boundary = filtering ? .filterShift(start: date, id: id) : .shift(start: date, id: id)
+            last = WorkspaceHistoryPosition(profile: owner, generation: generation, boundary: boundary)
         }
         return WorkspaceHistoryPage(profile: owner, generation: generation, rows: rows,
                                     next: results.count > rows.count ? last : nil)

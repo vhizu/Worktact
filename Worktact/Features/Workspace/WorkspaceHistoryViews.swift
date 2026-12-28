@@ -112,15 +112,29 @@ struct WorkspaceRunRows<Content: View>: View {
     }
 
     private struct ContentRow: View {
+        @Environment(\.workspaceHistory) private var history
+        @State private var opening = false
         let model: WorkspaceModel
         let run: ChecklistRun
         let page: WorkspaceHistoryPage<ChecklistRun>
         let label: Content
 
         var body: some View {
-            Button { model.openRun(run, from: page) } label: { label }
+            Button { opening = true } label: { label }
                 .buttonStyle(.plain)
+                .disabled(opening)
                 .accessibilityIdentifier(model.snapshot.archived ? "workspace.archive.run" : "workspace.run.open")
+                .task(id: opening) {
+                    guard opening else { return }
+                    defer { opening = false }
+                    if let history {
+                        await model.openRun(run, from: page) { owner, generation, id in
+                            try await history.shiftChoice(owner, generation: generation, id: id)
+                        }
+                    } else {
+                        model.openRun(run, from: page)
+                    }
+                }
         }
     }
 }
@@ -145,7 +159,9 @@ struct WorkspaceShiftPicker: View {
             if let original, !snapshot.shifts.contains(where: { $0.id == original }) {
                 Text("Исходная смена").tag(Optional(original))
             }
-            ForEach(snapshot.shifts) { row in Text(verbatim: row.title).tag(Optional(row.id)) }
+            ForEach(snapshot.shifts.filter { filtering || !$0.skipped || $0.id == original }) { row in
+                Text(verbatim: row.title).tag(Optional(row.id))
+            }
         }
         .accessibilityIdentifier(filtering ? "workspace.filters.shift" : "workspace.record.shift")
         if let id = selection, let row = snapshot.shifts.first(where: { $0.id == id }) {
@@ -160,7 +176,10 @@ struct WorkspaceShiftPicker: View {
                         List {
                             WorkspaceHistoryRows(profile: snapshot.profile, generation: snapshot.generation,
                                                  empty: "Смен нет.", owner: { (row: WorkspaceShift) in row.profile }, load: { cursor in
-                                try await history.shiftPage(snapshot.profile, generation: snapshot.generation, after: cursor)
+                                if filtering {
+                                    return try await history.filterShiftPage(snapshot.profile, generation: snapshot.generation, after: cursor)
+                                }
+                                return try await history.shiftPage(snapshot.profile, generation: snapshot.generation, after: cursor)
                             }) { row, _ in
                                 Button {
                                     do {

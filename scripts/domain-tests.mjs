@@ -39,7 +39,7 @@ const suites = [
   'ReportTests', 'ChecklistTests', 'WorkspaceReminderTests', 'JournalTests', 'JournalCSVTests',
   'WorkspaceChecklistStateTests', 'WorkspaceJournalStateTests', 'WorkspaceModelTests', 'ArchivedWorkspaceReaderTests', 'WorkspaceEventTests',
   'WorkspaceTransferTests',
-  'WorkspaceJPEGEnvelopeTests', 'PayReminderTests', 'ModuleReminderTests', 'PayTrackingTests', 'PayCorrectionTests', 'PayFutureTests'
+  'WorkspacePresentationTests', 'WorkspaceJPEGEnvelopeTests', 'PayReminderTests', 'ModuleReminderTests', 'PayTrackingTests', 'PayCorrectionTests', 'PayFutureTests'
 ]
 run(compiler,'-swift-version','6','-parse-as-library','-I',lib,'-L',join(lib,'x86_64'),'-I','.','-L','.',
     '-lWorktact','-lTesting','Launcher.swift', ...suites.map(s=>resolve('Tests',s+'.swift')), '-o','Checks.exe')

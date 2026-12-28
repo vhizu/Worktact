@@ -52,6 +52,95 @@ struct ModuleReminderStoreTests {
         #expect(final.runs.filter { $0.version.id == updated.current.id }.count == 1)
     }
 
+    @Test func twoAlertsOpenIndependentScheduledRunsAndDelayedRecoveryDoesNotDuplicateThem() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let copy = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: copy)
+        }
+        let store = LocalRepository(root: root, clock: Fixed(seconds: 0))
+        let user = WorkProfile(name: "Schedule", zone: "UTC")
+        _ = try await store.open()
+        let initial = try await store.commit(.save(user), revision: 0)
+        var state = try await store.commit(.configure(Preferences(modules: [.workspace])), revision: initial.revision)
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let slots = try (1...15).map { minute in
+            ChecklistSchedule.Slot(id: UUID(), time: try #require(WallTime(hour: 0, minute: minute)))
+        }
+        let plan = ChecklistSchedule(zone: "UTC", first: day, rhythm: .every(days: 1), slots: slots)
+        let list = try ChecklistTemplate(profile: user.id, schema: ChecklistDraft(
+            title: "Scheduled", items: [.init(id: UUID(), title: "Step", required: false)], schedule: plan))
+        state = try await store.saveWorkspace(.checklist(previous: nil, value: list),
+            owner: user.id, generation: state.revision, staged: [:]).state
+        for index in [0, 1, 14] {
+            let rule = WorkspaceReminder.Rule(id: UUID(), profile: user.id, enabled: true,
+                                              destination: .checklist(list.id), timing: .daily(slots[index].time))
+            state = try await store.saveWorkspace(.reminder(previous: nil, value: rule),
+                owner: user.id, generation: state.revision, staged: [:]).state
+        }
+        let ready = try await store.refreshTracking()
+        let policy = try #require(ready.snapshot.policies[user.id])
+        var options = policy.reminders
+        options.modules = .init(checklists: true)
+        let configured = try await store.perform(.init(policy: policy, operation: .settings(policy.breaks, options)),
+                                                 revision: ready.state.revision)
+        let updated = try #require(configured.snapshot.policies[user.id])
+        let start = TrackingOperation.start(plan: nil, at: nil, until: Fixed(seconds: 1020).now())
+        let live = try await store.perform(.init(policy: updated, operation: start), revision: configured.state.revision)
+        let alerts = try await store.reminderPlan(live, respondingTo: nil).batch.requests
+        try #require(alerts.map(\.fire) == [60, 120, 900].map { Fixed(seconds: $0).now() })
+        let keys = slots.map { ChecklistKey(profile: user.id, template: list.id, source: .scheduled(slot: $0.id, day: day)) }
+
+        let first = LocalRepository(root: root, clock: Fixed(seconds: 60))
+        _ = try await first.open()
+        let tick = try await first.refreshTracking()
+        let opened = try await first.reminderPlan(tick, respondingTo: alerts[0].tap)
+        #expect(opened.route == .checklist(keys[0]))
+        let page = try await first.workspace(user.id, launch: .run(keys[0]))
+        let run = try #require(page.runs.first)
+        #expect(run.id == keys[0] && page.runs.count == 1)
+        var done = run
+        try done.apply(.complete, to: run.id, revision: 0, at: alerts[0].fire)
+        _ = try await first.saveWorkspace(.run(previous: run, value: done), owner: user.id,
+                                          generation: page.generation, staged: [:])
+        let after = try await first.refreshTracking()
+        let prior = try await first.reminderPlan(after, respondingTo: alerts[0].tap)
+        #expect(prior.route == nil && prior.batch.requests == Array(alerts.dropFirst()))
+
+        let second = LocalRepository(root: root, clock: Fixed(seconds: 120))
+        _ = try await second.open()
+        let next = try await second.refreshTracking()
+        let delivered = try await second.reminderPlan(next, respondingTo: alerts[1].tap)
+        #expect(delivered.route == .checklist(keys[1]))
+        let both = try await second.workspace(user.id)
+        #expect(Set(both.runs.map(\.id)) == Set(keys.prefix(2)))
+        #expect(both.runs.filter(\.completed) == [done])
+
+        // Thirteen slots remain. The first recovery transaction may write
+        // twelve runs. A tap while its run is missing must remain retryable.
+        let late = LocalRepository(root: root, clock: Fixed(seconds: 900))
+        _ = try await late.open()
+        let partial = try await late.refreshTracking()
+        await #expect(throws: ChecklistIssue.inactive) {
+            try await late.reminderPlan(partial, respondingTo: alerts[2].tap)
+        }
+        let finished = try await late.refreshTracking()
+        let last = try await late.reminderPlan(finished, respondingTo: alerts[2].tap)
+        #expect(last.route == .checklist(keys[14]))
+        let archive = try await late.export()
+        let restored = LocalRepository(root: copy, clock: Fixed(seconds: 1100))
+        _ = try await restored.open()
+        _ = try await restored.restore(archive, revision: 0)
+        let current = try await restored.refreshTracking()
+        let delayed = try await restored.reminderPlan(current, respondingTo: alerts[1].tap)
+        let closed = try await restored.reminderPlan(current, respondingTo: alerts[0].tap)
+        #expect(delayed.route == .checklist(keys[1]) && closed.route == nil)
+        let final = try await restored.workspace(user.id)
+        #expect(final.runs.count == 15 && Set(final.runs.map(\.id)) == Set(keys))
+        #expect(final.runs.filter(\.completed) == [done])
+    }
+
     @Test func movingAStartLaterDoesNotReactivateACompletedListOrItsTap() async throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

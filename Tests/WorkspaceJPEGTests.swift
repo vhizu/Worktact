@@ -6,6 +6,66 @@ import UniformTypeIdentifiers
 @testable import Worktact
 
 struct WorkspaceJPEGTests {
+    private struct PhotoClock: WorkClock {
+        let seconds: TimeInterval
+        func now() -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
+    }
+
+    @Test @MainActor func scheduledChecklistDuringPhotoEntryRequiresReviewBeforeOneAtomicSave() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let clock = PhotoClock(seconds: 10)
+        let store = LocalRepository(root: root, clock: clock)
+        let owner = WorkProfile(name: "A", zone: "UTC")
+        _ = try await store.open()
+        let created = try await store.commit(.save(owner), revision: 0)
+        var preferences = created.preferences
+        preferences.modules = [.workspace]
+        let enabled = try await store.commit(.configure(preferences), revision: created.revision)
+        let slot = ChecklistSchedule.Slot(id: UUID(), time: try #require(WallTime(hour: 0, minute: 1)))
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let plan = ChecklistSchedule(zone: "UTC", first: day, rhythm: .every(days: 1), slots: [slot])
+        let task = ChecklistDraft.Item(id: UUID(), title: "Task", required: true)
+        let list = try ChecklistTemplate(profile: owner.id, schema: .init(title: "List", items: [task], schedule: plan))
+        let installed = try await store.saveWorkspace(.checklist(previous: nil, value: list), owner: owner.id,
+                                                      generation: enabled.revision, staged: [:])
+        let field = FormField(label: "Photo", kind: .photo, required: true)
+        let form = try FormTemplate(profileID: owner.id, schema: .init(title: "Inspection", fields: [field]))
+        let initial = try await store.saveWorkspace(.form(previous: nil, value: form), owner: owner.id,
+                                                    generation: installed.state.revision, staged: [:]).snapshot
+        let later = LocalRepository(root: root, clock: PhotoClock(seconds: 70))
+        _ = try await later.open()
+        let connection = WorkspaceConnection(owner: owner.id, storage: later) { change, profile, generation, staged in
+            try await later.saveWorkspace(change, owner: profile, generation: generation, staged: staged)
+        }
+        let model = WorkspaceModel(snapshot: initial, gateway: connection, clock: clock)
+        model.start(.form(template: form.id, shift: nil), locale: Locale(identifier: "en_US"))
+        let editor = try #require(model.sheet)
+        let encoded = try await WorkspaceJPEG.encode(pixels(), turns: 0)
+        let file = try #require(connection.photos.stage(encoded, for: owner.id, preview: false))
+        var draft = WorkspaceRecordDraft(previous: nil, zone: .gmt, shift: nil, now: clock.now())
+        try draft.accept(source: .new(form.current), answers: [.init(fieldID: field.id, value: .photo(file))],
+                         in: editor.snapshot)
+        _ = try await later.refreshTracking()
+        let fresh = try await later.workspace(owner.id)
+        #expect(fresh.runs.count == 1 && fresh.generation > initial.generation)
+
+        // The writer sees a newer revision before the editor receives it.
+        let change = try draft.change(in: editor.snapshot)
+        let rejected = await model.save(change, from: editor.snapshot)
+        #expect(rejected == .stale && connection.photos.staged == [file: encoded.data])
+        let absent = try await later.photo(owner.id, id: file)
+        #expect(absent == nil)
+        model.receive(fresh)
+        let result = await model.recheckAndSave(change, in: editor)
+        #expect(result == nil && connection.photos.staged.isEmpty)
+        #expect(model.snapshot.generation == fresh.generation + 1 && model.snapshot.runs == fresh.runs)
+        let entries = try await later.journal(.init(profile: owner.id), after: nil, generation: model.snapshot.generation)
+        #expect(entries.records.count == 1 && entries.records.first?.draft.form == draft.value.form)
+        let persisted = try await later.photo(owner.id, id: file)
+        #expect(persisted == encoded.data)
+    }
+
     @Test func protectedPhotoRoundTripKeepsTheOriginalOwnerAndRejectsUncleanSources() async throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let destination = URL.temporaryDirectory.appending(path: UUID().uuidString)

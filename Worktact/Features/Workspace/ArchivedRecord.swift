@@ -47,7 +47,7 @@ struct ArchivedRecord: View {
             }
             ArchivedFiles(files: draft.files, reader: reader)
             if let entry = draft.form {
-                ArchivedFormContent(entry: entry, reader: reader)
+                ArchivedFormContent(entry: entry, titles: snapshot.templateTitles, reader: reader)
             }
             Section {
                 LabeledContent("Версия записи") { Text(record.revision, format: .number) }
@@ -69,7 +69,7 @@ struct ArchivedInstant: View {
             VStack(alignment: .leading, spacing: Mono.Space.tight) {
                 Text(date, format: .dateTime.day().month(.abbreviated).year().hour().minute().second())
                     .environment(\.timeZone, original)
-                Text(verbatim: "\(zone) · \(offset(original))")
+                Text(verbatim: "\(zone) · \(WorkspaceFormPreview.offset(original, at: date))")
                     .font(Mono.detail).foregroundStyle(Mono.muted)
             }
         } else {
@@ -77,13 +77,6 @@ struct ArchivedInstant: View {
         }
     }
 
-    private func offset(_ zone: TimeZone) -> String {
-        let value = zone.secondsFromGMT(for: date)
-        let seconds = abs(value)
-        let sign = value < 0 ? "−" : "+"
-        let rest = seconds.isMultiple(of: 60) ? "" : String(format: ":%02d", seconds % 60)
-        return "UTC" + sign + String(format: "%02d:%02d", seconds / 3_600, seconds / 60 % 60) + rest
-    }
 }
 
 struct ArchivedCatalog: View {

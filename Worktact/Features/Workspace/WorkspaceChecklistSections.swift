@@ -20,7 +20,7 @@ struct WorkspaceChecklistSections: View {
             WorkspaceRunRows(model: model, group: progress) { run in
                 VStack(alignment: .leading, spacing: Mono.Space.tight) {
                     Label {
-                        Text(verbatim: run.version.schema.title).font(Mono.action)
+                        Text(verbatim: model.snapshot.templateTitles.title(run.version)).font(Mono.action)
                     } icon: {
                         Image(systemName: run.completed ? "checkmark.circle.fill" : "circle")
                     }
@@ -45,7 +45,9 @@ struct WorkspaceChecklistSections: View {
                     }
                     WorkspaceArchiveButton(archived: archive, change: archiveChange(template), model: model)
                 } label: {
-                    Label { Text(verbatim: template.current.schema.title) } icon: { Image(systemName: "checklist") }
+                    Label { Text(verbatim: model.snapshot.templateTitles.title(template.current)) } icon: {
+                        Image(systemName: "checklist")
+                    }
                 }
                     .accessibilityIdentifier("workspace.checklist.actions")
             }
@@ -55,15 +57,17 @@ struct WorkspaceChecklistSections: View {
                 Text("Напоминаний пока нет.").font(Mono.detail).foregroundStyle(Mono.muted)
             }
             ForEach(model.snapshot.reminders) { rule in
+                let available = model.snapshot.available(rule.destination)
                 Button { model.open(.reminder(rule)) } label: {
                     VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                        if let title = target(rule) {
+                        if let title = model.snapshot.templateTitles.title(of: rule.destination) {
                             Text(verbatim: title).font(Mono.action)
-                        } else {
+                        }
+                        if !available {
                             MonoWarning("Цель напоминания недоступна.")
                         }
                         reminderTiming(rule).font(Mono.detail)
-                        if !rule.enabled || !model.snapshot.available(rule.destination) {
+                        if !rule.enabled || !available {
                             Label("Отключено", systemImage: "bell.slash").font(Mono.detail)
                         }
                     }
@@ -79,15 +83,6 @@ struct WorkspaceChecklistSections: View {
         var next = template
         next.setArchived(!template.archived)
         return .checklist(previous: template, value: next)
-    }
-
-    private func target(_ rule: WorkspaceReminder.Rule) -> String? {
-        switch rule.destination {
-        case .form(let id):
-            model.snapshot.forms.first { $0.id == id && !$0.archived }?.current.schema.title
-        case .checklist(let id):
-            model.snapshot.checklists.first { $0.id == id && !$0.archived }?.current.schema.title
-        }
     }
 
     @ViewBuilder private func reminderTiming(_ rule: WorkspaceReminder.Rule) -> some View {
@@ -167,7 +162,7 @@ struct WorkspaceRunSheet: View {
         } content: {
             Section {
                 LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
-                Text(verbatim: run.version.schema.title).font(Mono.heading)
+                Text(verbatim: snapshot.templateTitles.title(run.version)).font(Mono.heading)
                 WorkspaceRunCaption(snapshot: snapshot, run: run)
                 LabeledContent("Версия") { Text(run.version.sequence, format: .number) }
                 WorkspaceProgress(run: run)

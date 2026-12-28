@@ -10,7 +10,7 @@ struct ArchivedForms: View {
                 Button {
                     model.open(.template(template, copy: false))
                 } label: {
-                    ArchivedTemplateLabel(title: template.current.schema.title,
+                    ArchivedTemplateLabel(title: model.snapshot.templateTitles.title(template.current),
                                           version: template.current.number, archived: template.archived)
                 }
                 .buttonStyle(.plain)
@@ -34,8 +34,8 @@ struct ArchivedFormTemplate: View {
                     NavigationLink {
                         ArchivedVersions(load: {
                             try await ArchivedWorkspaceHistory.forms(for: template, in: snapshot)
-                        }, title: { $0.schema.title }, number: { $0.number }) { version in
-                            ArchivedFormSchema(version: version, reader: reader)
+                        }, title: { snapshot.templateTitles.title($0) }, number: { $0.number }) { version in
+                            ArchivedFormSchema(version: version, titles: snapshot.templateTitles, reader: reader)
                         }
                     } label: {
                         Label("Предыдущие версии", systemImage: "clock.arrow.circlepath")
@@ -43,7 +43,7 @@ struct ArchivedFormTemplate: View {
                     .accessibilityIdentifier("workspace.archive.form.history")
                 }
             }
-            ArchivedFormContent(version: template.current, reader: reader)
+            ArchivedFormContent(version: template.current, titles: snapshot.templateTitles, reader: reader)
         }
         .navigationTitle("Шаблон")
     }
@@ -51,10 +51,11 @@ struct ArchivedFormTemplate: View {
 
 private struct ArchivedFormSchema: View {
     let version: FormVersion
+    let titles: WorkspaceTemplateTitles
     let reader: ArchivedWorkspaceReader
 
     var body: some View {
-        List { ArchivedFormContent(version: version, reader: reader) }
+        List { ArchivedFormContent(version: version, titles: titles, reader: reader) }
             .navigationTitle("Версия формы")
     }
 }
@@ -63,29 +64,32 @@ private struct ArchivedFormSchema: View {
 /// Never substitute a field's default for a value absent from the stored entry.
 struct ArchivedFormContent: View {
     private let version: FormVersion
+    private let titles: WorkspaceTemplateTitles
     private let answers: [UUID: FormValue]?
     private let reader: ArchivedWorkspaceReader
 
-    init(entry: FormEntry, reader: ArchivedWorkspaceReader) {
+    init(entry: FormEntry, titles: WorkspaceTemplateTitles, reader: ArchivedWorkspaceReader) {
         self.version = entry.version
+        self.titles = titles
         self.reader = reader
         answers = Dictionary(uniqueKeysWithValues: entry.answers.map { ($0.fieldID, $0.value) })
     }
 
-    init(version: FormVersion, reader: ArchivedWorkspaceReader) {
+    init(version: FormVersion, titles: WorkspaceTemplateTitles, reader: ArchivedWorkspaceReader) {
         self.version = version
+        self.titles = titles
         self.reader = reader
         answers = nil
     }
 
     var body: some View {
         Section("Форма") {
-            Text(verbatim: version.schema.title).font(Mono.action)
+            Text(verbatim: titles.title(version)).font(Mono.action)
             LabeledContent("Версия формы") { Text(version.number, format: .number) }
             if !version.schema.notes.isEmpty { Text(verbatim: version.schema.notes) }
             if answers != nil {
                 NavigationLink {
-                    ArchivedFormSchema(version: version, reader: reader)
+                    ArchivedFormSchema(version: version, titles: titles, reader: reader)
                 } label: {
                     Label("Исходный шаблон", systemImage: "list.bullet.rectangle")
                 }
@@ -154,10 +158,10 @@ struct WorkspaceStoredValue: View {
             } else {
                 MonoWarning("Не удалось загрузить рабочие записи.")
             }
-        case .date(let year, let month, let day):
-            Text(verbatim: String(format: "%04d-%02d-%02d", year, month, day)).monospacedDigit()
-        case .time(let hour, let minute, let second):
-            Text(verbatim: String(format: "%02d:%02d:%02d", hour, minute, second)).monospacedDigit()
+        case .date, .time:
+            if let text = WorkspaceFormPreview.clock(value, locale: locale) {
+                Text(verbatim: text).monospacedDigit()
+            }
         case .dateTime(let seconds, let zone):
             if let stamp = FormClockInput(value), stamp.supportsPicker {
                 ArchivedInstant(date: stamp.instant, zone: zone)

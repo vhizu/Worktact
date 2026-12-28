@@ -32,12 +32,21 @@ extension LocalRepository: ModuleReminderStorage {
             var workspaces = [UUID: WorkspaceSnapshot]()
             var books = [UUID: PayBook]()
             let modules = state.preferences.modules
+            let ledger = WorkspaceLedger(db: db)
+            // Scheduled runs have no shift foreign key. Read only a matching
+            // occurrence inside this transaction, even for a much older tap.
+            func scheduledRun(_ key: ChecklistKey) throws -> ChecklistRun? {
+                guard let head = try ledger.head(profile: key.profile, kind: "run", target: key.storageKey)
+                else { return nil }
+                guard case .run(let run) = head, run.id == key else { throw StoreFailure.damaged }
+                return run
+            }
             for profile in state.active {
                 try Task.checkCancellation()
                 let id = profile.id
                 guard let choice = options[id] else { continue }
                 if modules.contains(.earnings), choice.payments {
-                    books[id] = try PayLedger(db: db).read(profile: id)
+                    books[id] = try PayLedger(db: db).reminderCalendars(id)
                 }
                 if modules.contains(.workspace), choice.tasks || choice.checklists {
                     if let tap, let linked = try Self.reminderShift(tap, owner: id, db: db),
@@ -47,16 +56,26 @@ extension LocalRepository: ModuleReminderStorage {
                             asOf: tracking.asOf, refreshAt: tracking.refreshAt)
                     }
                     let linked = Set(replay.shifts.lazy.filter { $0.profile == id }.map(\.id))
-                    workspaces[id] = try WorkspaceLedger(db: db).snapshot(
+                    workspaces[id] = try ledger.snapshot(
                         profile: profile, shifts: [], suggested: nil,
                         scope: .reminders(shifts: linked), published: state.revision)
                 }
             }
             let batch = try ModuleReminders.project(state: state, tracking: tracking, workspaces: workspaces,
-                books: books, options: options, until: tracking.asOf.addingTimeInterval(35 * 86_400))
+                books: books, options: options, until: tracking.asOf.addingTimeInterval(35 * 86_400),
+                scheduledRun: scheduledRun)
             let route = try tap.flatMap {
                 try ModuleReminders.resolve($0, state: state, tracking: replay, workspaces: workspaces,
-                                            books: books, options: options)
+                                            books: books, options: options) { key in
+                    let run = try scheduledRun(key)
+                    // The writer drains old occurrences in bounded batches.
+                    // Retain this tap for a retry while recovery is pending.
+                    if run == nil, input.checklistIssue ||
+                        input.checklistDeadline.map({ $0 <= tracking.asOf.addingTimeInterval(1) }) == true {
+                        throw ChecklistIssue.inactive
+                    }
+                    return run
+                }
             }
             return ModuleReminderPlan(batch: batch, route: route)
         }

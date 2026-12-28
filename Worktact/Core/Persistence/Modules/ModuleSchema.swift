@@ -78,10 +78,47 @@ enum ModuleSchema {
             DELETE FROM workspaceIdentity;
             DELETE FROM workspaceHead;
             DELETE FROM workspaceRevision;
+            DELETE FROM payRemainder;
             DELETE FROM payPosting;
             DELETE FROM payWindow;
             DELETE FROM payDecision;
             """)
+    }
+
+    static let balanceMigration = "pay-remainder-v7"
+
+    /// Only a derived index. Backups continue to contain the original
+    /// receipts and restore reconstructs this table in the same transaction.
+    static func installBalances(in db: Database) throws {
+        try db.execute(sql: """
+            CREATE TABLE payRemainder (
+                profile BLOB NOT NULL REFERENCES profile(id), currency TEXT NOT NULL,
+                amount TEXT NOT NULL, PRIMARY KEY(profile,currency)
+            );
+            CREATE INDEX pay_history ON payDecision(profile,currency,kind,ordinal);
+            """)
+        let ledger = PayLedger(db: db)
+        for owner in try UUID.fetchAll(db, sql: "SELECT id FROM profile") {
+            var totals = [String: PayNumber]()
+            var cursor = 0
+            while true {
+                try Task.checkCancellation()
+                let rows = try Row.fetchAll(db, sql: """
+                    SELECT ordinal,currency,id,payload FROM payDecision
+                    WHERE profile=? AND kind='receipt' AND ordinal>? ORDER BY ordinal LIMIT 32
+                    """, arguments: [owner, cursor])
+                for row in rows {
+                    let event = try ledger.decode(row, owner: owner)
+                    guard case .receipt(let receipt) = event.entry else { throw StoreFailure.damaged }
+                    let code = receipt.payment.amount.currency.code
+                    guard try row.decode(forColumn: "currency") == code else { throw StoreFailure.damaged }
+                    totals[code] = try (totals[code] ?? .zero).adding(receipt.payment.unallocated())
+                    cursor = try row.decode(forColumn: "ordinal")
+                }
+                if rows.count < 32 { break }
+            }
+            for (code, total) in totals { try ledger.setRemainder(owner, code: code, total: total) }
+        }
     }
 
     static func payload<T: Codable & Equatable>(_ value: T) throws -> Data {

@@ -1,6 +1,74 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Не удалось загрузить операции за период.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить операции за период."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t load transactions for this period."
+          }
+        }
+      }
+    },
+    "Сверить и сохранить": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сверить и сохранить"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check and save"
+          }
+        }
+      }
+    },
+    "Данные обновились. Сохранить правки, если запись и связанные данные не изменились?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные обновились. Сохранить правки, если запись и связанные данные не изменились?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data was refreshed. Save your edits if the record and linked data are unchanged?"
+          }
+        }
+      }
+    },
+    "Сохранить не удалось. Запись или связанные данные изменились. Черновик остался открыт.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить не удалось. Запись или связанные данные изменились. Черновик остался открыт."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save. The record or linked data changed. Your draft is still open."
+          }
+        }
+      }
+    },
     "Объект из справочника · %@": {
       "extractionState": "manual",
       "localizations": {

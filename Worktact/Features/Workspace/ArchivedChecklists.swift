@@ -20,7 +20,7 @@ struct ArchivedChecklists: View {
             Section("Выполнения") {
                 WorkspaceRunRows(model: model, group: .all) { run in
                     VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                        Text(verbatim: run.version.schema.title).font(Mono.action)
+                        Text(verbatim: model.snapshot.templateTitles.title(run.version)).font(Mono.action)
                         Text(run.created, format: .dateTime.day().month().year().hour().minute().second())
                             .font(Mono.detail).foregroundStyle(Mono.muted)
                         ArchivedProgress(run: run)
@@ -36,7 +36,7 @@ struct ArchivedChecklists: View {
                     Button {
                         model.open(.checklist(template))
                     } label: {
-                        ArchivedTemplateLabel(title: template.current.schema.title,
+                        ArchivedTemplateLabel(title: model.snapshot.templateTitles.title(template.current),
                                               version: template.current.sequence, archived: template.archived)
                     }
                     .buttonStyle(.plain)
@@ -74,13 +74,13 @@ struct ArchivedRun: View {
     var body: some View {
         List {
             Section {
-                Text(verbatim: run.version.schema.title).font(Mono.action)
+                Text(verbatim: snapshot.templateTitles.title(run.version)).font(Mono.action)
                 LabeledContent("Версия") { Text(run.version.sequence, format: .number) }
                 source
                 LabeledContent("Создано") { ArchivedInstant(date: run.created, zone: snapshot.zone.identifier) }
                 LabeledContent("Изменено") { ArchivedInstant(date: run.modified, zone: snapshot.zone.identifier) }
                 NavigationLink {
-                    List { ArchivedChecklistContent(version: run.version) }
+                    List { ArchivedChecklistContent(version: run.version, titles: snapshot.templateTitles) }
                         .navigationTitle("Исходный шаблон")
                 } label: {
                     Label("Исходный шаблон", systemImage: "checklist")
@@ -128,8 +128,8 @@ struct ArchivedChecklistTemplate: View {
                     NavigationLink {
                         ArchivedVersions(load: {
                             try await ArchivedWorkspaceHistory.checklists(for: template, in: snapshot)
-                        }, title: { $0.schema.title }, number: { $0.sequence }) { version in
-                            List { ArchivedChecklistContent(version: version) }
+                        }, title: { snapshot.templateTitles.title($0) }, number: { $0.sequence }) { version in
+                            List { ArchivedChecklistContent(version: version, titles: snapshot.templateTitles) }
                                 .navigationTitle("Чек-лист")
                         }
                     } label: {
@@ -138,7 +138,7 @@ struct ArchivedChecklistTemplate: View {
                     .accessibilityIdentifier("workspace.archive.checklist.history")
                 }
             }
-            ArchivedChecklistContent(version: template.current)
+            ArchivedChecklistContent(version: template.current, titles: snapshot.templateTitles)
         }
         .navigationTitle("Чек-лист")
     }
@@ -146,10 +146,11 @@ struct ArchivedChecklistTemplate: View {
 
 private struct ArchivedChecklistContent: View {
     let version: ChecklistVersion
+    let titles: WorkspaceTemplateTitles
 
     var body: some View {
         Section {
-            Text(verbatim: version.schema.title).font(Mono.action)
+            Text(verbatim: titles.title(version)).font(Mono.action)
             LabeledContent("Версия") { Text(version.sequence, format: .number) }
             if version.schema.atShiftStart { Label("В начале смены", systemImage: "clock") }
             if !version.schema.atShiftStart && version.schema.schedule == nil { Text("Вручную") }
@@ -233,7 +234,7 @@ private struct ArchivedReminder: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
-            if let title {
+            if let title = snapshot.templateTitles.title(of: rule.destination) {
                 Text(verbatim: title).font(Mono.action)
             } else {
                 MonoWarning("Цель напоминания недоступна.")
@@ -251,13 +252,6 @@ private struct ArchivedReminder: View {
             } else {
                 Label("Отключено", systemImage: "bell.slash").font(Mono.detail)
             }
-        }
-    }
-
-    private var title: String? {
-        switch rule.destination {
-        case .form(let id): snapshot.forms.first { $0.id == id }?.current.schema.title
-        case .checklist(let id): snapshot.checklists.first { $0.id == id }?.current.schema.title
         }
     }
 

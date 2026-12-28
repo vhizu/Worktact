@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 const source = readFileSync('Worktact/Core/Persistence/Modules/ModuleSchema.swift', 'utf8')
-const [install, clear] = [...source.matchAll(/db\.execute\(sql: """([\s\S]*?)"""/g)].map(row => row[1])
-assert.ok(install && clear)
+const [install, clear, balances] = [...source.matchAll(/db\.execute\(sql: """([\s\S]*?)"""/g)].map(row => row[1])
+assert.ok(install && clear && balances)
 const db = new DatabaseSync(':memory:')
 function key(n) {
   const bytes = Buffer.alloc(16)
@@ -16,6 +16,9 @@ const [a,b,calendar,receipt,period,foreign,image,entry] = Array.from({length:8},
 db.exec('PRAGMA foreign_keys=ON; CREATE TABLE profile(id BLOB PRIMARY KEY NOT NULL)')
 db.prepare('INSERT INTO profile VALUES (?),(?)').run(a,b)
 db.exec(install)
+db.exec(balances)
+db.prepare('INSERT INTO payRemainder VALUES (?,?,?)').run(a,'EUR','15.25')
+assert.throws(() => db.prepare('INSERT INTO payRemainder VALUES (?,?,?)').run(a,'EUR','0'), /UNIQUE/)
 const decision = db.prepare('INSERT INTO payDecision VALUES(?,?,?,0,?,NULL,NULL,?)')
 decision.run(calendar,a,1,'calendar',key(11))
 decision.run(receipt,a,2,'receipt',key(12))
@@ -85,6 +88,7 @@ assert.equal(count.get().n,n)
 db.exec(clear)
 assert.equal(db.prepare('SELECT COUNT(*) AS n FROM profile').get().n,2)
 assert.equal(db.prepare('SELECT COUNT(*) AS n FROM payDecision').get().n,0)
+assert.equal(db.prepare('SELECT COUNT(*) AS n FROM payRemainder').get().n,0)
 assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0)
 db.close()
 console.log('Module migration, profile boundaries, rollback and bidirectional journal pages OK:',n)

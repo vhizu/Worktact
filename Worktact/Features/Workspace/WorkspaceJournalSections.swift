@@ -112,7 +112,7 @@ struct WorkspaceJournalSections: View {
                             Button {
                                 model.open(.record(record, shift: nil, form: nil))
                             } label: {
-                                WorkspaceJournalRow(record: record, labels: labels)
+                                WorkspaceJournalRow(record: record, labels: labels, titles: model.snapshot.templateTitles)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("workspace.journal.row.\(record.id)")
@@ -163,12 +163,13 @@ struct WorkspaceJournalSections: View {
 private struct WorkspaceJournalRow: View {
     let record: JournalRecord
     let labels: JournalChoices
+    let titles: WorkspaceTemplateTitles
     @Environment(\.locale) private var locale
 
     private var heading: Text {
         let draft = record.draft
         if !draft.title.isEmpty { return Text(verbatim: draft.title) }
-        if let form = draft.form { return Text(verbatim: form.version.schema.title) }
+        if let form = draft.form { return Text(verbatim: titles.title(form.version)) }
         if draft.downtime != nil { return Text("Простой") }
         return Text("Заметка")
     }
@@ -177,9 +178,12 @@ private struct WorkspaceJournalRow: View {
         let draft = record.draft
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
             HStack(alignment: .firstTextBaseline) {
-                heading.font(Mono.action).lineLimit(2)
+                heading.font(Mono.action).lineLimit(draft.form == nil ? 2 : nil)
                 Spacer()
                 Text(draft.occurred, style: .time).font(Mono.detail).monospacedDigit()
+            }
+            if let form = draft.form, !draft.title.isEmpty, draft.title != titles.title(form.version) {
+                Text(verbatim: titles.title(form.version)).font(Mono.detail)
             }
             if let category = draft.category { Text(verbatim: labels.title(category)).font(Mono.detail) }
             if let object = draft.object {
@@ -194,10 +198,15 @@ private struct WorkspaceJournalRow: View {
             }
             if !draft.text.isEmpty {
                 Text(verbatim: draft.text).lineLimit(2).font(Mono.detail).foregroundStyle(Mono.muted)
-            } else if let form = draft.form, let values = try? FormTable.searchValues(for: form, locale: locale),
-                      !values.isEmpty {
-                Text(verbatim: values.prefix(2).joined(separator: " · "))
-                    .lineLimit(2).font(Mono.detail).foregroundStyle(Mono.muted)
+            }
+            if let form = draft.form {
+                let lines = WorkspaceFormPreview.lines(for: form, locale: locale,
+                    yes: String(localized: "Да", locale: locale), no: String(localized: "Нет", locale: locale))
+                ForEach(lines) { line in
+                    Text(verbatim: line.label + " · " + line.value)
+                        .lineLimit(line.freeText ? 2 : nil)
+                        .font(Mono.detail).foregroundStyle(Mono.muted)
+                }
             }
             if let downtime = draft.downtime {
                 Label {

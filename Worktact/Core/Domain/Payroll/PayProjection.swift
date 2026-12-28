@@ -181,7 +181,7 @@ struct PayProjection: Sendable {
         guard source.profile == book.profile else { throw PayBook.Issue.wrongProfile }
         try Task.checkCancellation()
         guard now.timeIntervalSinceReferenceDate.isFinite,
-              book.history.last.map({ $0.recorded <= now }) ?? true,
+              book.lastDate.map({ $0 <= now }) ?? true,
               let credit = book.credits[bucket.calendar] else { throw PayBook.Issue.invalidTime }
         let period = try book.period(for: bucket)
         if let known = book.registered(period, currency: bucket.currency), known != bucket {
@@ -343,7 +343,8 @@ struct PayProjection: Sendable {
                                             gross: sum(\.gross), deducted: sum(\.deducted), net: sum(\.net))
             let settlement = try PaySettlement(period: bucket.id, currency: currency, actual: estimate,
                 adjustments: book.adjustments.filter { $0.period == bucket.id },
-                payments: book.receipts.map(\.payment).filter { $0.amount.currency == currency })
+                payments: book.receipts.map(\.payment).filter { $0.amount.currency == currency },
+                otherUnallocated: book.omitted[currency.code] ?? .zero)
             return Totals(components: components, milliseconds: paidTime, uncovered: IntervalSet(gaps),
                           missingEligibility: missing, estimate: estimate, settlement: settlement)
         }

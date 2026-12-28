@@ -6,14 +6,17 @@ struct WorkspaceTransferSheet: View {
     @State private var draft: WorkspaceFormTransfer
     @State private var picking: UUID?
     private let profileName: String
+    private let titles: WorkspaceTemplateTitles
     private let zone: TimeZone
     private let photos: FormPhotoAccess?
     private let save: WorkspaceSave
 
-    init(review: WorkspaceFormTransfer, profileName: String, zone: TimeZone, photos: FormPhotoAccess?,
+    init(review: WorkspaceFormTransfer, profileName: String, titles: WorkspaceTemplateTitles,
+         zone: TimeZone, photos: FormPhotoAccess?,
          save: @escaping WorkspaceSave) {
         _draft = State(initialValue: review)
         self.profileName = profileName
+        self.titles = titles
         self.zone = zone
         self.photos = photos
         self.save = save
@@ -25,9 +28,9 @@ struct WorkspaceTransferSheet: View {
                         keyboardDone: { workspaceDismissKeyboard() }, save: commit) {
             Section {
                 LabeledContent("Профиль") { Text(verbatim: profileName) }
-                LabeledContent("Исходный шаблон") { Text(verbatim: draft.source.version.schema.title) }
+                LabeledContent("Исходный шаблон") { Text(verbatim: titles.title(draft.source.version)) }
                 LabeledContent("Исходная версия") { Text(draft.source.version.number, format: .number) }
-                LabeledContent("Название новой версии") { Text(verbatim: draft.target.current.schema.title) }
+                LabeledContent("Название новой версии") { Text(verbatim: titles.title(draft.target.current)) }
                 LabeledContent("Новая версия") { Text(draft.target.current.number, format: .number) }
                 Text("Перенос затронет только эту запись. Прежняя версия останется в истории.")
             }

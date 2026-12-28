@@ -250,6 +250,119 @@ struct ModuleReminderTests {
         #expect(output.warnings == [.work(profile: owner, origin: .actual(active.id), rule: missing.id, .gap(day))])
     }
 
+    @Test func exactSlotsUseScheduleZoneAndDoNotShareShiftCompletion() throws {
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let slots = try [46, 47].map { minute in
+            ChecklistSchedule.Slot(id: UUID(), time: try #require(WallTime(hour: 5, minute: minute)))
+        }
+        let plan = ChecklistSchedule(zone: "Asia/Kathmandu", first: day, rhythm: .weekdays([1]), slots: slots)
+        var template = try list(automatic: false)
+        var draft = template.current.schema
+        draft.schedule = plan
+        try template.publish(draft, basedOn: template.current.id)
+        let active = try shift(end: clock(240))
+        let parallel = try shift(end: clock(240))
+        let rules = [rule(.checklist(template.id), .every(seconds: 60))]
+        func workspace(_ runs: [ChecklistRun] = []) throws -> WorkspaceSnapshot {
+            try snapshot(lists: [template], runs: runs, rules: rules)
+        }
+        let original = try workspace()
+        let requests = try project(original, [active]).requests
+        try #require(requests.map(\.fire) == [clock(60), clock(120), clock(180)])
+        #expect(requests.allSatisfy { $0.id.utf8.count <= 512 && !$0.id.contains(draft.title) })
+        let shared = try project(original, [active, parallel]).requests
+        #expect(shared.map(\.fire) == [clock(60), clock(120), clock(180), clock(180)])
+        #expect(try resolve(requests[0].tap, original, active) == nil)
+        let prompted = ChecklistKey(profile: owner, template: template.id, source: .prompted(active.id))
+        #expect(try resolve(requests[2].tap, original, active) == .checklist(prompted))
+        var runs = try slots.enumerated().map { index, slot in
+            try ChecklistRun(version: template.current, source: .scheduled(slot: slot.id, day: day),
+                             created: requests[index].fire)
+        }
+        for index in runs.indices {
+            #expect(try resolve(requests[index].tap, workspace(runs), active) == .checklist(runs[index].id))
+        }
+        let first = runs[0].id
+        try runs[0].apply(.complete, to: first, revision: 0, at: clock(60))
+        #expect(try resolve(requests[0].tap, workspace(runs), active) == nil)
+        #expect(try project(workspace(runs), [active], capacity: 1).requests == [requests[1]])
+        var linked = try ChecklistRun(version: template.current, source: prompted.source, created: epoch)
+        try linked.apply(.complete, to: prompted, revision: 0, at: epoch)
+        runs.append(linked)
+        #expect(try project(workspace(runs), [active], capacity: 1).requests == [requests[1]])
+        #expect(try resolve(requests[1].tap, workspace(runs), active) == .checklist(runs[1].id))
+        #expect(try resolve(requests[2].tap, workspace(runs), active) == nil)
+
+        // Even if civil times are unchanged, a stale tap is not authority
+        // to open a new publication, a different slot or a prompted draft.
+        draft.title = "Revised"
+        try template.publish(draft, basedOn: template.current.id)
+        let revised = try project(workspace(), [active]).requests
+        try #require(revised.count == requests.count)
+        #expect(revised[1].id != requests[1].id)
+        let next = try ChecklistRun(version: template.current, source: runs[1].source, created: clock(120))
+        #expect(try resolve(requests[1].tap, workspace([next]), active) == nil)
+        #expect(try resolve(revised[1].tap, workspace(runs), active) == nil)
+        #expect(try resolve(revised[1].tap, workspace([next]), active) == .checklist(next.id))
+        draft.schedule = nil
+        try template.publish(draft, basedOn: template.current.id)
+        #expect(try resolve(revised[1].tap, workspace(), active) == nil)
+    }
+
+    @Test func roundedTriggerAndOffRhythmDayStayLinkedToTheirOwnShift() throws {
+        let first = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let slot = ChecklistSchedule.Slot(id: UUID(), time: try #require(WallTime(hour: 0, minute: 1)))
+        let plan = ChecklistSchedule(zone: "UTC", first: first, rhythm: .every(days: 2), slots: [slot])
+        var template = try list(automatic: false)
+        var draft = template.current.schema
+        draft.schedule = plan
+        try template.publish(draft, basedOn: template.current.id)
+        let rules = [rule(.checklist(template.id), .afterStart(seconds: 59))]
+        let workspace = try snapshot(lists: [template], rules: rules)
+        for offset in [0.25, 86_401] {
+            let active = try shift(at: clock(offset))
+            let result = try project(workspace, [active], now: clock(offset), until: clock(offset + 65))
+            let tap = try #require(result.requests.first?.tap)
+            #expect(tap.fire == clock(offset < 1 ? 60 : 86_460))
+            let expected = ChecklistKey(profile: owner, template: template.id, source: .prompted(active.id))
+            #expect(try resolve(tap, workspace, active) == .checklist(expected))
+        }
+    }
+
+    @Test func scheduleFollowsFirstFoldInstantAndSkipsSpringGap() throws {
+        let zone = try #require(TimeZone(identifier: "Europe/Berlin"))
+        let clock = WorkCalendar(timeZone: zone)
+        let time = try #require(WallTime(hour: 2, minute: 30))
+        let gap = try #require(LocalDay(year: 2024, month: 3, day: 31))
+        let fold = try #require(LocalDay(year: 2024, month: 10, day: 27))
+        let slot = ChecklistSchedule.Slot(id: UUID(), time: time)
+        var list = try list(automatic: true)
+        var draft = list.current.schema
+        draft.schedule = ChecklistSchedule(zone: zone.identifier, first: gap, rhythm: .every(days: 1), slots: [slot])
+        try list.publish(draft, basedOn: list.current.id)
+        let rule = rule(.checklist(list.id), .daily(time))
+        let source = try snapshot(lists: [list], rules: [rule])
+        for day in [gap, fold] {
+            let interval = try clock.dayInterval(on: day)
+            let active = try shift(at: interval.start, end: interval.end, zone: zone.identifier)
+            let batch = try project(source, [active], now: interval.start, until: interval.end)
+            if day == gap {
+                #expect(batch.requests.isEmpty)
+                #expect(batch.warnings == [.work(profile: owner, origin: .actual(active.id), rule: rule.id, .gap(day))])
+            } else {
+                let resolution = try clock.resolve(time, on: day)
+                let second = try #require(resolution.secondOccurrence)
+                #expect(batch.requests.map(\.fire) == [resolution.date])
+                let tap = try #require(batch.requests.first?.tap)
+                let run = try ChecklistRun(version: list.current, source: .scheduled(slot: slot.id, day: day), created: tap.fire)
+                let current = try snapshot(lists: [list], runs: [run], rules: [rule])
+                #expect(try resolve(tap, current, active) == .checklist(run.id))
+                #expect(try resolve(.init(id: tap.id, fire: second), current, active) == nil)
+                #expect(try project(current, [active], now: tap.fire, until: interval.end).requests.isEmpty)
+            }
+        }
+    }
+
     @Test func recoveryAfterManualStartCreatesOneShiftRunAndCompletionStopsItsReminders() throws {
         let template = try list(automatic: true)
         let active = try shift()

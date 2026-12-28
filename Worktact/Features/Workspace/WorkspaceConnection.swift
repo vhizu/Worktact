@@ -1,6 +1,6 @@
 import SwiftUI
 
-@MainActor final class WorkspaceConnection: WorkspaceGateway {
+@MainActor final class WorkspaceConnection: WorkspaceGateway, WorkspaceDraftReading {
     let storage: any WorkspaceStorage
     let photos: WorkspacePhotoSession
     let commit: @MainActor (WorkspaceChange, UUID, Int, [UUID: Data]) async throws -> WorkspaceSaved
@@ -19,6 +19,13 @@ import SwiftUI
         guard query.profile == photos.profile else { throw JournalIssue.wrongProfile }
         try Task.checkCancellation()
         return try await storage.journal(query, after: cursor, generation: generation)
+    }
+
+    func reviewDraft(_ owner: UUID, launch: WorkspaceLaunch, record: UUID?) async throws -> WorkspaceDraftReview {
+        guard owner == photos.profile else { throw JournalIssue.wrongProfile }
+        guard let reader = storage as? any WorkspaceDraftReading else { throw JournalIssue.stale }
+        try Task.checkCancellation()
+        return try await reader.reviewDraft(owner, launch: launch, record: record)
     }
 
     func save(_ change: WorkspaceChange, profile: UUID, generation: Int) async throws -> WorkspaceSnapshot {

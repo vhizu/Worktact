@@ -72,10 +72,10 @@ struct PayFutureReview: Sendable {
                              day: LocalDay?, period: PayPeriodCalendar.Period?, at time: Date?) async throws -> PayPage {
         try Task.checkCancellation()
         let query = PayRequest(calendar: period?.calendar, day: day, currency: page.window.currency?.code,
-                               valuation: time)
+                               valuation: time, inventory: time == nil ? .future : .adjacent)
         let loaded = try await read(page.profile.id, query)
         guard loaded.profile == page.profile, !loaded.profile.archived, loaded.revision == page.revision,
-              loaded.book == page.book, loaded.window.period == period, loaded.work.profile == page.profile.id,
+              loaded.book.sameSource(as: page.book), loaded.window.period == period, loaded.work.profile == page.profile.id,
               loaded.now >= page.now, time.map({ $0 == loaded.now }) ?? true
         else { throw PayFutureIssue.stale }
         return loaded
@@ -89,12 +89,12 @@ struct PayFutureReview: Sendable {
     @concurrent private static func evaluate(page input: PayPage, change: PayFutureChange, id: UUID,
                                              read: PayCorrectionRead) async throws -> Self {
         let page = try await refreshed(input, read: read)
-        let (event, after) = try change.candidate(page: page, id: id)
+        let (event, _) = try change.candidate(page: page, id: id)
         let active = page.book.timeline.active
         let previous = active.last { $0.effective < change.target.effective }
         let next = active.first { $0.effective > change.target.effective }
         let scope = try PayCorrectionPeriods(page: page, future: change, end: next?.effective)
-        let impacts = try await comparePeriods(page: page, after: after, retiring: change.target.id,
+        let impacts = try await comparePeriods(page: page, event: event, retiring: change.target.id,
                                                 previous: previous, scope: scope, read: read)
         return Self(id: id, change: change, revision: page.revision, asOf: page.now,
                     previous: previous, next: next, impacts: impacts, proposed: event)
@@ -111,11 +111,10 @@ struct PayFutureReview: Sendable {
         return try await load(input, read: read, day: day, period: shown, at: nil)
     }
 
-    private static func comparePeriods(page: PayPage, after: PayBook, retiring: UUID?,
+    private static func comparePeriods(page: PayPage, event: PayEvent, retiring: UUID?,
                                        previous: PayTimeline.Version?, scope: PayCorrectionPeriods,
                                        read: PayCorrectionRead) async throws -> [Impact] {
         let shown = page.window.period
-        let counts = Dictionary(grouping: page.book.adjustments, by: \.period).mapValues(\.count)
         var impacts = [Impact]()
         for item in scope.items {
             try Task.checkCancellation()
@@ -125,6 +124,9 @@ struct PayFutureReview: Sendable {
             } else {
                 loaded = try await load(page, read: read, day: item.day, period: item.period, at: page.now)
             }
+            var after = loaded.book
+            guard try after.append(event) else { throw PayFutureIssue.stale }
+            let counts = Dictionary(grouping: loaded.book.adjustments, by: \.period).mapValues(\.count)
             // A new gap in coverage may invalidate even a different currency's
             // estimate in a mixed period. Always price each currency separately.
             func codes(_ book: PayBook) -> Set<String> {
@@ -134,7 +136,7 @@ struct PayFutureReview: Sendable {
             }
             for code in codes(page.book).union(codes(after)).sorted() {
                 let currency = try PayCurrency(code)
-                let bucket = page.book.registered(item.period, currency: currency)
+                let bucket = loaded.book.registered(item.period, currency: currency)
                     ?? PayBucket(id: UUID(), calendar: item.period.calendar, first: item.period.first, currency: currency)
                 let impact = try compare(page: loaded, item: item, retiring: retiring, previous: previous, after: after,
                                          bucket: bucket, adjustments: counts[bucket.id, default: 0])
@@ -268,7 +270,7 @@ extension PayFutureReview {
         var after = page.book
         guard try after.append(event) else { throw PayFutureIssue.stale }
         let scope = try PayCorrectionPeriods(page: page, addition: version.effective)
-        let impacts = try await comparePeriods(page: page, after: after, retiring: nil,
+        let impacts = try await comparePeriods(page: page, event: event, retiring: nil,
                                                previous: previous, scope: scope, read: read)
         return Addition(version: version, revision: page.revision, asOf: page.now, impacts: impacts, event: event)
     }

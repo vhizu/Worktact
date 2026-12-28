@@ -44,7 +44,13 @@ struct PayLedger {
         let last = try UUID.fetchOne(db, sql: """
             SELECT id FROM payDecision WHERE profile=? ORDER BY ordinal DESC LIMIT 1
             """, arguments: [event.profile])
-        guard last == book.history.last?.id else { throw StoreFailure.stale }
+        guard last == book.latest else { throw StoreFailure.stale }
+        if book.tail != nil, let row = try Row.fetchOne(db, sql: """
+            SELECT id,payload FROM payDecision WHERE profile=? AND id=?
+            """, arguments: [event.profile, event.id]) {
+            guard try decode(row, owner: event.profile) == event else { throw PayBook.Issue.duplicate }
+            return book
+        }
         var result = book
         guard try result.append(event) else { return result }
         let kind: String
@@ -76,8 +82,11 @@ struct PayLedger {
         try db.execute(sql: """
             INSERT INTO payDecision(id,profile,ordinal,recorded,kind,currency,effective,payload)
             VALUES(?,?,?,?,?,?,?,?)
-            """, arguments: [event.id, event.profile, result.history.count, event.recorded.timeIntervalSinceReferenceDate,
+            """, arguments: [event.id, event.profile, result.decisionCount, event.recorded.timeIntervalSinceReferenceDate,
                              kind, currency, date?.timeIntervalSinceReferenceDate, data])
+        if case .receipt = event.entry, let currency, let total = result.unmatched[currency] {
+            try setRemainder(event.profile, code: currency, total: total)
+        }
         for (bucket, amount) in rows {
             if book.buckets[bucket.id] == nil {
                 let day = bucket.first.year * 10000 + bucket.first.month * 100 + bucket.first.day

@@ -3,6 +3,15 @@ import Observation
 
 enum WorkspaceSection: Hashable { case journal, forms, checklists }
 
+struct WorkspaceDraftReview: Sendable {
+    let snapshot: WorkspaceSnapshot
+    let head: JournalRecord?
+}
+
+protocol WorkspaceDraftReading: Sendable {
+    func reviewDraft(_ owner: UUID, launch: WorkspaceLaunch, record: UUID?) async throws -> WorkspaceDraftReview
+}
+
 @MainActor @Observable final class WorkspaceSheet: Identifiable {
     enum Editor {
         case record(JournalRecord?, shift: UUID?, form: FormTemplate?)
@@ -28,6 +37,76 @@ enum WorkspaceSection: Hashable { case journal, forms, checklists }
 
     func select(_ row: WorkspaceShift) throws {
         snapshot = try base.including(shift: row)
+    }
+
+    /// Restrict a retry to the open editor and its original object. Never
+    /// carry a destructive confirmation across a change of generation.
+    func reviewScope(for change: WorkspaceChange) throws -> (launch: WorkspaceLaunch, record: UUID?) {
+        switch (editor, change) {
+        case let (.record(row, _, _), .record(id, previous, draft)) where row == previous:
+            return (.note(shift: draft.shift), id)
+        case let (.record(row?, _, _), .migrate(previous, _, _)) where row == previous:
+            return (.note(shift: row.draft.shift), row.id)
+        case let (.item(kind, item), .catalog(previous, next)) where item == previous && kind == next.kind:
+            return (.journal, nil)
+        case let (.template(item, copy), .form(previous, _)) where (copy ? nil : item) == previous:
+            return (.journal, nil)
+        case let (.checklist(item), .checklist(previous, _)) where item == previous:
+            return (.journal, nil)
+        case let (.run(run, creating), .run(previous, next))
+            where (creating ? nil : run) == previous && run.id == next.id:
+            return (.run(run.id), nil)
+        case let (.reminder(item), .reminder(previous, .some)) where item == previous:
+            return (.journal, nil)
+        default: throw JournalIssue.stale
+        }
+    }
+
+    /// Normal validation allows editing a historical record against a
+    /// superseded template. Retrying has a stronger condition: the user
+    /// must still be acting on exactly the references seen when editing.
+    func check(_ change: WorkspaceChange, against review: WorkspaceDraftReview) throws {
+        let next = review.snapshot
+        guard !snapshot.archived, !next.archived else { throw JournalIssue.archived }
+        guard next.profile == snapshot.profile, next.profileName == snapshot.profileName,
+              next.zone == snapshot.zone else { throw JournalIssue.stale }
+
+        func unchanged<T: Identifiable & Equatable>(_ id: T.ID, in before: [T], and after: [T]) throws {
+            guard let item = before.first(where: { $0.id == id }),
+                  after.first(where: { $0.id == id }) == item else { throw JournalIssue.stale }
+        }
+        func checkLinks(_ draft: JournalDraft) throws {
+            if let id = draft.shift { try unchanged(id, in: snapshot.shifts, and: next.shifts) }
+            for link in [draft.category, draft.object?.reference].compactMap({ $0 }) {
+                try unchanged(link.id, in: snapshot.catalog, and: next.catalog)
+            }
+            if let id = draft.form?.version.templateID { try unchanged(id, in: snapshot.forms, and: next.forms) }
+        }
+        switch change {
+        case let .record(_, previous, draft):
+            guard previous == review.head else { throw JournalIssue.stale }
+            try checkLinks(draft)
+        case let .migrate(previous, _, _):
+            guard previous == review.head else { throw JournalIssue.stale }
+            try checkLinks(previous.draft)
+        case .form:
+            if case .template(let original?, _) = editor {
+                try unchanged(original.id, in: snapshot.forms, and: next.forms)
+            }
+        case .run(_, let run):
+            try unchanged(run.id.template, in: snapshot.checklists, and: next.checklists)
+            switch run.id.source {
+            case .shift(let id), .prompted(let id): try unchanged(id, in: snapshot.shifts, and: next.shifts)
+            default: break
+            }
+        case .reminder(_, let value?):
+            switch value.destination {
+            case .form(let id): try unchanged(id, in: snapshot.forms, and: next.forms)
+            case .checklist(let id): try unchanged(id, in: snapshot.checklists, and: next.checklists)
+            }
+        case .catalog, .checklist: break // Previous value checked by validate(in:).
+        case .delete, .reminder(_, nil): throw JournalIssue.stale
+        }
     }
 }
 
@@ -155,12 +234,42 @@ final class WorkspaceModel {
         } catch { notice = WorkspaceProblem.explain(error) }
     }
 
+    /// Keep an older run's shift in the frozen editor, too. The normal page
+    /// holds only recent shifts and cannot serve as a comparison for it.
+    func openRun(_ run: ChecklistRun, from page: WorkspaceHistoryPage<ChecklistRun>,
+                 loading: @MainActor (UUID, Int, UUID) async throws -> WorkspaceShift) async {
+        guard profileActive, sheet == nil, !saving, !Task.isCancelled else { return }
+        guard page.profile == snapshot.profile, run.version.profile == page.profile,
+              page.generation == snapshot.generation, page.rows.contains(run)
+        else { notice = .stale; return }
+        do {
+            var linked: WorkspaceShift?
+            switch run.source {
+            case .shift(let id), .prompted(let id):
+                if !snapshot.shifts.contains(where: { $0.id == id }) {
+                    let row = try await loading(page.profile, page.generation, id)
+                    guard row.profile == page.profile, row.id == id else { throw JournalIssue.stale }
+                    linked = row
+                }
+            default: break
+            }
+            try Task.checkCancellation()
+            presentRun(run, from: page, linked: linked)
+        } catch {
+            if !Task.isCancelled && profileActive && sheet == nil { notice = WorkspaceProblem.explain(error) }
+        }
+    }
+
     func openRun(_ run: ChecklistRun, from page: WorkspaceHistoryPage<ChecklistRun>) {
+        presentRun(run, from: page, linked: nil)
+    }
+
+    private func presentRun(_ run: ChecklistRun, from page: WorkspaceHistoryPage<ChecklistRun>, linked: WorkspaceShift?) {
         guard profileActive, sheet == nil, !saving else { return }
         guard page.profile == snapshot.profile, page.generation == snapshot.generation, page.rows.contains(run)
         else { notice = .stale; return }
         do {
-            let source = try snapshot.including(run: run)
+            let source = try snapshot.including(shift: linked, run: run)
             sheet = WorkspaceSheet(snapshot: source, initial: clock.now(), editor: .run(run, creating: false))
         } catch { notice = WorkspaceProblem.explain(error) }
     }
@@ -316,13 +425,41 @@ final class WorkspaceModel {
             let source = sheet?.snapshot ?? snapshot
             guard source.profile == snapshot.profile, source.generation == snapshot.generation
             else { throw JournalIssue.stale }
-            try change.validate(in: source)
-            let updated = try await gateway.save(change, profile: base.profile, generation: base.generation)
-            guard updated.profile == base.profile, updated.generation > base.generation else {
-                throw JournalIssue.stale
-            }
-            receive(updated)
+            try await submit(change, using: source)
             return nil
         } catch { return WorkspaceProblem.explain(error) }
+    }
+
+    /// Only the explicit review action calls this path. The original sheet
+    /// stays frozen even if the read, the comparison or the transaction fails.
+    func recheckAndSave(_ change: WorkspaceChange, in editor: WorkspaceSheet) async -> WorkspaceProblem? {
+        guard profileActive, snapshot.profile == editor.snapshot.profile else { return .missing }
+        guard !saving, sheet === editor, let reader = gateway as? any WorkspaceDraftReading else { return .stale }
+        saving = true
+        defer { saving = false }
+        do {
+            let original = editor.snapshot
+            let scope = try editor.reviewScope(for: change)
+            try change.validate(in: original)
+            let review = try await reader.reviewDraft(original.profile, launch: scope.launch, record: scope.record)
+            try Task.checkCancellation()
+            let fresh = review.snapshot
+            guard profileActive, sheet === editor, original == editor.snapshot,
+                  fresh.generation >= snapshot.generation, fresh.generation > original.generation,
+                  fresh.generation < Int.max else { throw JournalIssue.stale }
+            try editor.check(change, against: review)
+            try await submit(change, using: fresh)
+            return nil
+        } catch { return WorkspaceProblem.explain(error) }
+    }
+
+    private func submit(_ change: WorkspaceChange, using source: WorkspaceSnapshot) async throws {
+        try change.validate(in: source)
+        try Task.checkCancellation()
+        let updated = try await gateway.save(change, profile: source.profile, generation: source.generation)
+        guard updated.profile == source.profile, updated.generation > source.generation else {
+            throw JournalIssue.stale
+        }
+        receive(updated)
     }
 }

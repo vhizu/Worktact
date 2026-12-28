@@ -33,7 +33,8 @@ struct MigrationTests {
         #expect(initial == FoundationState())
         try inspect { db in
             let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
-            #expect(count == 6)
+            #expect(count == 7)
+            #expect(try integer(db, "SELECT COUNT(*) FROM payRemainder") == 0)
             #expect(try integer(db, "SELECT COUNT(*) FROM workspacePause") == 0)
             #expect(try integer(db, "SELECT COUNT(*) FROM profileArchiveGap") == 0)
             let modules = try integer(db, "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('payDecision','workspaceRevision','workspacePhoto')")
@@ -53,6 +54,8 @@ struct MigrationTests {
         let saved = try await original.commit(.save(profile), revision: 0)
         try inspect { db in
             let sql = """
+                DROP INDEX pay_history;
+                DROP TABLE payRemainder;
                 DROP TABLE workspacePause;
                 DROP TABLE profileArchiveGap;
                 DROP TABLE workspacePhotoLink;
@@ -72,7 +75,7 @@ struct MigrationTests {
                 DROP TABLE trackingPolicy;
                 DROP TABLE archiveSize;
                 DROP TABLE archiveTotal;
-                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3','pay-workspace-v4','profile-archives-v5','workspace-pauses-v6');
+                DELETE FROM grdb_migrations WHERE identifier IN ('tracking-v2','archive-capacity-v3','pay-workspace-v4','profile-archives-v5','workspace-pauses-v6','pay-remainder-v7');
                 CREATE TABLE actualShift(test INTEGER);
                 INSERT INTO actualShift VALUES(42);
                 """
@@ -105,6 +108,8 @@ struct MigrationTests {
         let active = try await original.perform(command, revision: saved.revision)
         try inspect { db in
             let sql = """
+                DROP INDEX pay_history;
+                DROP TABLE payRemainder;
                 DROP TABLE workspacePause;
                 DROP TABLE profileArchiveGap;
                 DROP TABLE workspacePhotoLink;
@@ -115,7 +120,7 @@ struct MigrationTests {
                 DROP TABLE payPosting;
                 DROP TABLE payWindow;
                 DROP TABLE payDecision;
-                DELETE FROM grdb_migrations WHERE identifier IN ('pay-workspace-v4','profile-archives-v5','workspace-pauses-v6');
+                DELETE FROM grdb_migrations WHERE identifier IN ('pay-workspace-v4','profile-archives-v5','workspace-pauses-v6','pay-remainder-v7');
                 CREATE TABLE workspacePhoto(test INTEGER);
                 INSERT INTO workspacePhoto VALUES(24);
                 """
@@ -146,9 +151,11 @@ struct MigrationTests {
         var archived = try await original.commit(.archive(profile.id, true), revision: saved.revision)
         try inspect { db in
             let sql = """
+                DROP INDEX pay_history;
+                DROP TABLE payRemainder;
                 DROP TABLE workspacePause;
                 DROP TABLE profileArchiveGap;
-                DELETE FROM grdb_migrations WHERE identifier IN ('profile-archives-v5','workspace-pauses-v6');
+                DELETE FROM grdb_migrations WHERE identifier IN ('profile-archives-v5','workspace-pauses-v6','pay-remainder-v7');
                 CREATE TABLE profileArchiveGap(test INTEGER);
                 INSERT INTO profileArchiveGap VALUES(37);
                 """
@@ -189,8 +196,10 @@ struct MigrationTests {
             // Simulate an installation that predates the global pause history.
             // The conflicting trigger must fail after the new table and first trigger were created.
             let sql = """
+                DROP INDEX pay_history;
+                DROP TABLE payRemainder;
                 DROP TABLE workspacePause;
-                DELETE FROM grdb_migrations WHERE identifier='workspace-pauses-v6';
+                DELETE FROM grdb_migrations WHERE identifier IN ('workspace-pauses-v6','pay-remainder-v7');
                 CREATE TRIGGER workspace_pause_close BEFORE UPDATE ON configuration
                 BEGIN SELECT RAISE(ABORT,'synthetic conflict'); END;
                 """
@@ -216,6 +225,54 @@ struct MigrationTests {
         #expect(after == again)
         let page = try await reopened.journal(JournalQuery(profile: profile.id), after: nil, generation: after.revision)
         #expect(page.records.map(\.id) == [id] && page.records.first?.draft == note)
+    }
+
+    @Test func seventhMigrationRebuildsPartialReceiptsAndRollsBackIndexConflict() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = LocalRepository(root: root)
+        let initial = try await source.open()
+        var owner = WorkProfile(name: "Test", zone: "UTC")
+        owner.currency = "EUR"
+        let created = try await source.commit(.save(owner), revision: initial.revision)
+        var settings = created.preferences
+        settings.modules.insert(.earnings)
+        _ = try await source.commit(.configure(settings), revision: created.revision)
+        let initialPage = try await source.payPage(owner.id, request: .init())
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC", scheme: .monthly(startDay: 1), payments: [])
+        let start = PayEvent(id: calendar.id, profile: owner.id, recorded: initialPage.now,
+                             entry: .calendar(calendar, credit: .beginning))
+        _ = try await source.savePay(start, expected: initialPage.revision)
+        let page = try await source.payPage(owner.id, request: .init())
+        let bucket = try #require(page.window.bucket)
+        let cash = try PayMoney(amount: PayNumber("100.25"), currency: bucket.currency)
+        let payment = try PaySettlement.Payment(id: UUID(), amount: cash, allocations: [bucket.id: PayNumber("80")])
+        let event = try page.receipt(payment, received: page.now, purpose: "Test", recorded: page.now)
+        let ready = try await source.savePay(event, expected: page.revision)
+        try inspect { db in
+            let sql = """
+                DROP TABLE payRemainder;
+                DROP INDEX pay_history;
+                DELETE FROM grdb_migrations WHERE identifier='pay-remainder-v7';
+                CREATE INDEX pay_history ON payDecision(recorded);
+                """
+            try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK)
+        }
+        let retry = LocalRepository(root: root)
+        await #expect(throws: (any Error).self) { try await retry.open() }
+        try inspect { db in
+            let count = try integer(db, "SELECT COUNT(*) FROM grdb_migrations")
+            let partial = try integer(db, "SELECT COUNT(*) FROM sqlite_master WHERE name='payRemainder'")
+            let receipts = try integer(db, "SELECT COUNT(*) FROM payDecision WHERE kind='receipt'")
+            #expect(count == 6 && partial == 0 && receipts == 1)
+            try #require(sqlite3_exec(db, "DROP INDEX pay_history", nil, nil, nil) == SQLITE_OK)
+        }
+        let migrated = try await retry.open()
+        #expect(migrated == ready)
+        let checked = try await retry.payPage(owner.id, request: .init(day: bucket.first))
+        let settlement = try checked.projection().actual.settlement
+        #expect(settlement.unallocated.amount.decimal == Decimal(2025) / 100)
+        #expect(settlement.paid.amount.decimal == 80)
+        _ = try await retry.export()
     }
 
     @Test func archiveCapacityRejectsWholeOperationBeforeOverrun() async throws {

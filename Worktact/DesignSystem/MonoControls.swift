@@ -131,6 +131,17 @@ struct EditorKeyboardBar: ViewModifier {
     }
 }
 
+/// One signal per submission, including nested sheets. A save callback may
+/// offer a named retry for that failure only. Never retain a stale draft
+/// closure or share the user's confirmation with a different editor.
+@MainActor final class MonoEditorAttempt {
+    @TaskLocal static var current: MonoEditorAttempt?
+    let retrying: Bool
+    var retryTitle: LocalizedStringKey?
+
+    init(retrying: Bool) { self.retrying = retrying }
+}
+
 /// The caller owns an isolated draft. A non-nil message keeps the sheet open on failure.
 struct MonoEditorSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
@@ -138,6 +149,7 @@ struct MonoEditorSheet<Content: View>: View {
     @State private var confirmingExit = false
     @State private var saving = false
     @State private var failure: LocalizedStringKey?
+    @State private var retryTitle: LocalizedStringKey?
     @State private var showingFailure = false
     private let title: LocalizedStringKey
     private let hasChanges: Bool
@@ -231,6 +243,13 @@ struct MonoEditorSheet<Content: View>: View {
                 Button("Продолжить редактирование") { confirmingExit = false }
             }
             .alert("Ошибка", isPresented: $showingFailure, presenting: failure) { _ in
+                if let retryTitle {
+                    Button(retryTitle) {
+                        showingFailure = false
+                        submit(retrying: true)
+                    }
+                    .accessibilityIdentifier("editor.retry")
+                }
                 Button("Продолжить редактирование", role: .cancel) { showingFailure = false }
             } message: { message in
                 Text(message)
@@ -239,12 +258,17 @@ struct MonoEditorSheet<Content: View>: View {
         .interactiveDismissDisabled(hasChanges || saving)
     }
 
-    private func commit() {
+    private func commit() { submit(retrying: false) }
+
+    private func submit(retrying: Bool) {
         guard !previewOnly, isValid, hasChanges, !saving else { return }
         saving = true
         failure = nil
+        retryTitle = nil
         Task { @MainActor in
-            failure = await save()
+            let attempt = MonoEditorAttempt(retrying: retrying)
+            failure = await MonoEditorAttempt.$current.withValue(attempt) { await save() }
+            retryTitle = attempt.retryTitle
             saving = false
             if failure == nil {
                 dismiss()

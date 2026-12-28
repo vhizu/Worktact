@@ -23,6 +23,57 @@ struct ModuleStoreTests {
         return (source, try #require(ready.current), ready)
     }
 
+    @Test func skippedShiftStillFiltersOldEntriesButCannotBeAssignedToNewOnes() async throws {
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            try? FileManager.default.removeItem(at: other)
+        }
+        let (source, owner, before) = try await store()
+        let clock = Fixed(hour: 0)
+        var prefs = before.preferences
+        prefs.modules.insert(.schedule)
+        let ready = try await source.commit(.configure(prefs), revision: before.revision)
+        let editor = try await source.editor(for: owner.id)
+        let interval = try #require(WorkInterval(start: clock.now(), end: Fixed(hour: 1).now()))
+        let extra = PlanChange(id: OccurrenceKey(profile: owner.id, origin: .extra(UUID())),
+                               reason: "Test", operation: .extra("Sample", 2, interval))
+        let planned = try await source.perform(TrackingCommand(policy: editor.policy, operation: .exception(extra)),
+                                               revision: ready.revision)
+        let policy = try #require(planned.snapshot.policies[owner.id])
+        let plan = try #require(planned.snapshot.periods.first)
+        let start = TrackingCommand(policy: policy, operation: .start(plan: plan, at: nil, until: nil))
+        let active = try await source.perform(start, revision: planned.state.revision)
+        let fact = try #require(active.snapshot.shifts.first)
+        let note = JournalDraft(occurred: clock.now(), zone: "UTC", shift: fact.id, title: "Sample")
+        let saved = try await source.saveWorkspace(.record(id: UUID(), previous: nil, draft: note),
+            owner: owner.id, generation: active.state.revision, staged: [:])
+        let current = try #require(active.snapshot.policies[owner.id])
+        let skip = TrackingCommand(policy: current, operation: .edit(ShiftTarget(fact), .skip))
+        _ = try await source.perform(skip, revision: saved.state.revision)
+        let target = LocalRepository(root: other, clock: clock)
+        _ = try await target.open()
+        let data = try await source.export()
+        _ = try await target.restore(data, revision: 0)
+        for store in [source, target] {
+            let page = try await store.workspace(owner.id)
+            let choices = try await store.shiftPage(owner.id, generation: page.generation, after: nil)
+            #expect(page.shifts.isEmpty && choices.rows.isEmpty)
+            let history = try await store.filterShiftPage(owner.id, generation: page.generation, after: nil)
+            let row = try #require(history.rows.first)
+            #expect(row.id == fact.id && row.skipped && history.rows.count == 1)
+            var filter = WorkspaceFilters(today: clock.now())
+            filter.shiftMode = .linked
+            filter.shift = row.id
+            let query = try filter.query(in: page.including(shift: row), locale: Locale(identifier: "en_US"))
+            let result = try await store.journal(query, after: nil, generation: page.generation)
+            #expect(result.records.count == 1 && result.records.first?.draft.shift == row.id)
+            await #expect(throws: JournalIssue.missingLink) {
+                try await store.saveWorkspace(.record(id: UUID(), previous: nil, draft: note),
+                    owner: owner.id, generation: page.generation, staged: [:])
+            }
+        }
+    }
+
     @Test func reusedCodesStayOnTheSelectedObjectRevisionThroughRestore() async throws {
         defer {
             try? FileManager.default.removeItem(at: root)
@@ -149,6 +200,56 @@ struct ModuleStoreTests {
             return
         }
         #expect(began == Fixed(hour: 20).now() && rests.isEmpty)
+    }
+
+    @Test func correctionUsesEachPeriodsOwnLedgerAndPreservesGlobalRemainder() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, _) = try await store()
+        _ = try await price(source, owner)
+        let days = try [1, 2, 3, 7].map { month in
+            try #require(LocalDay(year: 2001, month: month, day: 1))
+        }
+        let currency = try PayCurrency("RUB")
+        for (index, day) in days.enumerated() {
+            let page = try await source.payPage(owner.id, request: .init(day: day))
+            let bucket = try #require(page.window.bucket)
+            let received = try PayNumber(String((index + 1) * 100))
+            let money = try PayMoney(amount: received.adding(PayNumber("5")), currency: currency)
+            let payment = PaySettlement.Payment(id: UUID(), amount: money, allocations: [bucket.id: received])
+            let event = try page.receipt(payment, received: page.now, purpose: "Test", recorded: page.now)
+            _ = try await source.savePay(event, expected: page.revision)
+        }
+        let later = LocalRepository(root: root, clock: Fixed(hour: 65 * 24))
+        _ = try await later.open()
+        let page = try await later.payPage(owner.id, request: .init())
+        let target = try #require(page.book.timeline.active.first)
+        let period = try #require(page.window.bucket)
+        #expect(period.first == days[2] && page.book.receipts.count == 1)
+        #expect(page.book.decisionCount == 6 && page.book.history.count == 3)
+        let operations = try await later.payOperations(page.revision, bucket: period, before: nil)
+        #expect(operations.events.count == 4 && operations.before == nil)
+        let read: PayCorrectionRead = { try await later.payPage($0, request: $1) }
+        var draft = PayCorrectionDraft(page: page, target: target)
+        draft.recipe.bases[0].amount = "375"
+        draft.reason = "Updated agreement"
+        let review = try await PayCorrectionReview.prepare(page: page, draft: draft, read: read)
+        #expect(review.impacts.map(\.id.first) == days)
+        let paid = review.impacts.map { $0.before.actual.paid.amount.decimal }
+        #expect(paid == [100, 200, 300, 400])
+        for impact in review.impacts {
+            #expect(impact.after.actual.paid == impact.before.actual.paid)
+            #expect(impact.before.actual.unallocated.amount.decimal == 20)
+            #expect(impact.after.actual.unallocated == impact.before.actual.unallocated)
+        }
+        let consent = PayCorrectionConsent(reviewID: review.id, changeHistory: true, previousAmounts: true)
+        let correction = try await review.event(page: page, current: draft, consent: consent, recorded: page.now, read: read)
+        _ = try await later.savePay(correction, expected: page.revision)
+        await #expect(throws: StoreFailure.stale) {
+            try await later.payOperations(page.revision, bucket: period, before: nil)
+        }
+        let result = try await later.payPage(owner.id, request: .init(day: days[3]))
+        #expect(try result.projection().actual.settlement.paid.amount.decimal == 400)
+        _ = try await later.export()
     }
 
     @Test func trackingDrivesSeparateChecklistRunsAndPreservesTheyAreUniqueAfterRestart() async throws {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FormEntrySheet: View {
     @State private var source: FormEntrySource
+    private let sourceTitle: String
     @State private var profileName: String
     @State private var zone: TimeZone
     @State private var draft: FormInputDraft?
@@ -11,13 +12,14 @@ struct FormEntrySheet: View {
     private let save: @MainActor (FormEntrySource, [FormAnswer]) async -> LocalizedStringKey?
 
     init(
-        profileName: String, zone: TimeZone, source: FormEntrySource, locale: Locale = .current,
+        profileName: String, zone: TimeZone, source: FormEntrySource, sourceTitle: String, locale: Locale = .current,
         photos: FormPhotoAccess? = nil,
         save: @escaping @MainActor (FormEntrySource, [FormAnswer]) async -> LocalizedStringKey?
     ) {
         _profileName = State(initialValue: profileName)
         _zone = State(initialValue: zone)
         _source = State(initialValue: source)
+        self.sourceTitle = sourceTitle
         self.locale = locale
         self.photos = photos
         self.save = save
@@ -39,7 +41,7 @@ struct FormEntrySheet: View {
                     keyboardDone: { workspaceDismissKeyboard() }, save: commit
                 ) {
                     FormResponseRows(
-                        profileName: profileName, zone: zone, version: source.version.number,
+                        profileName: profileName, zone: zone, title: sourceTitle, version: source.version.number,
                         editing: !creating, photos: photos, draft: input, picking: $picking, reader: reader
                     )
                 }
@@ -84,7 +86,7 @@ struct FormPreviewSheet: View {
             ScrollViewReader { reader in
                 Form {
                     FormResponseRows(
-                        profileName: profileName, zone: zone, version: nil,
+                        profileName: profileName, zone: zone, title: draft.schema.title, version: nil,
                         editing: false, photos: photos, draft: $draft, picking: $picking, reader: reader
                     )
                 }
@@ -120,6 +122,7 @@ struct FormPreviewSheet: View {
 private struct FormResponseRows: View {
     let profileName: String
     let zone: TimeZone
+    let title: String
     let version: Int?
     let editing: Bool
     let photos: FormPhotoAccess?
@@ -131,7 +134,7 @@ private struct FormResponseRows: View {
 
     var body: some View {
         Section {
-            Text(verbatim: draft.schema.title).font(Mono.heading).accessibilityAddTraits(.isHeader)
+            Text(verbatim: title).font(Mono.heading).accessibilityAddTraits(.isHeader)
             LabeledContent("Профиль") { Text(verbatim: profileName) }
             if let version {
                 LabeledContent("Версия формы") { Text(version, format: .number) }

@@ -75,7 +75,8 @@ struct PaySettlement: Equatable, Sendable {
     let balance: PayMoney?
     let unallocated: PayMoney
 
-    init(period: UUID, currency: PayCurrency, actual: PayEstimate, adjustments: [Adjustment], payments: [Payment]) throws {
+    init(period: UUID, currency: PayCurrency, actual: PayEstimate, adjustments: [Adjustment], payments: [Payment],
+         otherUnallocated: PayNumber = .zero) throws {
         var seen = Set<UUID>()
         func check(_ id: UUID, _ value: PayMoney) throws {
             guard seen.insert(id).inserted else { throw Failure.duplicate }
@@ -90,7 +91,7 @@ struct PaySettlement: Equatable, Sendable {
         var earned = actual.gross?.amount
         var held = actual.deducted?.amount
         var amountPaid = PayNumber.zero
-        var unmatched = PayNumber.zero
+        var unmatched = otherUnallocated
         for row in adjustments {
             try check(row.id, row.amount)
             guard row.amount.amount.decimal > 0, row.reason.hasPayReason

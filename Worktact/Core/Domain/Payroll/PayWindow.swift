@@ -6,6 +6,9 @@ struct PayRequest: Equatable, Sendable {
     var currency: String?
     /// Fix the instant used by every period of one correction preview.
     var valuation: Date?
+    /// Fetch destination IDs for posting or future-impact review only.
+    enum Inventory: Equatable, Sendable { case adjacent, destinations, future }
+    var inventory: Inventory = .adjacent
 }
 
 /// Resolve the period before fetching work. Nothing in this selection creates
@@ -30,6 +33,7 @@ struct PayWindow: Sendable {
         let preferred = book.timeline.active.last { $0.effective <= now }?.rules.currency.code
             ?? book.timeline.active.first?.rules.currency.code ?? profile.currency
         var codes = Set(book.timeline.active.map { $0.rules.currency.code })
+        codes.formUnion(book.knownCurrencies)
         for bucket in book.buckets.values { codes.insert(bucket.currency.code) }
         for item in book.receipts { codes.insert(item.payment.amount.currency.code) }
         if let currency = profile.currency { codes.insert(currency) }
@@ -142,7 +146,7 @@ struct PayPage: Sendable {
         self.book = book
         self.now = now
         revision = PayRevision(profile: profile.id, profileRevision: profile.revision,
-                               lastEvent: book.history.last?.id, workRevision: workRevision)
+                               lastEvent: book.latest, workRevision: workRevision)
         if let period = window.period {
             let (input, names) = try read(period)
             var source = input
