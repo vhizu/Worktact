@@ -206,8 +206,7 @@ private struct FactorFields: View {
             PayEditorField("Ожидаемый итог вместе с фактом", text: $row.future).keyboardType(.decimalPad)
             PayEditorField(row.key.isHours ? "Норма часов" : "Норма за период", text: $row.target).keyboardType(.decimalPad)
         case .eligibility(let mark):
-            if mark == .overtime { Text("Сверхурочные").font(Mono.action) }
-            if case .custom(let name) = mark { Text(verbatim: name).font(Mono.action) }
+            markTitle(mark).font(Mono.action)
             eligibility(mark)
         }
     }
@@ -217,7 +216,7 @@ private struct FactorFields: View {
         case .overtime: Text("Сверхурочные")
         case .night: Text("Ночные часы")
         case .specialDay: Text("Особые дни")
-        case .custom(let name): Text(verbatim: name)
+        case .custom(let name): Text("Код условия — \(name)")
         }
     }
 
@@ -231,6 +230,7 @@ private struct FactorFields: View {
                 Text("Сверх порога за период").tag(Optional(Choice.after))
             }
         }
+        .accessibilityLabel(Text("Подходящее время — \(markTitle(mark))"))
         if row.mode == .after {
             PayEditorField("Порог в оплачиваемых часах", text: $row.actual).keyboardType(.decimalPad)
             Text("Порог действует в пределах версии и расчётного периода. Неоплачиваемые перерывы не учитываются.")
@@ -246,8 +246,7 @@ private struct FactorFields: View {
             ForEach($row.periods) { $part in
                 if let index = row.periods.firstIndex(where: { $0.id == part.id }) {
                     FactorPeriod(part: $part, position: index + 1, name: markTitle(mark)) { selected in
-                        guard row.mode == .windows else { return }
-                        row.periods.removeAll { $0 == selected }
+                        row.removeWindow(selected, at: index, for: mark)
                     }
                 }
             }
@@ -255,7 +254,9 @@ private struct FactorFields: View {
                 if let first = coverage.spans.first {
                     row.periods.append(.init(start: first.start, end: first.end))
                 }
-            }.buttonStyle(.borderless)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(Text("Добавить интервал — \(markTitle(mark))"))
         }
     }
 }

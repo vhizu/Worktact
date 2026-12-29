@@ -355,6 +355,31 @@ struct PayProjectionTests {
         }
     }
 
+    @Test func identicalWindowsRequireTheCorrectMarkPositionAndUnchangedSelection() {
+        let intervals = (0..<3).map { _ in PayFactorsDraft.Range(start: at(2), end: at(4)) }
+        let selected = intervals[1]
+        let key = PayMark.custom("Overtime")
+        let base = PayFactorsDraft.Row(key: .eligibility(key), mode: .windows, periods: intervals)
+        var row = base
+        row.removeWindow(selected, at: 1, for: .overtime)
+        row.removeWindow(selected, at: 0, for: key)
+        row.removeWindow(selected, at: -1, for: key)
+        row.removeWindow(selected, at: 3, for: key)
+        #expect(row == base)
+
+        row.periods[1].end = at(5)
+        row.removeWindow(selected, at: 1, for: key)
+        #expect(row.periods.count == 3 && row.periods[1].end == at(5))
+        row = base
+        row.mode = .entire
+        row.removeWindow(selected, at: 1, for: key)
+        #expect(row.periods == intervals)
+        row.mode = .windows
+        row.removeWindow(selected, at: 1, for: key)
+        row.removeWindow(selected, at: 1, for: key)
+        #expect(row.periods == [intervals[0], intervals[2]])
+    }
+
     @Test func changingOneShareFieldKeepsExactMinutesAndInheritedWindows() throws {
         var (book, period) = try start()
         let id = try add("100", to: &book, premium: .overtime, piece: true)

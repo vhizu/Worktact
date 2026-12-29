@@ -20,6 +20,13 @@ struct PayFactorsDraft: Equatable, Sendable {
         var periods: [Range] = []
         var originalUnits = [UUID]()
 
+        /// A confirmation applies only to the same row and unchanged interval.
+        mutating func removeWindow(_ selected: Range, at index: Int, for mark: PayMark) {
+            guard key == .eligibility(mark), mode == .windows,
+                  periods.indices.contains(index), periods[index] == selected else { return }
+            periods.remove(at: index)
+        }
+
         private func number(_ text: String) throws -> PayNumber {
             let x = try PayComponentDraft.number(text)
             guard key.isHours else { return x }

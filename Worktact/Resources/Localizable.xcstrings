@@ -22883,6 +22883,57 @@
         }
       }
     },
+    "Код условия — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код условия — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condition code — %@"
+          }
+        }
+      }
+    },
+    "Подходящее время — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подходящее время — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eligible time for %@"
+          }
+        }
+      }
+    },
+    "Добавить интервал — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить интервал — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add interval for %@"
+          }
+        }
+      }
+    },
     "Код условия": {
       "extractionState": "manual",
       "localizations": {
