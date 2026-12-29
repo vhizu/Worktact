@@ -13,7 +13,7 @@ An ordinary commit or a local invocation runs all tests for each configured size
 
 | Remainder | Group | UI on each size | PNG on each size |
 | --- | --- | ---: | ---: |
-| 0 | foundation | 12 | 65 |
+| 0 | foundation | 12 | 68 |
 | 1 | settlement | 1 | 15 |
 | 2 | rates | 1 | 15 |
 | 3 | journal | 1 | 27 |

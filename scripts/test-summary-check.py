@@ -164,6 +164,15 @@ def check_matrix():
         return data[path]
 
     assert validate("sample", runs, fetch) == (units, ui, 200)
+    guide = Path("docs/SIMULATOR_MATRIX.md").read_text(encoding="utf-8")
+    rows = [line for line in guide.splitlines() if re.match(r"^\| [0-9]+ \|", line)]
+    expected = [
+        f"| {i} | {group} | {len(plan['methods'](group))} | {len(plan['SCREENS'][group])} |"
+        for i, group in enumerate(groups)
+    ]
+    assert rows == expected, "Update the group table in the simulator guide"
+    assert f"Require {units} distinct ordinary methods, all {ui} UI methods on each size" in guide
+    assert f"all {sum(len(items) for items in plan['SCREENS'].values())} named images per size" in guide
     for bad in [runs[1:], runs + runs[:1], runs[:-1] + runs[:1]]:
         try:
             validate("sample", bad, fetch)
