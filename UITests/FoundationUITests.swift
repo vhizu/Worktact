@@ -178,13 +178,15 @@ final class FoundationUITests: XCTestCase {
         checkWelcome(in: app)
         capture(app, "english")
         app.tabBars.buttons["More"].tap()
-        let cards = app.buttons["Today cards"]
+        let cards = app.buttons["settings.cards"]
         reveal(cards, in: app)
+        XCTAssertEqual(cards.label, "Today cards")
         cards.tap()
         let down = app.buttons["move.down.progress"]
         XCTAssertTrue(down.waitForExistence(timeout: 5))
-        XCTAssertEqual(down.label, "Move down")
+        XCTAssertEqual(down.label, "Move down — Shift progress")
         let up = app.buttons["move.up.progress"]
+        XCTAssertEqual(up.label, "Move up — Shift progress")
         XCTAssertFalse(up.isEnabled)
         XCTAssertTrue(down.isEnabled)
         checkTarget(down)
@@ -192,6 +194,8 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(up.wait(for: \.isEnabled, toEqual: true, timeout: 6))
         XCTAssertTrue(down.wait(for: \.isEnabled, toEqual: true, timeout: 6))
         XCTAssertFalse(app.buttons["move.up.rest"].isEnabled)
+        XCTAssertEqual(app.buttons["move.up.rest"].label, "Move up — Breaks")
+        XCTAssertEqual(app.buttons["move.down.rest"].label, "Move down — Breaks")
         capture(app, "cards")
         let last = app.buttons["move.down.mascot"]
         if !last.exists { app.swipeUp() }
@@ -651,6 +655,8 @@ final class FoundationUITests: XCTestCase {
         option.tap()
         let rate = openNameField(in: app, id: "pay.base.name")
         rate.typeText("Rate")
+        WorkspaceViewport(app).waitForValue("Rate", in: rate)
+        XCTAssertEqual(rate.value as? String, "Rate")
         let inputKeyboard = app.keyboards.firstMatch
         if inputKeyboard.exists {
             let edge = inputKeyboard.frame.minY - 8

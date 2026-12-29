@@ -11612,6 +11612,23 @@
         }
       }
     },
+    "Выше — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выше — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move up — %@"
+          }
+        }
+      }
+    },
     "Выше": {
       "extractionState": "manual",
       "localizations": {
@@ -12186,6 +12203,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not save changes"
+          }
+        }
+      }
+    },
+    "Ниже — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ниже — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move down — %@"
           }
         }
       }

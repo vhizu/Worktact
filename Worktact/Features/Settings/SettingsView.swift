@@ -38,6 +38,7 @@ struct SettingsView: View {
                 NavigationLink("Оформление") { AppearanceView() }
                     .accessibilityIdentifier("settings.appearance")
                 NavigationLink("Карточки сегодня") { CardSettings() }
+                    .accessibilityIdentifier("settings.cards")
                 if let id = session.state.selected, let policy = session.tracking?.policies[id] {
                     RestSettingsLink(policy: policy)
                 }
@@ -134,6 +135,7 @@ struct CardSettings: View {
                                 }
                                     .disabled(index == 0)
                                     .opacity(index == 0 ? 0.38 : 1)
+                                    .accessibilityLabel(Text("Выше — \(Text(card.id.title))"))
                                     .accessibilityIdentifier("move.up." + card.id.rawValue)
                                 if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                                 Button { move(from: IndexSet(integer: index), to: index + 2) } label: {
@@ -141,6 +143,7 @@ struct CardSettings: View {
                                 }
                                     .disabled(index + 1 == available.count)
                                     .opacity(index + 1 == available.count ? 0.38 : 1)
+                                    .accessibilityLabel(Text("Ниже — \(Text(card.id.title))"))
                                     .accessibilityIdentifier("move.down." + card.id.rawValue)
                             }.buttonStyle(.borderless).frame(minHeight: 44)
                         }
@@ -150,6 +153,7 @@ struct CardSettings: View {
                 Text("Карточки появляются, когда для них есть данные. Скрытие не выключает модуль.")
             }
             Button("Сбросить расположение") { session.configure { $0.resetCardOrder() } }
+                .accessibilityIdentifier("cards.reset")
         }
         .navigationTitle("Карточки сегодня")
         .toolbar { EditButton() }
