@@ -2789,6 +2789,57 @@
         }
       }
     },
+    "%@. За смену до удержаний — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. За смену до удержаний — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Shift earnings before deductions — %@"
+          }
+        }
+      }
+    },
+    "%@. За период до удержаний — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. За период до удержаний — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Period earnings before deductions — %@"
+          }
+        }
+      }
+    },
+    "%@. За период на руки — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. За период на руки — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Estimated take-home pay for the period — %@"
+          }
+        }
+      }
+    },
     "Заработок за период": {
       "extractionState": "manual",
       "localizations": {

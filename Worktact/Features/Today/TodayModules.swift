@@ -5,8 +5,10 @@ import SwiftUI
 struct TodayIncome: View {
     @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var scene
+    @Environment(\.locale) private var locale
     let profile: WorkProfile
     let shift: UUID?
+    let owner: String
     @State private var screen: PayToday?
     @State private var failed = false
 
@@ -24,7 +26,9 @@ struct TodayIncome: View {
                 Label("Заработок за смену", systemImage: "clock").font(Mono.action)
                     .accessibilityIdentifier("today.income.shift")
             } else { periodTitle }
-            Text(verbatim: profile.name).font(Mono.detail)
+            Text(verbatim: owner).font(Mono.detail)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("today.income.owner")
             if let screen, screen.page.profile == profile, screen.selection == shift,
                screen.page.revision.workRevision == Int64(request.generation) {
                 if let estimate = screen.shift {
@@ -76,6 +80,7 @@ struct TodayIncome: View {
         case .time(let amounts, let other):
             ForEach(amounts, id: \.currency.code) { amount in
                 PayOperationAmount(money: amount).font(Mono.display)
+                    .accessibilityLabel(Text("\(owner). За смену до удержаний — \(PayEntryDisplay.amount(amount, locale: locale))"))
                     .accessibilityIdentifier("today.income.time." + amount.currency.code)
             }
             Text("Оценка за отработанное оплачиваемое время до удержаний").font(Mono.detail)
@@ -111,10 +116,12 @@ struct TodayIncome: View {
                 MonoWarning("Для части отработанного времени нет правил оплаты.")
             }
             PayOperationAmount(money: total).font(Mono.display)
+                .accessibilityLabel(Text("\(owner). За период до удержаний — \(PayEntryDisplay.amount(total, locale: locale))"))
                 .accessibilityIdentifier("today.income.gross")
             Text("Оценка до удержаний").font(Mono.detail)
             if let net = value.actual.settlement.net {
                 PayReviewLine("Ожидается на руки") { PayOperationAmount(money: net) }
+                    .accessibilityLabel(Text("\(owner). За период на руки — \(PayEntryDisplay.amount(net, locale: locale))"))
                     .accessibilityIdentifier("today.income.net")
             } else {
                 Text("Недостаточно данных")

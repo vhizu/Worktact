@@ -20,7 +20,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'custom', 'split', 'splitRemove', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
            'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail', 'cycleMonth',
            'wsPreviewControl', 'wsPreviewSheet', 'wsWeightTyped',
-           'todayShiftScope', 'todayIncomeShown', 'todayIncomeHidden', 'todayIncomePrivateRestart', 'todayIncomeRestored',
+           'todayHourlyShift', 'todayShiftScope', 'todayIncomeShown', 'todayIncomeHidden', 'todayIncomePrivateRestart', 'todayIncomeRestored',
            'backupWarningEN', 'backupWarningRU',
            'payUnavailableEN', 'payUnavailableRU', 'financeOrderGuidance', 'financePeriodGuidance',
            'financeNight', 'financeUnpaid', 'financeDiscard', 'financeFixed', 'financePiece', 'financeCombined',

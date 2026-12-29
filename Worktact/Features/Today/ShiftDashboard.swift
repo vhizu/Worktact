@@ -214,7 +214,8 @@ struct ShiftDashboard: View {
         case .mascot:
             MonoCard { Label("Спокойного дня", systemImage: "sun.max") }
         case .income:
-            TodayIncome(profile: actual, shift: info.selected?.id).id(actual.id)
+            let owner = info.selected.flatMap { info.actionOwner(for: $0.id, names: names) } ?? actual.name
+            TodayIncome(profile: actual, shift: info.selected?.id, owner: owner).id(actual.id)
         case .entries:
             TodayEntries(profile: actual, shift: info.selected?.id).id(actual.id)
         }

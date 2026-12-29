@@ -33,6 +33,8 @@ enum SimulatorScenarios {
             _ = try await repository.commit(.configure(preferences), revision: saved.revision)
             if !journal && args.contains("-ProductionScenario") {
                 try await productionFixture(repository, profile: a.id)
+            } else if !journal && args.contains("-HourlyScenario") {
+                try await hourlyFixture(repository, profile: a.id)
             }
             if journal {
                 let result = try await repository.refreshTracking()
@@ -106,6 +108,33 @@ enum SimulatorScenarios {
         let state = try await repository.refreshTracking()
         guard let policy = state.snapshot.policies[profile] else { throw StoreFailure.invalid }
         let operation = TrackingOperation.start(plan: nil, at: state.snapshot.asOf, until: nil)
+        _ = try await repository.perform(TrackingCommand(policy: policy, operation: operation), revision: state.state.revision)
+    }
+
+    /// One complete paid hour at one unit per hour. Downward whole-unit
+    /// rounding keeps the expected result stable while the UI test scrolls.
+    static func hourlyFixture(_ repository: any PayStorage & TrackingRepository, profile: UUID) async throws {
+        let first = try await repository.payPage(profile, request: .init())
+        let start = first.now.addingTimeInterval(-3600)
+        guard let anchor = WorkCalendar(timeZone: .gmt).localDay(containing: start) else { throw StoreFailure.invalid }
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC",
+                                              scheme: .repeatingDays(anchor: anchor, length: 7), payments: [])
+        let period = PayEvent(id: calendar.id, profile: profile, recorded: first.now, entry: .calendar(calendar, credit: .end))
+        _ = try await repository.savePay(period, expected: first.revision)
+        let page = try await repository.payPage(profile, request: .init())
+        let rate = try PayMoney(amount: PayNumber("1"), currency: PayCurrency("RUB"))
+        let base = PayComponent<PayBase>(id: UUID(), formula: .hourly(rate))
+        let rules = try PayRules(currency: rate.currency, rounding: .init(scale: 0, mode: .down),
+                                 overlap: .reject, bases: [base], additions: [], deductions: [])
+        let version = PayTimeline.Version(id: UUID(), effective: start, rules: rules, zone: "UTC", night: nil,
+                                          specialDays: [], labels: [.init(component: base.id, text: "Sample rate")])
+        let change = PayTimeline.Change(id: UUID(), recorded: page.now, retiring: nil,
+                                        replacement: version, historicalReason: "Sample")
+        let event = PayEvent(id: change.id, profile: profile, recorded: page.now, entry: .change(change))
+        _ = try await repository.savePay(event, expected: page.revision)
+        let state = try await repository.refreshTracking()
+        guard let policy = state.snapshot.policies[profile] else { throw StoreFailure.invalid }
+        let operation = TrackingOperation.start(plan: nil, at: start, until: nil)
         _ = try await repository.perform(TrackingCommand(policy: policy, operation: operation), revision: state.state.revision)
     }
 

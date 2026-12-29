@@ -29,6 +29,17 @@ final class FinanceLanguageUITests: XCTestCase {
 
 final class FinanceProductionUITests: XCTestCase {
     @MainActor
+    func testHourlyShiftShowsItsOwnTimedAmount() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString,
+                               "-PayScenario", "-HourlyScenario", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launch()
+        XCTAssertTrue(app.buttons["shift.break.start"].firstMatch.waitForExistence(timeout: 20), "check-work-active")
+        FinanceFlow(app: app, test: self).checkHourlyShift()
+    }
+
+    @MainActor
     func testProductionConsentDistinguishesUnknownActualAndFutureBeforeOnePosting() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -1115,6 +1126,22 @@ private final class FinanceFlow {
         visibleIncome("todayIncomeRestored")
         tab("Заработок")
         checkEvents(3)
+    }
+
+    func checkHourlyShift() {
+        let key = "today.income.time.RUB"
+        let amount = item(key)
+        XCTAssertTrue(amount.waitForExistence(timeout: 15))
+        money(key, "1")
+        XCTAssertTrue(amount.label.contains("Sample A") && amount.label.contains("За смену до удержаний"))
+        XCTAssertEqual(item("today.income.owner").label, "Sample A")
+        XCTAssertFalse(item("today.income.periodOnly").exists)
+        frameForEvidence(amount, includingPrevious: item("today.income.shift"), stayAboveTabs: true)
+        capture("todayHourlyShift")
+        money("today.income.gross", "1")
+        XCTAssertTrue(item("today.income.gross").label.contains("За период до удержаний"))
+        money("today.income.net", "1")
+        XCTAssertTrue(item("today.income.net").label.contains("За период на руки"))
     }
 
     func cancelAllocationRemoval() {

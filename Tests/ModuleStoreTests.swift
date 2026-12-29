@@ -23,6 +23,33 @@ struct ModuleStoreTests {
         return (source, try #require(ready.current), ready)
     }
 
+    @Test func activeNightShiftAcrossTwoStoredMonthsUsesOneValuationAndNoWrites() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, _) = try await store()
+        _ = try await price(source, owner)
+        let midnight = 31 * 24
+        let clock = Fixed(hour: midnight + 6)
+        let running = LocalRepository(root: root, clock: clock)
+        _ = try await running.open()
+        let initial = try await running.refreshTracking()
+        let policy = try #require(initial.snapshot.policies[owner.id])
+        let command = TrackingCommand(policy: policy, operation: .start(plan: nil, at: Fixed(hour: midnight - 6).now(), until: nil))
+        let state = try await running.perform(command, revision: initial.state.revision)
+        let id = try #require(state.snapshot.shifts.first?.id)
+        let reopened = LocalRepository(root: root, clock: clock)
+        _ = try await reopened.open()
+        let page = try await reopened.payPage(owner.id, request: .init())
+        let result = try await PayToday.prepare(page, shift: id) { owner, query in
+            #expect(query.valuation == clock.now())
+            return try await reopened.payPage(owner, request: query)
+        }
+        let entireShift = try PayMoney(amount: PayNumber("4760"), currency: PayCurrency("RUB"))
+        #expect(result.shift == .time([entireShift], otherComponents: false))
+        #expect(result.value?.actual.settlement.gross?.amount.decimal == 2520)
+        let after = try await reopened.payPage(owner.id, request: .init())
+        #expect(after.revision == page.revision && after.book.receipts.isEmpty)
+    }
+
     @Test func receiptDraftCanBeConfirmedAfterNewWorkButNeverAfterAnotherPosting() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let (source, owner, _) = try await store()
