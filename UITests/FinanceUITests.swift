@@ -679,11 +679,13 @@ private final class FinanceFlow {
         button.tap()
         let option = app.buttons[kind].firstMatch
         let present = option.waitForExistence(timeout: 8)
+        let reachable = present && option.wait(for: \.isHittable, toEqual: true, timeout: 8)
         if afterGuidance { capture("financePremiumChoices") }
         XCTAssertTrue(present, "check-option-present", line: line)
         guard present else { return }
         XCTAssertTrue(option.isEnabled, "check-option-enabled", line: line)
-        XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-option-reachable", line: line)
+        XCTAssertTrue(reachable, "check-option-reachable", line: line)
+        guard reachable else { return }
         option.tap()
     }
 

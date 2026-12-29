@@ -9,6 +9,12 @@ import sys
 from unittest.mock import patch
 
 
+# Each static failure category in the live progress stream must also be
+# available in the sanitized xcresult summary.
+diagnostics = set(re.findall(r"'(check-[a-z-]+)'", Path("scripts/test-progress.py").read_text(encoding="utf-8")))
+assert "check-option-reachable" in diagnostics
+
+
 def exercise(bundle, result, nodes=None, group=None):
     def reply(argv):
         return json.dumps(result if argv[4] == "summary" else {"testNodes": nodes or []}).encode()
@@ -30,6 +36,8 @@ def exercise(bundle, result, nodes=None, group=None):
         assert "Assertion location: WorkspaceUITests.swift:12" in output.getvalue()
         assert "UnknownTests" not in output.getvalue()
         assert "swift:99999" not in output.getvalue()
+        reported = set(re.findall(r"^Failure type: (check-[a-z-]+)$", output.getvalue(), re.M))
+        assert diagnostics <= reported
     return status
 
 
@@ -86,7 +94,7 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
     assert exercise(bundle, init) == 75
     untrusted = "untrusted-line/sample/test"
     fail = dict(testName=untrusted, failureText="UnknownTests.swift:34 WorkspaceUITests.swift:99999")
-    safe = dict(testName="testWorkspaceWorkflow()", failureText="WorkspaceUITests.swift:12")
+    safe = dict(testName="testWorkspaceWorkflow()", failureText="WorkspaceUITests.swift:12 untrusted-line " + " ".join(sorted(diagnostics)))
     node = dict(result="Failed", nodeType="Test Case", name=untrusted)
     assert exercise(bundle, {**init, "failedTests": 2, "testFailures": [fail, safe]}, [node]) == 1
     for diff in [dict(passedTests=before-1), dict(passedTests=before+1), dict(skippedTests=1),

@@ -121,7 +121,7 @@ for failure in result.get('testFailures', []):
                       'check-draft', 'check-resume', 'check-resumed', 'check-discard', 'check-dismissed', 'check-appearance',
                       'check-selected-day', 'check-trial-profile', 'check-trial-pay', 'check-trial-method',
                       'check-select-a', 'check-break-a', 'check-ready-b', 'check-select-b', 'check-work-b',
-                      'check-picker-owner', 'check-picker-selected', 'check-option-enabled',
+                      'check-picker-owner', 'check-picker-selected', 'check-option-enabled', 'check-option-reachable',
                       'check-offset-owner', 'check-offset-value', 'check-offset-visible', 'check-option-present',
                       'check-preview-control', 'check-preview-present', 'check-preview-reachable',
                       'check-rule-enabled', 'check-rule-state',
