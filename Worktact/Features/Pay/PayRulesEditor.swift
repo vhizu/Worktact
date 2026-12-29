@@ -4,6 +4,7 @@ import UIKit
 struct PayRulesEditor: View {
     let profileName: String
     let source: PayTimeline.Version?
+    @Environment(\.locale) private var locale
     private let liveZone: String
     private let liveCurrency: String?
     private let future: PayFutureContext?
@@ -140,7 +141,7 @@ struct PayRulesEditor: View {
                         MonoWarning(validationMessage)
                     }
                 }
-                if !previewOnly { applicability(version) }
+                if !previewOnly { applicability(version, scroll: scroll) }
                 if let future, let version {
                     PayFutureVerification(context: future, change: future.change(version), ready: ready, check: $verification)
                 }
@@ -361,7 +362,9 @@ struct PayRulesEditor: View {
         }
     }
 
-    @ViewBuilder private func applicability(_ version: PayTimeline.Version?) -> some View {
+    private enum Anchor: Hashable { case effective }
+
+    @ViewBuilder private func applicability(_ version: PayTimeline.Version?, scroll: ScrollViewProxy) -> some View {
         Section("Новая версия") {
             if let source = initialSource {
                 LabeledContent("Исходная версия") {
@@ -370,6 +373,7 @@ struct PayRulesEditor: View {
             }
             DatePicker("Начало действия", selection: $draft.effective)
                 .accessibilityIdentifier("pay.effective")
+                .id(Anchor.effective)
                 .onChange(of: draft.effective) { draft.confirmed = false }
             Text("Прошлые начисления сохранятся. Для их пересмотра нужна отдельная историческая корректировка.")
             Text("При смене правил внутри интервала время разделяется в момент начала действия. Проверьте распределение фиксированных сумм и единиц за период.")
@@ -391,6 +395,26 @@ struct PayRulesEditor: View {
             }
         }
         Section {
+            // The comparison can span several screens. Keep the exact
+            // instant beside the decision and let the user revisit the picker.
+            let stamp = PayEntryDisplay.instant(draft.effective, zone: zone, locale: locale)
+            Button {
+                dismissKeyboard()
+                scroll.scrollTo(Anchor.effective, anchor: .center)
+            } label: {
+                VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                    Label("Изменить начало действия", systemImage: "calendar")
+                    Text(verbatim: stamp)
+                        .foregroundStyle(.primary)
+                        .monospacedDigit()
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Изменить начало действия")
+            .accessibilityValue(Text(verbatim: stamp))
+            .accessibilityIdentifier("pay.reviewEffective")
             Toggle("Подтверждаю начало действия", isOn: $draft.confirmed)
                 .accessibilityIdentifier("pay.confirmEffective")
                 .disabled(addition != nil && (comparison == nil || comparison?.version != version))

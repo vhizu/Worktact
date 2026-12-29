@@ -47,11 +47,24 @@ struct PayCheckFields: View {
         // Keep each inserted break and its picker in the form's own row list.
         if expanded {
             if let overnight {
-                Button("Пример с 20:00 до 08:00") {
+                Button {
                     sample.work = overnight
                     if !sample.customPeriod { sample.period = overnight }
+                } label: {
+                    HStack {
+                        Text("Пример с 20:00 до 08:00")
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: Mono.Space.tight)
+                        if sample.work == overnight {
+                            Image(systemName: "checkmark").accessibilityHidden(true)
+                        }
+                    }
+                    .frame(minHeight: Mono.minimumTarget)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
+                .accessibilityAddTraits(sample.work == overnight ? .isSelected : [])
                 .accessibilityIdentifier("pay.sample.overnight")
                 if !sample.breaks.isEmpty || sample.customPeriod {
                     Text("Пример заменяет только время работы. Проверьте границы периода и перерывы.")

@@ -156,7 +156,7 @@ final class FinanceUITests: XCTestCase {
         ui.enter("22:00", label: "Начало ночи")
         ui.enter("06:00", label: "Конец ночи")
         ui.tapButton("pay.sample.work")
-        ui.tap("pay.sample.overnight")
+        ui.selectOvernight()
         ui.money("pay.estimate.net", "4760.00")
         ui.capture("financeNight")
         ui.money("pay.estimate.base", "4200.00")
@@ -328,7 +328,7 @@ final class FinanceCalendarUITests: XCTestCase {
         ui.money("pay.future.before", "0")
         ui.money("pay.future.after", "3000")
         ui.capture("financeNewForecast")
-        ui.confirmVersion(up: true)
+        ui.confirmVersion(fromComparison: true)
         ui.capture("financeEffective")
         ui.commit(events: 4)
         ui.checkSettlement(forecast: "3000", up: true)
@@ -569,6 +569,10 @@ private final class FinanceFlow {
             $0.contains(status) && !$0.contains("₽") && !$0.contains("RUB") && !$0.contains(where: { $0.isNumber })
         }
         frameForEvidence(row)
+        let warning = label(english ? "Check rates, premium conditions and projected output."
+                                    : "Проверьте тарифы, условия доплат и ожидаемую выработку.", containing: true)
+        guard reveal(warning, nearby: true) != nil else { return }
+        frameForEvidence(warning, includingPrevious: row, stayAboveTabs: true)
         if english { capture("payUnavailableEN") }
         else { capture("payUnavailableRU") }
     }
@@ -602,6 +606,19 @@ private final class FinanceFlow {
         guard reveal(control, up: true) != nil else { return }
         showFullRow(control)
         capture("financeRounding")
+    }
+
+    func selectOvernight() {
+        let choice = app.buttons["pay.sample.overnight"].firstMatch
+        guard reveal(choice, nearby: true) != nil else { return }
+        showFullRow(choice)
+        choice.tap()
+        XCTAssertTrue(choice.wait(for: \.isSelected, toEqual: true, timeout: 10))
+        // Traverse the inserted controls before looking for the recalculated
+        // result. A drag beginning on a compact date picker can open it.
+        let next = app.buttons["pay.sample.addBreak"].firstMatch
+        guard let row = reveal(next, nearby: true) else { return }
+        XCTAssertTrue(row.enabled)
     }
 
     func addSampleBreak() {
@@ -859,6 +876,13 @@ private final class FinanceFlow {
     func open(_ action: String, trial: Bool = false, fromTotals: Bool = false, line: UInt = #line) {
         // checkEvents positions the history count below rules and periods.
         let up = !fromTotals && (action == "pay.rules" || action == "pay.period")
+        if action == "pay.period" {
+            let primary = app.buttons[action].firstMatch
+            guard let row = reveal(primary, up: up, nearby: true, line: line) else { return }
+            XCTAssertTrue(row.text.contains("Выберите расчётный период"), line: line)
+            XCTAssertEqual(app.buttons.matching(identifier: action).count, 1, line: line)
+            showFullRow(primary, line: line)
+        }
         tapButton(action, up: up, line: line)
         XCTAssertTrue(cancel.waitForExistence(timeout: 10))
         editing = true
@@ -905,10 +929,27 @@ private final class FinanceFlow {
         }
     }
 
-    func confirmVersion(blocked: Bool = false, up: Bool = false) {
+    func confirmVersion(blocked: Bool = false, fromComparison: Bool = false) {
         let effective = item("pay.effective")
-        let date = reveal(effective, up: up)
+        let review = app.buttons["pay.reviewEffective"].firstMatch
+        var stamp: String?
+        if fromComparison {
+            guard let row = reveal(review, nearby: true) else { return }
+            XCTAssertTrue(row.enabled)
+            XCTAssertEqual(review.label, "Изменить начало действия")
+            stamp = row.value
+            XCTAssertTrue(stamp?.contains("+0000") == true, "check-effective-offset")
+            showFullRow(review, evidence: "financeReviewEffective")
+            review.tap()
+            XCTAssertTrue(effective.wait(for: \.isHittable, toEqual: true, timeout: 10), "check-effective-return")
+        }
+        let date = reveal(effective, up: fromComparison, nearby: fromComparison)
         XCTAssertTrue(date?.enabled == true)
+        if fromComparison {
+            capture("financeEditEffective")
+            guard let unchanged = reveal(review, nearby: true) else { return }
+            XCTAssertEqual(unchanged.value, stamp, "check-effective-unchanged")
+        }
         XCTAssertFalse(save.isEnabled)
         turnOn("pay.confirmEffective")
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: !blocked, timeout: 10))

@@ -134,6 +134,8 @@ for failure in result.get('testFailures', []):
                       'check-work-active', 'check-module-open', 'check-keyboard', 'check-ready',
                       'check-focus', 'check-clearance', 'check-keyboard-action',
                       'check-editor-focus', 'check-editor-keyboard', 'check-editor-clearance',
+                      'check-effective-offset', 'check-effective-return', 'check-effective-unchanged',
+                      'check-report-menu', 'check-report-picker', 'check-report-dismissed', 'check-report-dismiss',
                       'check-trial-discard', 'check-trial-forms', 'check-trial-field',
                       'check-profile-ready', 'Failed to scroll', 'Failed to synthesize event', 'Failed to get matching snapshot'):
         if condition in text:

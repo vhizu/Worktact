@@ -28,7 +28,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'financeConflictNames', 'financeConflictReason', 'financeDeductionPaused',
            'financeConflictConfirmed', 'financeRuleBefore', 'financeRulePaused', 'financeRuleResumed',
            'financeHourly', 'financeReceipt', 'financeSalary', 'financeEffective', 'financeRestored', 'financeHistory',
-           'financeRestoredActual', 'financeRestoredForecast',
+           'financeRestoredActual', 'financeRestoredForecast', 'financeReviewEffective', 'financeEditEffective',
            'financeFutureReplacement', 'financeFutureWithdrawal', 'financeNewForecast',
            'financeBasis', 'financeSetup', 'financeRounding', 'financeBreakChoice',
            'financeAddBreak', 'financeFixedRetained', 'financePieceSelected', 'financeTimeSelected', 'financeHoursSelected',

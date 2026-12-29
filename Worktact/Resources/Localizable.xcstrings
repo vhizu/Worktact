@@ -8688,6 +8688,23 @@
         }
       }
     },
+    "Изменить начало действия": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить начало действия"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change effective date and time"
+          }
+        }
+      }
+    },
     "Итоговый прогноз уже включает факт. План приведён для справки и не складывается с фактом.": {
       "extractionState": "manual",
       "localizations": {

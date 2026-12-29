@@ -268,13 +268,19 @@ struct PayHome: View {
     private func onboarding(_ screen: PayScreen) -> some View {
         Section {
             if screen.page.window.calendar == nil {
-                MonoRow(title: Text("Выберите расчётный период"), symbol: "calendar",
-                        detail: Text("Укажите границы периода и даты выплат."))
+                Button { modal = PayModal(screen, .period) } label: {
+                    MonoRow(title: Text("Выберите расчётный период"), symbol: "calendar",
+                            detail: Text("Укажите границы периода и даты выплат."))
+                }
+                .accessibilityIdentifier("pay.period")
             } else {
-                MonoRow(title: Text("Настройте оплату"), symbol: "function",
-                        detail: Text("Выберите валюту и способ расчёта."))
+                Button { modal = PayModal(screen, .rules) } label: {
+                    MonoRow(title: Text("Настройте оплату"), symbol: "function",
+                            detail: Text("Выберите валюту и способ расчёта."))
+                }
+                .accessibilityIdentifier("pay.rules")
             }
-        }
+        }.disabled(loading)
     }
 
     @ViewBuilder private func actions(_ screen: PayScreen) -> some View {
@@ -284,9 +290,12 @@ struct PayHome: View {
                 action("Записать выплату", "checkmark.circle", "pay.receipt", screen, .receipt)
                 action("Внести корректировку", "plusminus", "pay.adjustment", screen, .adjustment)
             }
-            action("Правила оплаты", "slider.horizontal.3", "pay.rules", screen, .rules)
-            action("Расчётный период", "calendar", "pay.period", screen, .period)
+            // The recommended first step already has a full-width button.
+            if page.window.calendar == nil || page.window.bucket != nil {
+                action("Правила оплаты", "slider.horizontal.3", "pay.rules", screen, .rules)
+            }
             if page.window.calendar != nil {
+                action("Расчётный период", "calendar", "pay.period", screen, .period)
                 action("Исправление прошлых правил", "clock.arrow.circlepath", "pay.history.edit", screen, .correction)
             }
             export(page)
