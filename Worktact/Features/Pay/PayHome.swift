@@ -8,6 +8,8 @@ struct PayHome: View {
     var showProfiles = true
     @State private var request = PayRequest()
     @State private var screen: PayScreen?
+    @State private var exporting = false
+    @State private var preparation = PayExportPreparation()
     @State private var loadedQuery: Query?
     @State private var loading = false
     @State private var failed = false
@@ -33,8 +35,21 @@ struct PayHome: View {
 
     @ViewBuilder private func export(_ page: PayPage) -> some View {
         if exportRead == page.readID {
-            PayExport(page: page, currentRead: { exportRead }).id(page.readID)
+            Menu {
+                Button("Табель и заработок в CSV") { startExport(.csv, page: page) }
+                Button("Табель и заработок в PDF") { startExport(.pdf, page: page) }
+            } label: {
+                Label("Экспорт за период", systemImage: "square.and.arrow.up")
+                    .frame(minHeight: Mono.minimumTarget)
+            }
+            .accessibilityIdentifier("pay.export")
+            .disabled(exporting || preparation.pending != nil)
         }
+    }
+
+    private func startExport(_ format: PayExportPreparation.Format, page: PayPage) {
+        guard !exporting, exportRead == page.readID, preparation.pending == nil else { return }
+        preparation.start(format, page: page)
     }
 
     var body: some View {
@@ -104,6 +119,8 @@ struct PayHome: View {
         .overlay(alignment: .top) {
             if loading && screen != nil { ProgressView().padding().background(.regularMaterial, in: Capsule()) }
         }
+        .modifier(PayExport(page: screen?.page, currentRead: { exportRead },
+                            preparation: $preparation, exporting: $exporting))
         .task(id: query) { await load(query) }
         .refreshable { retry = UUID() }
         .sheet(item: $modal) { item in

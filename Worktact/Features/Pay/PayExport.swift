@@ -1,12 +1,14 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct PayExport: View {
-    let page: PayPage
+/// Keep the task and file presenter on the screen. Scrolling a lazy
+/// list row out of view must not cancel an export or dismiss the picker.
+struct PayExport: ViewModifier {
+    let page: PayPage?
     let currentRead: @MainActor () -> UUID?
-    @State private var preparation = PayExportPreparation()
+    @Binding var preparation: PayExportPreparation
     @State private var document: Document?
-    @State private var exporting = false
+    @Binding var exporting: Bool
     @State private var failure = false
 
     @concurrent private static func prepare(_ page: PayPage, format: PayExportPreparation.Format) async throws -> Document {
@@ -42,28 +44,34 @@ struct PayExport: View {
         }
     }
 
-    var body: some View {
-        Group {
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
             if preparation.pending != nil {
-                HStack {
+                VStack(spacing: 6) {
                     ProgressView("Подготовка отчёта")
-                    Spacer()
-                    Button("Отмена") { preparation.cancel() }.buttonStyle(.borderless)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(role: .cancel) { preparation.cancel() } label: {
+                        Text("Отмена")
+                            .frame(minWidth: Mono.minimumTarget, minHeight: Mono.minimumTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("pay.export.cancel")
                 }
-            } else {
-                Menu {
-                    Button("Табель и заработок в CSV") { start(.csv) }
-                    Button("Табель и заработок в PDF") { start(.pdf) }
-                } label: {
-                    Label("Экспорт за период", systemImage: "square.and.arrow.up")
-                        .frame(minHeight: Mono.minimumTarget)
-                }
-                .accessibilityIdentifier("pay.export")
+                .padding(8)
+                .frame(maxWidth: .infinity)
+                .background(.regularMaterial)
             }
+        }
+        .onChange(of: currentRead()) { _, newRead in
+            if let request = preparation.pending, request.readID != newRead { preparation.cancel() }
         }
         .task(id: preparation.pending) { [request = preparation.pending] in
             guard let request, request == preparation.pending, !Task.isCancelled else { return }
-            guard currentRead() == request.readID else { preparation.cancel(); return }
+            guard let page, page.readID == request.readID, currentRead() == request.readID else {
+                preparation.cancel()
+                return
+            }
             do {
                 let file = try await Self.prepare(page, format: request.format)
                 try Task.checkCancellation()
@@ -91,10 +99,5 @@ struct PayExport: View {
         .alert("Не удалось сохранить отчёт", isPresented: $failure) {
             Button("Закрыть", role: .cancel) {}
         }
-    }
-
-    private func start(_ format: PayExportPreparation.Format) {
-        guard !exporting, currentRead() == page.readID else { return }
-        preparation.start(format, page: page)
     }
 }

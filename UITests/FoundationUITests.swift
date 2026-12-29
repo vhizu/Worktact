@@ -81,6 +81,14 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    private func enterSampleName(in app: XCUIApplication) {
+        let field = openNameField(in: app)
+        field.typeText("Sample")
+        WorkspaceViewport(app).waitForValue("Sample", in: field)
+        XCTAssertEqual(field.value as? String, "Sample")
+    }
+
+    @MainActor
     private func openNameField(in app: XCUIApplication, id: String? = nil) -> XCUIElement {
         let field = app.descendants(matching: .any).matching(NSPredicate(
             format: "%K == %@ AND (elementType == %d OR elementType == %d)",
@@ -202,7 +210,7 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(create.waitForExistence(timeout: 15))
         checkWelcome(in: app)
         create.tap()
-        openNameField(in: app).typeText("Sample")
+        enterSampleName(in: app)
         let save = app.buttons["editor.save"]
         XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 6))
         save.tap()
@@ -688,7 +696,7 @@ final class FoundationUITests: XCTestCase {
         capture(app, "welcome")
         reveal(create, in: app)
         create.tap()
-        openNameField(in: app).typeText("Sample")
+        enterSampleName(in: app)
         capture(app, "editor")
         let save = app.buttons["editor.save"]
         XCTAssertEqual(save.label, "Сохранить")

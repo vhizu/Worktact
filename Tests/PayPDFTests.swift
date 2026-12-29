@@ -4,6 +4,38 @@ import Testing
 @testable import Worktact
 
 struct PayPDFTests {
+    @Test @MainActor func archiveAndUnavailableForecastHaveAccurateLegendsAndWideAmounts() throws {
+        let paid = try PayReceiptTotal(stored: "1002999999999999999876.17283963")
+        let archived = try SplitPeriodFixture.report(month: 11, archived: true, legacyReceipts: true)
+        let conflict = try SplitPeriodFixture.report(month: 11, conflict: true)
+        let regular = try SplitPeriodFixture.report(month: 11)
+        let legend = String(localized: "Итоговый прогноз уже включает факт. План приведён для справки и не складывается с фактом.")
+        let history = String(localized: "Для архивного профиля прогноз не рассчитывается.")
+        let unknown = String(localized: "Прогноз недоступен")
+        for statement in [archived, conflict, regular] {
+            let data = try PayPDF.render(statement)
+            let pdf = try #require(PDFDocument(data: data))
+            let text = try #require(pdf.string)
+            let joined = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            #expect(joined.contains(legend) == (statement.forecast == .calculated))
+            #expect(joined.contains(history) == (statement.forecast == .archived))
+            #expect(joined.contains(unknown) == (statement.forecast == .unavailable))
+            if statement.forecast == .archived {
+                var balance = Decimal(1) - paid.decimal
+                let digits = NSDecimalString(&balance, Locale.current)
+                #expect(text.contains(digits))
+                #expect(!text.contains(String(localized: "Итоговый прогноз")))
+                let matches = pdf.findString(digits, withOptions: [])
+                #expect(matches.count == 1)
+                let hit = try #require(matches.first)
+                let page = try #require(hit.pages.first)
+                let bounds = hit.bounds(for: page)
+                #expect(!bounds.isEmpty && page.bounds(for: .mediaBox).contains(bounds))
+                #expect(bounds.width > 186)
+            }
+        }
+    }
+
     @Test @MainActor func splitMonthPrintsTheRealOffsetChangesForEachComponent() throws {
         for month in [10, 11] {
             let report = try SplitPeriodFixture.report(month: month)

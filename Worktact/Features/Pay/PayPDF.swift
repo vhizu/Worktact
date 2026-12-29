@@ -247,7 +247,14 @@ private final class PayPrintLayout {
             try flow(range(start: span.start, end: span.end), face: detail)
         }
         cursor += 5
-        try flow(String(localized: "Итоговый прогноз уже включает факт. План приведён для справки и не складывается с фактом."), face: normal)
+        switch report.forecast {
+        case .archived:
+            try flow(String(localized: "Для архивного профиля прогноз не рассчитывается."), face: normal)
+        case .unavailable:
+            try flow(String(localized: "Прогноз недоступен"), face: normal)
+        case .calculated:
+            try flow(String(localized: "Итоговый прогноз уже включает факт. План приведён для справки и не складывается с фактом."), face: normal)
+        }
         try flow(String(localized: "Прочерк означает, что сумма неизвестна или не применяется. Неполные данные отмечены отдельно."), face: detail)
         cursor += 8
         if report.rows.isEmpty { try flow(String(localized: "За этот период нет данных."), face: normal) }
@@ -288,8 +295,20 @@ private final class PayPrintLayout {
         let inset: CGFloat = 6
         let heading = String(number) + "   " + stage + "  ·  " + PayPrintText.kind(row)
         let amount = row.amount.map(PayPrintText.decimal) ?? "—"
-        try fixed(amount, face: strong, x: margin + width - 192, y: cursor, available: 192 - inset, right: true)
-        try flow(heading, face: strong, inset: inset, reserve: 198)
+        let money = Line(CTLineCreateWithAttributedString(strong.text(amount)), face: strong)
+        let column: CGFloat = 192 - inset
+        if money.width <= column {
+            draw(money, x: margin + width - inset - money.width, y: cursor)
+            try flow(heading, face: strong, inset: inset, reserve: 198)
+        } else {
+            // A historical total can be wider than any individual payment.
+            // Keep its sign and every digit on one right-aligned line.
+            guard money.width <= width - 2 * inset else { throw PayPDF.Problem.layout }
+            try flow(heading, face: strong, inset: inset)
+            try makeRoom(money.step)
+            draw(money, x: margin + width - inset - money.width, y: cursor)
+            cursor += money.step
+        }
         if showDates {
             if case .instant(let date) = row.timing {
                 try flow(range(start: date, end: nil), face: detail, inset: inset)

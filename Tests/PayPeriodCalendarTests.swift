@@ -5,7 +5,8 @@ import Testing
 enum SplitPeriodFixture {
     /// Midnight occurs twice. The minute between the two starts belongs
     /// to November, followed by 59 minutes belonging to October.
-    static func report(month: Int) throws -> PayStatement {
+    static func report(month: Int, archived: Bool = false, conflict: Bool = false,
+                       legacyReceipts: Bool = false) throws -> PayStatement {
         let zone = "America/St_Johns"
         let day = try #require(LocalDay(year: 2009, month: month, day: 1))
         let boundary = try #require(LocalDay(year: 2009, month: 11, day: 1))
@@ -29,13 +30,47 @@ enum SplitPeriodFixture {
         try book.append(.init(id: calendar.id, profile: owner, recorded: start, entry: .calendar(calendar, credit: .end)))
         try book.append(.init(id: change.id, profile: owner, recorded: start, entry: .change(change)))
         let fact = PayWorkSource.Fact(id: UUID(), link: nil, stage: .closed(.init(interval: span, breaks: [])))
-        let source = PayWorkSource(profile: owner, plans: [], facts: [fact])
-        return try PayStatement(book: book, bucket: bucket, name: "Example", source: source, labels: [:],
-                                asOf: anchor.addingTimeInterval(36 * 86400))
+        if legacyReceipts {
+            // Replay individually valid historical postings. The combined
+            // amount is wider than a single new entry can be.
+            let amount = try PayNumber("999999999999999999.87654321")
+            for index in 0..<1003 {
+                let payment = PaySettlement.Payment(id: UUID(), amount: .init(amount: amount, currency: currency),
+                                                    allocations: [bucket.id: amount])
+                let recorded = anchor.addingTimeInterval(Double(index))
+                let receipt = PayEvent.Receipt(payment: payment, received: recorded, purpose: "Example", destinations: [bucket])
+                try book.append(.init(id: payment.id, profile: owner, recorded: recorded, entry: .receipt(receipt)),
+                                historical: true)
+            }
+        }
+        var source = PayWorkSource(profile: owner, plans: [], facts: [fact])
+        source.historyOnly = archived
+        let now = anchor.addingTimeInterval((conflict ? 1 : 36) * 86400)
+        if conflict {
+            let later = try #require(WorkInterval(start: now, end: now.addingTimeInterval(3600)))
+            source.plans = [.init(link: "A", interval: later), .init(link: "B", interval: later)]
+        }
+        return try PayStatement(book: book, bucket: bucket, name: "Example", source: source, labels: [:], asOf: now)
     }
 }
 
 struct PayPeriodCalendarTests {
+    @Test func archivedAndUnavailableReportsKeepDistinctScopeAndExactLegacyBalances() throws {
+        let paid = try PayReceiptTotal(stored: "1002999999999999999876.17283963")
+        let archived = try SplitPeriodFixture.report(month: 11, archived: true, legacyReceipts: true)
+        #expect(archived.forecast == .archived)
+        #expect(archived.rows.allSatisfy { $0.stage == .actual })
+        let amount = try #require(archived.rows.first { $0.kind == .balance }?.amount)
+        #expect(amount.decimal == 1 - paid.decimal)
+        var csv = Data()
+        try archived.csv { csv.append($0) }
+        #expect(String(decoding: csv, as: UTF8.self).contains(",-1002999999999999999875.17283963,"))
+        let conflict = try SplitPeriodFixture.report(month: 11, conflict: true)
+        #expect(conflict.forecast == .unavailable)
+        #expect(conflict.rows.filter { $0.kind == .unavailableForecast }.count == 1)
+        #expect(try SplitPeriodFixture.report(month: 11).forecast == .calculated)
+    }
+
     @Test func disconnectedStatementIntervalsNeverRepeatMoneyOrIncludeTheAdjacentMonth() throws {
         let october = try SplitPeriodFixture.report(month: 10)
         let november = try SplitPeriodFixture.report(month: 11)

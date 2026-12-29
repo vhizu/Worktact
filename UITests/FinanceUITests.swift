@@ -336,6 +336,7 @@ final class FinanceCalendarUITests: XCTestCase {
         try openPayHome(ui.app, restarting: true)
         ui.checkSettlement(forecast: "3000", up: false)
         ui.capture("financeRestored")
+        ui.cancelReportExports()
         ui.checkEvents(4)
         ui.tapButton("История операций")
         ui.checkNote("Advance")
@@ -631,6 +632,25 @@ private final class FinanceFlow {
         }
         choose("pay.rounding.mode", "Вниз")
         check(app.buttons["pay.rounding.mode"].firstMatch, up: false, line: #line) { $0.contains("Вниз") }
+    }
+
+    func cancelReportExports() {
+        for title in ["Табель и заработок в CSV", "Табель и заработок в PDF"] {
+            tap("pay.export")
+            let format = app.buttons[title].firstMatch
+            XCTAssertTrue(format.wait(for: \.isHittable, toEqual: true, timeout: 10), "check-report-menu")
+            format.tap()
+            // Inspect only the two system controls. Never save a file or capture the picker.
+            let buttons = app.buttons
+            let save = buttons.matching(NSPredicate(format: "label IN %@", ["Сохранить", "Save"] as NSArray)).firstMatch
+            let dismiss = buttons.matching(NSPredicate(format: "label IN %@", ["Отмена", "Cancel"] as NSArray)).firstMatch
+            XCTAssertTrue(save.waitForExistence(timeout: 25), "check-report-picker")
+            XCTAssertFalse(item("pay.export.cancel").exists)
+            XCTAssertTrue(dismiss.wait(for: \.isHittable, toEqual: true, timeout: 10), "check-report-dismiss")
+            dismiss.tap()
+            XCTAssertTrue(save.waitForNonExistence(timeout: 12), "check-report-dismissed")
+            XCTAssertTrue(item("pay.export").wait(for: \.isEnabled, toEqual: true, timeout: 12))
+        }
     }
 
     func cancelReplacement() {

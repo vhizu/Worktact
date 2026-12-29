@@ -8671,6 +8671,23 @@
         }
       }
     },
+    "Для архивного профиля прогноз не рассчитывается.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для архивного профиля прогноз не рассчитывается."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forecasts are not calculated for archived profiles."
+          }
+        }
+      }
+    },
     "Итоговый прогноз уже включает факт. План приведён для справки и не складывается с фактом.": {
       "extractionState": "manual",
       "localizations": {

@@ -64,6 +64,8 @@ struct PayStatement: Sendable {
     let currency: PayCurrency
     let asOf: Date
     let period: PayPeriodCalendar.Period
+    enum Forecast: Equatable, Sendable { case archived, unavailable, calculated }
+    let forecast: Forecast
     let rows: [Row]
     let bucket: PayBucket
 
@@ -105,9 +107,13 @@ struct PayStatement: Sendable {
             result.append(Row(stage: .actual, kind: .unknownArchiveStart, timing: scope, incomplete: true))
         }
         if let combined = value.combined {
+            forecast = .calculated
             summary(.remainingForecast, .gross, value.remainingGross)
             try totals(.combinedForecast, combined)
-        } else if !source.historyOnly {
+        } else if source.historyOnly {
+            forecast = .archived
+        } else {
+            forecast = .unavailable
             result.append(Row(stage: .combinedForecast, kind: .unavailableForecast, timing: scope, incomplete: true))
         }
         for event in book.history {
