@@ -50,13 +50,16 @@ struct JournalDraft: Codable, Equatable, Sendable {
         else { throw JournalIssue.invalid }
     }
 
+    var hasEntryContent: Bool {
+        !title.isEmpty || text.components(separatedBy: .newlines).contains(where: { $0.isFormLabel })
+            || !files.isEmpty || downtime != nil || form != nil
+    }
+
     func validate(profile: UUID) throws {
         guard TimeZone.supportsWorkIdentifier(zone), let tz = TimeZone(identifier: zone),
               WorkCalendar(timeZone: tz).localDay(containing: occurred) != nil,
               title.isEmpty || title.isFormLabel, !text.utf8.contains(0),
-              Set(files).count == files.count,
-              !title.isEmpty || text.components(separatedBy: .newlines).contains(where: { $0.isFormLabel })
-                || !files.isEmpty || downtime != nil || form != nil else { throw JournalIssue.invalid }
+              Set(files).count == files.count, hasEntryContent else { throw JournalIssue.invalid }
         try category?.validate(.category, owner: profile)
         if let object {
             guard object.title.isFormLabel else { throw JournalIssue.invalid }

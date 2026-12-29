@@ -191,6 +191,19 @@ struct WorkspaceRecordDraft: Equatable, Sendable {
 
     var zone: TimeZone { TimeZone(identifier: value.zone) ?? .gmt }
 
+    enum InvalidSaveHint: Equatable, Sendable {
+        case objectField, missingContent, unchanged, reviewValues
+    }
+
+    /// Only consulted after change(in:) has declined a save. A catalog
+    /// selection already has a precise warning next to its control.
+    var invalidSaveHint: InvalidSaveHint {
+        if objectMode == .selected && object == nil { return .objectField }
+        guard let next = try? proposed() else { return .reviewValues }
+        if next == original?.draft { return .unchanged }
+        return next.hasEntryContent ? .reviewValues : .missingContent
+    }
+
     func proposed() throws -> JournalDraft {
         guard !invalidDate, downtimeMode == .none || !invalidStart,
               downtimeMode != .end || !invalidEnd else { throw JournalIssue.invalid }

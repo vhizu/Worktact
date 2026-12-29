@@ -324,6 +324,11 @@ private final class WorkspaceJourney {
             enter(input("workspace.record.title", label: "Заголовок"), "Inspection")
             tap(button("workspace.record.objectMode"))
             command(button("Из справочника"))
+            let warning = app.descendants(matching: .any).matching(identifier: "workspace.record.missingObject").firstMatch
+            reveal(warning, inspect: true)
+            XCTAssertTrue(warning.label.contains("Выберите объект."))
+            XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "workspace.record.missingContent").firstMatch.exists)
+            XCTAssertFalse(save.isEnabled)
             tap(button("workspace.record.object"))
             let selected = button("Bench · " + code)
             visible(selected)

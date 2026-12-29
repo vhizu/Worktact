@@ -185,6 +185,39 @@ struct WorkspaceJournalStateTests {
         #expect(throws: JournalIssue.stale) { try new.change(in: src) }
     }
 
+    @Test func invalidSaveGuidanceDistinguishesObjectContentAndUnchangedHistory() throws {
+        let page = try snapshot()
+        var draft = WorkspaceRecordDraft(previous: nil, zone: .gmt, shift: nil, now: now)
+        draft.value.title = "Inspection"
+        draft.objectMode = .selected
+        #expect(throws: JournalIssue.missingLink) { try draft.change(in: page) }
+        #expect(draft.invalidSaveHint == .objectField)
+        draft.objectMode = .none
+        _ = try draft.change(in: page)
+        draft.value.title = ""
+        draft.objectMode = .free
+        draft.freeName = "Bench"
+        draft.value.text = "  \n "
+        #expect(throws: JournalIssue.invalid) { try draft.change(in: page) }
+        #expect(draft.invalidSaveHint == .missingContent)
+        draft.value.text = "  \n OK"
+        _ = try draft.change(in: page)
+        draft.invalidDate = true
+        #expect(draft.invalidSaveHint == .reviewValues)
+        draft.invalidDate = false
+        draft.value.text = ""
+        draft.downtimeMode = .duration
+        draft.duration = "10"
+        #expect(try draft.proposed().hasEntryContent)
+        draft.downtimeMode = .none
+        #expect(draft.invalidSaveHint == .missingContent)
+        draft.value.files = [UUID()]
+        #expect(try draft.proposed().hasEntryContent)
+        let head = try record("Inspection", after: 0)
+        let original = WorkspaceRecordDraft(previous: head, zone: .gmt, shift: nil, now: now)
+        #expect(original.invalidSaveHint == .unchanged)
+    }
+
     @Test func invalidWallTimeNeverSilentlyReplacesOriginalAndSubsecondsSurvive() throws {
         let input = WorkspaceInstant.input(date: now, zone: .gmt, invalid: false)
         #expect(WorkspaceInstant.resolve(input, prior: now, zone: .gmt) == now)

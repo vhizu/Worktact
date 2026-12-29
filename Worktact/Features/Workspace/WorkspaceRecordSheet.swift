@@ -188,7 +188,10 @@ struct WorkspaceRecordSheet: View {
             if draft.objectMode == .selected {
                 WorkspaceReferencePicker(snapshot: snapshot, kind: .object,
                                          original: draft.original?.draft.object?.reference, selection: $draft.object)
-                if draft.object == nil { MonoWarning("Выберите объект.") }
+                if draft.object == nil {
+                    MonoWarning("Выберите объект.")
+                        .accessibilityIdentifier("workspace.record.missingObject")
+                }
             } else if draft.objectMode == .free {
                 MonoField("Название объекта", text: $draft.freeName,
                           issue: draft.freeName.isFormLabel ? nil : FormInputIssue.title.message)
@@ -225,10 +228,18 @@ struct WorkspaceRecordSheet: View {
 
     private var verification: some View {
         Section {
-            if changed && !valid && !pendingForm && (try? draft.proposed()) == draft.original?.draft && editing {
-                Text("Итоговые данные совпадают с сохранёнными.").font(Mono.detail)
-            } else if changed && !valid && !pendingForm {
-                MonoWarning("Проверьте связи и заполнение. Укажите заголовок, текст, форму, простой или фотографию.")
+            if changed && !valid && !pendingForm {
+                switch draft.invalidSaveHint {
+                case .objectField:
+                    EmptyView()
+                case .unchanged:
+                    Text("Итоговые данные совпадают с сохранёнными.").font(Mono.detail)
+                case .missingContent:
+                    MonoWarning("Укажите заголовок, текст, форму, простой или фотографию.")
+                        .accessibilityIdentifier("workspace.record.missingContent")
+                case .reviewValues:
+                    MonoWarning("Проверьте значения и связи записи.")
+                }
             }
             if editing && valid {
                 Toggle("Подтверждаю изменение записи", isOn: Binding(

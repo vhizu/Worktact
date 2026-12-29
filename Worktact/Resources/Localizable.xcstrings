@@ -6580,19 +6580,36 @@
         }
       }
     },
-    "Проверьте связи и заполнение. Укажите заголовок, текст, форму, простой или фотографию.": {
+    "Проверьте значения и связи записи.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверьте связи и заполнение. Укажите заголовок, текст, форму, простой или фотографию."
+            "value": "Проверьте значения и связи записи."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check the links and values. Add a title, text, form, downtime or photo."
+            "value": "Check the entry’s values and links."
+          }
+        }
+      }
+    },
+    "Укажите заголовок, текст, форму, простой или фотографию.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите заголовок, текст, форму, простой или фотографию."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a title, text, form, downtime or photo."
           }
         }
       }
