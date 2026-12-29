@@ -3,7 +3,6 @@ import SwiftUI
 struct WorkspaceJournalSections: View {
     @Environment(\.locale) private var locale
     @Bindable var model: WorkspaceModel
-    @Binding var pending: UUID?
     @State private var showArchived = false
     @FocusState private var searching: Bool
 
@@ -44,14 +43,14 @@ struct WorkspaceJournalSections: View {
                     model.apply(WorkspaceFilters(today: model.clock.now()), locale: locale)
                 }
             }
-            if pending != nil {
+            if let request = model.preparingExport {
                 MonoLoading(title: "Подготовка экспорта")
-                Button("Отмена", role: .cancel) { pending = nil }
+                Button("Отмена", role: .cancel) { model.cancelExport(.preparing(request)) }
             } else {
                 Button("Экспортировать найденные записи", systemImage: "square.and.arrow.up") {
-                    pending = model.pages.request
+                    model.beginExport()
                 }
-                .disabled(!model.profileActive || model.search != model.filters.text || model.pages.page == nil)
+                .disabled(!model.canExportJournal || model.journalExport != nil)
                 .accessibilityIdentifier("workspace.export")
             }
             if !model.snapshot.archived { catalog }

@@ -235,13 +235,17 @@ enum WorkspaceProblem: Error, Equatable, Sendable {
 final class WorkspaceModel {
     private(set) var snapshot: WorkspaceSnapshot
     private(set) var filters: WorkspaceFilters
-    private(set) var pages: WorkspacePages
+    private(set) var pages: WorkspacePages {
+        didSet { if pages.request != oldValue.request { journalExport = nil } }
+    }
     private(set) var reading = false
     private(set) var saving = false
     private(set) var profileActive = true
     private(set) var readFailure: WorkspaceProblem?
     var notice: WorkspaceProblem?
-    var section = WorkspaceSection.journal
+    var section = WorkspaceSection.journal {
+        didSet { if section != oldValue { journalExport = nil } }
+    }
     var sheet: WorkspaceSheet? {
         didSet {
             if sheet !== oldValue { invalidatePendingActions() }
@@ -255,8 +259,51 @@ final class WorkspaceModel {
     private func invalidatePendingActions() {
         actionScope = UUID()
         shiftReviewID = nil
+        journalExport = nil
     }
-    var search = ""
+    var search = "" {
+        didSet { if search != oldValue { journalExport = nil } }
+    }
+
+    // A repeated export of the same page is a new user action. A late
+    // completion must not replace the new file or inherit its approval.
+    enum Export: Equatable {
+        case preparing(UUID)
+        case reviewing(UUID)
+    }
+    private(set) var journalExport: Export?
+
+    var preparingExport: UUID? {
+        if case .preparing(let id) = journalExport { return id }
+        return nil
+    }
+
+    var canExportJournal: Bool {
+        profileActive && snapshot.profile == pages.query.profile && snapshot.generation == pages.generation &&
+            sheet == nil && section == .journal && search == filters.text && pages.page != nil
+    }
+
+    func beginExport() {
+        guard canExportJournal, journalExport == nil else { return }
+        journalExport = .preparing(UUID())
+    }
+
+    func cancelExport(_ stage: Export) {
+        if journalExport == stage { journalExport = nil }
+    }
+
+    func reviewExport(_ id: UUID, owner: UUID) -> Bool {
+        guard journalExport == .preparing(id), canExportJournal, owner == snapshot.profile else { return false }
+        journalExport = .reviewing(id)
+        return true
+    }
+
+    func approveExport(_ id: UUID, owner: UUID) -> Bool {
+        guard journalExport == .reviewing(id), canExportJournal, owner == snapshot.profile else { return false }
+        journalExport = nil
+        return true
+    }
+
     let clock: any WorkClock
     private let gateway: any WorkspaceGateway
     private var shiftReviewID: UUID?

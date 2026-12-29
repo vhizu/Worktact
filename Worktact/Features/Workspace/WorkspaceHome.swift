@@ -37,7 +37,6 @@ struct WorkspaceHome: View {
     private let snapshot: WorkspaceSnapshot
     private let attachments: WorkspaceAttachments?
     private let launch: WorkspaceLaunch
-    @State private var pending: UUID?
     @State private var document: JournalExportFile?
     private let showProfiles: Bool
     private let onClosed: @MainActor () -> Void
@@ -81,17 +80,18 @@ struct WorkspaceHome: View {
             }
             switch model.section {
             case .journal:
-                WorkspaceJournalSections(model: model, pending: $pending)
+                WorkspaceJournalSections(model: model)
             case .forms: WorkspaceFormSections(model: model)
             case .checklists: WorkspaceChecklistSections(model: model)
             }
         }
         .navigationTitle("Работа")
         .modifier(WorkspaceExport(model: model, owner: snapshot.profile, gateway: gateway,
-                                  pending: $pending, document: $document))
+                                  document: $document))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Собрать пробную форму", systemImage: "list.bullet.rectangle") { trial = model.snapshot }
+                    .disabled(model.journalExport != nil)
                     .accessibilityIdentifier("preview.workspace")
             }
         }

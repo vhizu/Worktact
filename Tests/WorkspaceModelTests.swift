@@ -85,6 +85,80 @@ struct WorkspaceModelTests {
         try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt, generation: generation)
     }
 
+    @Test @MainActor func exportRetryCannotAdoptAStaleFileOrReuseApproval() async throws {
+        let model = try WorkspaceModel(snapshot: snapshot(1), gateway: WorkspaceTestGateway(profile: profile), clock: clock)
+        model.beginExport()
+        #expect(model.journalExport == nil)
+        model.search = "Sample"
+        model.submit(locale: locale)
+        await model.load()
+        model.beginExport()
+        let first = try #require(model.preparingExport)
+        #expect(!model.approveExport(first, owner: profile))
+        model.cancelExport(.preparing(first))
+        model.beginExport()
+        let second = try #require(model.preparingExport)
+        #expect(first != second)
+        model.cancelExport(.preparing(first))
+        #expect(!model.reviewExport(first, owner: profile))
+        #expect(!model.reviewExport(second, owner: UUID()))
+        #expect(model.reviewExport(second, owner: profile))
+        model.cancelExport(.reviewing(second))
+        model.beginExport()
+        let third = try #require(model.preparingExport)
+        #expect(model.reviewExport(third, owner: profile))
+        model.cancelExport(.reviewing(second))
+        #expect(!model.approveExport(second, owner: profile))
+        #expect(!model.approveExport(third, owner: UUID()))
+        #expect(model.approveExport(third, owner: profile))
+        #expect(!model.approveExport(third, owner: profile))
+        #expect(model.journalExport == nil)
+    }
+
+    @Test @MainActor func journalChangesRevokePreparationAndConfirmationEvenAfterReturning() async throws {
+        for archived in [false, true] {
+            let source = try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt,
+                                               generation: 1, archived: archived)
+            let model = WorkspaceModel(snapshot: source, gateway: WorkspaceTestGateway(profile: profile), clock: clock)
+            for reviewing in [false, true] {
+                for change in 0..<7 {
+                    model.search = "Sample"
+                    model.submit(locale: locale)
+                    await model.load()
+                    model.beginExport()
+                    let id = try #require(model.preparingExport)
+                    if reviewing { #expect(model.reviewExport(id, owner: profile)) }
+                    switch change {
+                    case 0:
+                        model.selecting(UUID())
+                        model.selecting(profile)
+                    case 1:
+                        model.section = .forms
+                        model.section = .journal
+                    case 2:
+                        model.search = "Other"
+                        model.search = "Sample"
+                    case 3:
+                        model.open(.filters)
+                        #expect(model.sheet != nil)
+                        model.sheet = nil
+                    case 4: model.retry()
+                    case 5: model.submit(locale: locale)
+                    default:
+                        let replacement = try WorkspaceSnapshot(profile: profile, profileName: "B", zone: .gmt,
+                                                                generation: model.snapshot.generation + 1, archived: archived)
+                        model.receive(replacement)
+                    }
+                    await model.load()
+                    #expect(model.canExportJournal)
+                    #expect(model.journalExport == nil)
+                    #expect(!model.reviewExport(id, owner: profile))
+                    #expect(!model.approveExport(id, owner: profile))
+                }
+            }
+        }
+    }
+
     @Test @MainActor func filterDraftSurvivesUnrelatedChangesInActiveAndArchivedProfiles() async throws {
         let category = try JournalItem(id: UUID(), profile: profile, kind: .category, detail: .init(title: "Group"))
         let item = try JournalItem(id: UUID(), profile: profile, kind: .object, detail: .init(title: "Room"))

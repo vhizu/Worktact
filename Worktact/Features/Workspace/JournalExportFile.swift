@@ -5,35 +5,48 @@ struct WorkspaceExport: ViewModifier {
     let model: WorkspaceModel
     let owner: UUID
     let gateway: any WorkspaceGateway
-    @Binding var pending: UUID?
     @Binding var document: JournalExportFile?
-    @State private var candidate: JournalExportFile?
+    private struct Candidate {
+        let request: UUID
+        let file: JournalExportFile
+    }
+    @State private var candidate: Candidate?
     @State private var tooWide = false
 
-    private var valid: Bool {
-        model.profileActive && owner == model.snapshot.profile && owner == model.pages.query.profile &&
-            model.sheet == nil && model.section == .journal && model.search == model.filters.text
+    private func cancelPreparation() {
+        if let stage = model.journalExport { model.cancelExport(stage) }
+        candidate = nil
+        tooWide = false
     }
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: valid) { _, canExport in
-                if !canExport { pending = nil; candidate = nil; document = nil }
+            .onChange(of: owner) { _, _ in cancelPreparation(); document = nil }
+            .onChange(of: model.profileActive) { _, active in
+                if !active { cancelPreparation(); document = nil }
             }
-            .onChange(of: model.pages.request) { _, _ in pending = nil; candidate = nil }
-            .onDisappear { pending = nil }
-            .task(id: pending) {
-                guard let request = pending else { return }
-                defer { if pending == request && !Task.isCancelled { pending = nil } }
+            .onChange(of: model.journalExport) { _, stage in
+                if let candidate, stage != .reviewing(candidate.request) { self.candidate = nil }
+            }
+            .onChange(of: candidate?.request) { old, current in
+                // Also release an interrupted alert without a button callback.
+                if let old, old != current { model.cancelExport(.reviewing(old)) }
+            }
+            .onDisappear { cancelPreparation() }
+            .task(id: model.preparingExport) { [request = model.preparingExport] in
+                guard let request, model.preparingExport == request, !Task.isCancelled else { return }
+                defer { if !Task.isCancelled { model.cancelExport(.preparing(request)) } }
                 let pages = model.pages
-                guard valid, pages.request == request, pages.page != nil else { return }
+                guard model.canExportJournal, owner == pages.query.profile else { return }
                 do {
                     let file = try await JournalExportFile.make(query: pages.query, generation: pages.generation,
                                                               gateway: gateway)
                     try Task.checkCancellation()
-                    if valid && pending == request && model.pages.request == request { candidate = file }
+                    if model.reviewExport(request, owner: owner) {
+                        candidate = Candidate(request: request, file: file)
+                    }
                 } catch {
-                    if !Task.isCancelled && valid && pending == request && model.pages.request == request {
+                    if !Task.isCancelled && model.preparingExport == request && model.canExportJournal {
                         if case StoreFailure.tooLarge = error { tooWide = true }
                         else { model.notice = WorkspaceProblem.explain(error) }
                     }
@@ -46,16 +59,20 @@ struct WorkspaceExport: ViewModifier {
             }
             .alert("Экспорт журнала", isPresented: Binding(
                 get: { candidate != nil }, set: { if !$0 { candidate = nil } }
-            ), presenting: candidate) { file in
-                Button("Сохранить CSV") { document = file }
-                    .accessibilityIdentifier("workspace.export.ready")
-                Button("Отмена", role: .cancel) {}
+            ), presenting: candidate) { review in
+                Button("Сохранить CSV") {
+                    if model.approveExport(review.request, owner: owner) { document = review.file }
+                }
+                .accessibilityIdentifier("workspace.export.ready")
+                Button("Отмена", role: .cancel) { model.cancelExport(.reviewing(review.request)) }
                     .accessibilityIdentifier("workspace.export.cancel")
             } message: { _ in
                 Text("Файл содержит найденные записи, значения полей и идентификаторы вложений. Фотографии в него не входят. Выберите надёжное место для хранения.")
             }
             .sheet(item: $document) { file in
-                JournalSavePicker(file: file) { document = nil }
+                JournalSavePicker(file: file) {
+                    if document?.id == file.id { document = nil }
+                }
             }
     }
 }

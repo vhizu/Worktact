@@ -5,7 +5,6 @@ struct ArchivedWorkspaceHome: View {
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: WorkspaceModel
-    @State private var pending: UUID?
     @State private var document: JournalExportFile?
     @State private var showCatalog = false
     private let snapshot: WorkspaceSnapshot
@@ -33,19 +32,19 @@ struct ArchivedWorkspaceHome: View {
                 }
                 if model.section == .journal {
                     Button("Объекты и категории", systemImage: "shippingbox") { showCatalog = true }
-                        .disabled(pending != nil)
+                        .disabled(model.journalExport != nil)
                         .accessibilityIdentifier("workspace.archive.catalog")
                 }
             }
             switch model.section {
-            case .journal: WorkspaceJournalSections(model: model, pending: $pending)
+            case .journal: WorkspaceJournalSections(model: model)
             case .forms: ArchivedForms(model: model)
             case .checklists: ArchivedChecklists(model: model)
             }
         }
         .navigationTitle("Работа")
         .modifier(WorkspaceExport(model: model, owner: snapshot.profile, gateway: reader,
-                                  pending: $pending, document: $document))
+                                  document: $document))
         .scrollDismissesKeyboard(.interactively)
         .onAppear { model.start(.journal, locale: locale) }
         .task(id: model.section == .journal ? model.pages.request : nil) {
