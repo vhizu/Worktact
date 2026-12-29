@@ -19,6 +19,7 @@ final class WorkspaceTextFieldUITests: XCTestCase {
         ui.capture("wsTextTitle")
         ui.add("Gate", type: "Флажок", required: true)
         ui.tap("Начальное значение")
+        ui.capture("wsFlagInitial")
         ui.picker("Gate", showing: "Не указано", choose: "Нет", opened: "wsFlagMenu", screen: "wsFlagDefault")
         ui.saveField()
 
@@ -186,10 +187,16 @@ private struct FieldEditor {
     func picker(_ name: String, showing initial: String, choose option: String? = nil,
                 opened: String? = nil, screen: String? = nil, line: UInt = #line) {
         let prefix = "forms.selection."
-        let control = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", prefix, name)).firstMatch
+        // Each test template has one selection. Locate by stable identity,
+        // then assert the exact accessible name separately from the value.
+        let choices = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix))
+        let control = choices.firstMatch
         reveal(control, line: line)
+        XCTAssertEqual(choices.count, 1, "check-picker-owner", line: line)
         let id = control.identifier
-        XCTAssertNotNil(UUID(uuidString: String(id.dropFirst(prefix.count))), line: line)
+        let owner = String(id.dropFirst(prefix.count))
+        XCTAssertNotNil(UUID(uuidString: owner), "check-picker-owner", line: line)
+        XCTAssertGreaterThanOrEqual(control.frame.height, 44, "check-target-height", line: line)
         let menu = button(id)
         func check(_ expected: String, captureAs shot: String? = nil) {
             viewport.waitForValue(expected, in: menu)
@@ -203,15 +210,32 @@ private struct FieldEditor {
         }
         check(initial)
         if let option {
+            let cancel = button("forms.selection.cancel." + owner)
+            let action = app.buttons.matching(NSPredicate(
+                format: "identifier BEGINSWITH %@ AND label == %@", "forms.option." + owner + ".", option
+            )).firstMatch
             menu.tap()
-            let action = button(option)
+            viewport.visible(cancel, file: #filePath, line: line)
+            if opened != nil {
+                cancel.tap()
+                XCTAssertTrue(cancel.waitForNonExistence(timeout: 8), line: line)
+                reveal(menu, line: line)
+                check(initial)
+                menu.tap()
+                viewport.visible(cancel, file: #filePath, line: line)
+            }
             let present = action.waitForExistence(timeout: 10)
+            if present { reveal(action, line: line) }
             if let opened { capture(opened) }
             XCTAssertTrue(present, "check-option-present", line: line)
+            guard present else { return }
             viewport.visible(action, file: #filePath, line: line)
             XCTAssertTrue(action.isEnabled || action.wait(for: \.isEnabled, toEqual: true, timeout: 8),
                           "check-option-enabled", line: line)
+            XCTAssertGreaterThanOrEqual(action.frame.height, 44, "check-target-height", line: line)
             action.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 8), line: line)
+            reveal(menu, line: line)
             check(option, captureAs: screen)
         }
     }
@@ -317,6 +341,7 @@ private struct FieldEditor {
         XCTAssertLessThan(first.frame.midY, second.frame.midY)
         let id = String(secondID.dropFirst(prefix.count))
         tap("Начальное значение")
+        capture("wsChoiceInitial")
         picker("Mode", showing: "Не указано", choose: "Q2", opened: "wsChoiceMenu", screen: "wsChoiceDefault")
         tap("forms.choice.move." + id, up: true)
         command("Выше")

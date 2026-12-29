@@ -145,6 +145,7 @@ struct FormValueControl: View {
     var numberReader: ScrollViewProxy? = nil
     @FocusState private var editingNumber: Bool
     @State private var photoFailure: LocalizedStringKey?
+    @State private var choosing = false
 
     private var accessibleLabel: Text {
         field.label.isFormLabel ? Text(verbatim: field.label) : Text("Начальное значение")
@@ -223,29 +224,30 @@ struct FormValueControl: View {
                     guard editingNumber, !Task.isCancelled else { return }
                     numberReader.scrollTo(field.id, anchor: .bottom)
                 }
-        case .flag:
-            Picker("Значение", selection: flag) {
-                Text("Не указано").tag(nil as Bool?)
-                Text("Да").tag(Optional(true))
-                Text("Нет").tag(Optional(false))
-            }
-            .pickerStyle(.menu)
-            .frame(minHeight: Mono.minimumTarget)
-            .accessibilityLabel(accessibleLabel)
-            .accessibilityValue(selectedValue)
-            .accessibilityIdentifier("forms.selection.\(field.id)")
-        case .choice(let choices):
-            Picker("Выберите вариант", selection: selection) {
-                Text("Не указано").tag(nil as UUID?)
-                ForEach(choices) { option in
-                    Text(verbatim: option.label).tag(Optional(option.id))
+        case .flag, .choice:
+            Button { choosing = true } label: {
+                HStack(alignment: .firstTextBaseline, spacing: Mono.Space.small) {
+                    VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                        if case .flag = field.kind { Text("Значение").font(Mono.detail) }
+                        else { Text("Выберите вариант").font(Mono.detail) }
+                        selectedValue.font(Mono.action)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward").font(Mono.detail).accessibilityHidden(true)
                 }
+                .multilineTextAlignment(.leading)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .pickerStyle(.menu)
-            .frame(minHeight: Mono.minimumTarget)
+            .buttonStyle(.plain)
             .accessibilityLabel(accessibleLabel)
             .accessibilityValue(selectedValue)
             .accessibilityIdentifier("forms.selection.\(field.id)")
+            .sheet(isPresented: $choosing) {
+                FormSelectionSheet(field: field, title: accessibleLabel, value: $input.selection)
+            }
         case .date, .time, .dateTime:
             FormTemporalControl(field: field, input: $input, zone: zone)
         case .photo:
@@ -256,20 +258,6 @@ struct FormValueControl: View {
     private struct NumberLayout: Equatable {
         let focused: Bool
         let issue: FormInputIssue?
-    }
-
-    private var flag: Binding<Bool?> {
-        Binding(get: {
-            if case .flag(let checked) = input.selection { return checked }
-            return nil
-        }, set: { input.selection = $0.map(FormValue.flag) })
-    }
-
-    private var selection: Binding<UUID?> {
-        Binding(get: {
-            if case .choice(let id) = input.selection { return id }
-            return nil
-        }, set: { input.selection = $0.map(FormValue.choice) })
     }
 
     @ViewBuilder private var photoControl: some View {
@@ -310,5 +298,68 @@ struct FormValueControl: View {
             case .failure(let message): photoFailure = message
             }
         }
+    }
+}
+
+/// Keep the field and the selected value separate for VoiceOver. A sheet
+/// has room for a full choice label even at accessibility text sizes.
+private struct FormSelectionSheet: View {
+    let field: FormField
+    let title: Text
+    @Binding var value: FormValue?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                title.font(Mono.heading)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                option(nil, label: Text("Не указано"), key: "none")
+                switch field.kind {
+                case .flag:
+                    option(.flag(true), label: Text("Да"), key: "yes")
+                    option(.flag(false), label: Text("Нет"), key: "no")
+                case .choice(let choices):
+                    ForEach(choices) { choice in
+                        option(.choice(choice.id), label: Text(verbatim: choice.label), key: choice.id.uuidString)
+                    }
+                default:
+                    EmptyView()
+                }
+            }
+            .navigationTitle("Значение")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                        .accessibilityIdentifier("forms.selection.cancel.\(field.id)")
+                }
+            }
+        }
+    }
+
+    private func option(_ next: FormValue?, label: Text, key: String) -> some View {
+        Button {
+            value = next
+            dismiss()
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: Mono.Space.small) {
+                label.foregroundStyle(.primary)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if value == next {
+                    Image(systemName: "checkmark").accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(value == next ? .isSelected : [])
+        .accessibilityIdentifier("forms.option.\(field.id).\(key)")
     }
 }

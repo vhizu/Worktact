@@ -2,6 +2,14 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Workspace field choices
+
+[Run 64](https://github.com/vhizu/Worktact/actions/runs/52393116329) on SE passed archive and wall clock including the UTC offset. Both choice scenarios stopped before showing the initial options. The issue was not isolated to a specific accessibility attribute.
+
+- C64-01 and C64-02. Use an explicit selection button with separate name and value, and a scrollable list with the current option marked. Check cancellation, field UUID, untouched default, option ownership and the saved choice. Repeat after reordering, trial input and publication.
+- P63-01. On [Pro 63](https://github.com/vhizu/Worktact/actions/runs/52391550167), cancellation was absent from the export popover. Verify both alert buttons, cancellation and retained filter. Both sizes still require a new keyboard clearance check.
+- Require all 563 ordinary tests, 24 UI methods and 166 images per size via the [paired matrix](SIMULATOR_MATRIX.md).
+
 ## Today privacy
 
 Keep Earnings enabled with the settled production example. On both sizes check 15 RUB gross and 13.5 RUB net, hide the card, reopen the same container, and restore the card. No amount or heading may remain on Today while hidden. Earnings must still show 15 RUB after restart. The three payment events must be unchanged. Require 563 ordinary tests, 24 UI methods and 164 images per size in the [paired matrix](SIMULATOR_MATRIX.md).
