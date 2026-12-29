@@ -69,12 +69,18 @@ final class WorkspacePhotoChooser {
         finish(nil)
     }
 
+    private func rejectSource(_ reason: LocalizedStringKey) {
+        preview = nil
+        turns = 0
+        message = reason
+    }
+
     func camera() {
         guard active, !busy else { return }
         guard UIImagePickerController.isSourceTypeAvailable(.camera),
               let purpose = Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") as? String,
               !purpose.isEmpty else {
-            message = "Камера недоступна. Выберите снимок из фототеки."
+            rejectSource("Камера недоступна. Выберите снимок из фототеки.")
             return
         }
         message = nil
@@ -92,9 +98,9 @@ final class WorkspacePhotoChooser {
             if granted && UIImagePickerController.isSourceTypeAvailable(.camera) {
                 self.showCamera = true
             } else if AVCaptureDevice.authorizationStatus(for: .video) == .denied {
-                self.message = "Доступ к камере запрещён. Разрешите его в настройках iOS или выберите снимок из фототеки."
+                self.rejectSource("Доступ к камере запрещён. Разрешите его в настройках iOS или выберите снимок из фототеки.")
             } else {
-                self.message = "Камера недоступна. Выберите снимок из фототеки."
+                self.rejectSource("Камера недоступна. Выберите снимок из фототеки.")
             }
         }
     }
@@ -104,15 +110,15 @@ final class WorkspacePhotoChooser {
         showCamera = false
         switch capture {
         case .cancelled: break
-        case .unavailable: message = "Камера недоступна. Выберите снимок из фототеки."
+        case .unavailable: rejectSource("Камера недоступна. Выберите снимок из фототеки.")
         case .photo(let image, let orientation):
             read { try await WorkspaceJPEG.prepareCamera(image, orientation: orientation) }
         }
     }
 
-    func library(_ item: PhotosPickerItem) {
+    func library(_ load: @escaping @MainActor () async throws -> WorkspacePhotoImport?) {
         read {
-            guard let imported = try await item.loadTransferable(type: WorkspacePhotoImport.self) else {
+            guard let imported = try await load() else {
                 throw WorkspaceJPEG.Failure.invalid
             }
             try Task.checkCancellation()
@@ -122,6 +128,10 @@ final class WorkspacePhotoChooser {
 
     private func read(_ load: @escaping @MainActor () async throws -> CGImage) {
         guard active, !busy else { return }
+        // A concrete new selection supersedes the previous preview even if
+        // decoding fails. Cancelling the source picker never calls read.
+        preview = nil
+        turns = 0
         message = nil
         busy = true
         job = Task { @MainActor [weak self] in
@@ -243,7 +253,7 @@ struct WorkspacePhotoSheet: View {
             .onChange(of: item) { _, selected in
                 guard let selected else { return }
                 item = nil
-                chooser.library(selected)
+                chooser.library { try await selected.loadTransferable(type: WorkspacePhotoImport.self) }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
                 obscured = true

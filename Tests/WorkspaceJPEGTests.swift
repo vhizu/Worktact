@@ -439,6 +439,48 @@ extension WorkspaceJPEGTests {
         #expect(session.staged.isEmpty)
     }
 
+    @Test @MainActor func failedNewPhotoCannotConfirmThePreviousPreview() async throws {
+        let source = try syntheticSource(pixels())
+        var finishes = 0
+        let chooser = WorkspacePhotoChooser { _ in finishes += 1 }
+        @MainActor func settle() async throws {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+            while chooser.busy && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(!chooser.busy)
+        }
+        chooser.library { WorkspacePhotoImport(data: source) }
+        try await settle()
+        try #require(chooser.preview != nil)
+        chooser.rotate()
+        chooser.showCamera = true
+        chooser.received(.cancelled)
+        #expect(chooser.preview != nil && chooser.turns == 1)
+
+        chooser.library { WorkspacePhotoImport(data: Data([0, 1, 2])) }
+        #expect(chooser.preview == nil && chooser.turns == 0)
+        try await settle()
+        #expect(chooser.message != nil)
+        chooser.confirm()
+        #expect(!chooser.busy && finishes == 0)
+
+        chooser.library { WorkspacePhotoImport(data: source) }
+        try await settle()
+        #expect(chooser.preview != nil && chooser.message == nil)
+        chooser.showCamera = true
+        chooser.received(.unavailable)
+        #expect(chooser.preview == nil && chooser.message != nil)
+        chooser.confirm()
+        #expect(!chooser.busy && finishes == 0)
+        chooser.library { WorkspacePhotoImport(data: source) }
+        try await settle()
+        chooser.confirm()
+        try await settle()
+        #expect(finishes == 1)
+        chooser.stop()
+    }
+
     @Test @MainActor func pickerReplacementsReleaseOnlyUnreferencedStagedImages() async throws {
         let session = WorkspacePhotoSession(profile: UUID())
         let access = session.access
