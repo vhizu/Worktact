@@ -191,20 +191,20 @@ private struct FactorFields: View {
         switch row.key {
         case .quantity(let code):
             Text(verbatim: code).font(Mono.action)
-            MonoField("Фактическая выработка", text: $row.actual).keyboardType(.decimalPad)
-            MonoField("Ожидаемая дополнительная выработка", text: $row.future).keyboardType(.decimalPad)
+            PayEditorField("Фактическая выработка", text: $row.actual).keyboardType(.decimalPad)
+            PayEditorField("Ожидаемая дополнительная выработка", text: $row.future).keyboardType(.decimalPad)
         case .units(let code):
             Text(verbatim: code).font(Mono.action)
-            MonoField("Заработано единиц", text: $row.actual).keyboardType(.numberPad)
-            MonoField("Ожидается ещё единиц", text: $row.future).keyboardType(.numberPad)
+            PayEditorField("Заработано единиц", text: $row.actual).keyboardType(.numberPad)
+            PayEditorField("Ожидается ещё единиц", text: $row.future).keyboardType(.numberPad)
             Text("Считайте части одной оплачиваемой смены один раз. При смене ставки отнесите единицу только к одной версии.")
                 .font(Mono.detail)
         case .share(let measure):
             Text(PayDraftBasis(.proportion(measure)).editorTitle).font(Mono.action)
             if case let .custom(name) = measure { Text(verbatim: name) }
-            MonoField(row.key.isHours ? "Фактические часы" : "Выполнено", text: $row.actual).keyboardType(.decimalPad)
-            MonoField("Ожидаемый итог вместе с фактом", text: $row.future).keyboardType(.decimalPad)
-            MonoField(row.key.isHours ? "Норма часов" : "Норма за период", text: $row.target).keyboardType(.decimalPad)
+            PayEditorField(row.key.isHours ? "Фактические часы" : "Выполнено", text: $row.actual).keyboardType(.decimalPad)
+            PayEditorField("Ожидаемый итог вместе с фактом", text: $row.future).keyboardType(.decimalPad)
+            PayEditorField(row.key.isHours ? "Норма часов" : "Норма за период", text: $row.target).keyboardType(.decimalPad)
         case .eligibility(let mark):
             if mark == .overtime { Text("Сверхурочные").font(Mono.action) }
             if case .custom(let name) = mark { Text(verbatim: name).font(Mono.action) }
@@ -223,7 +223,7 @@ private struct FactorFields: View {
             }
         }
         if row.mode == .after {
-            MonoField("Порог в оплачиваемых часах", text: $row.actual).keyboardType(.decimalPad)
+            PayEditorField("Порог в оплачиваемых часах", text: $row.actual).keyboardType(.decimalPad)
             Text("Порог действует в пределах версии и расчётного периода. Неоплачиваемые перерывы не учитываются.")
                 .font(Mono.detail)
         }

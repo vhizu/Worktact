@@ -317,9 +317,9 @@ struct PayRulesEditor: View {
     @ViewBuilder private var conditions: some View {
         if draft.requiresNight {
             Section("Границы ночи") {
-                MonoField("Начало ночи", text: $draft.nightStart)
+                PayEditorField("Начало ночи", text: $draft.nightStart)
                     .keyboardType(.numbersAndPunctuation)
-                MonoField("Конец ночи", text: $draft.nightEnd)
+                PayEditorField("Конец ночи", text: $draft.nightEnd)
                     .keyboardType(.numbersAndPunctuation)
                 if let start = PayVersionDraft.wall(draft.nightStart),
                    let end = PayVersionDraft.wall(draft.nightEnd), start != end {

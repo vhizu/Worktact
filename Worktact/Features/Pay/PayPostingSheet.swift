@@ -133,7 +133,7 @@ private struct PayPostingEditor: View {
             PayAmountField(title: "Сумма", text: $draft.amount, inputID: "posting.amount")
                 .focused($focus, equals: .amount)
                 .id(PostingFocus.amount)
-            MonoField(isReceipt ? "Назначение выплаты" : "Основание корректировки", text: $draft.note,
+            PayEditorField(isReceipt ? "Назначение выплаты" : "Основание корректировки", text: $draft.note,
                       issue: draft.note.isEmpty || draft.note.hasPayReason ? nil :
                         (isReceipt ? PayPostingIssue.purpose.message : PayPostingIssue.reason.message),
                       inputID: "posting.note")
@@ -243,7 +243,7 @@ private struct PayAmountField: View {
 
     var body: some View {
         let valid = text.isEmpty || (try? PayPostingDraft.positive(text)) != nil
-        MonoField(title, text: $text, issue: valid ? nil : PayPostingIssue.amount.message, inputID: inputID)
+        PayEditorField(title, text: $text, issue: valid ? nil : PayPostingIssue.amount.message, inputID: inputID)
             .keyboardType(.decimalPad)
     }
 }

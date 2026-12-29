@@ -49,10 +49,10 @@ struct PayCorrectionEditor: View {
                 PayCorrectionFields(draft: $draft, scroll: scroll, reference: page.now)
                     .id(draft.id)
                 Section("Основание") {
-                    MonoField("Причина исправления", text: $draft.reason,
+                    PayEditorField("Причина исправления", text: $draft.reason,
                               issue: draft.reason.isEmpty || draft.reason.hasPayReason ? nil :
-                                PayCorrectionIssue.reason.message)
-                        .accessibilityIdentifier("pay.correction.reason")
+                                PayCorrectionIssue.reason.message,
+                              inputID: "pay.correction.reason")
                     Text("Причина и история версий сохранятся. Изменения вступят в силу только после сохранения.")
                         .font(Mono.detail)
                 }

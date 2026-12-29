@@ -8705,6 +8705,23 @@
         }
       }
     },
+    "Заполните поле для расчёта.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заполните поле для расчёта."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Complete this field to calculate pay."
+          }
+        }
+      }
+    },
     "Итоговый прогноз уже включает факт. План приведён для справки и не складывается с фактом.": {
       "extractionState": "manual",
       "localizations": {

@@ -35,8 +35,8 @@ struct PayCorrectionFields: View {
             if draft.recipe.premiums.count > 1 { PayOverlapFields(draft: $draft.recipe) }
             if draft.recipe.requiresNight {
                 Section("Границы ночи") {
-                    MonoField("Начало ночи", text: $draft.recipe.nightStart).keyboardType(.numbersAndPunctuation)
-                    MonoField("Конец ночи", text: $draft.recipe.nightEnd).keyboardType(.numbersAndPunctuation)
+                    PayEditorField("Начало ночи", text: $draft.recipe.nightStart).keyboardType(.numbersAndPunctuation)
+                    PayEditorField("Конец ночи", text: $draft.recipe.nightEnd).keyboardType(.numbersAndPunctuation)
                     if let a = PayVersionDraft.wall(draft.recipe.nightStart),
                        let b = PayVersionDraft.wall(draft.recipe.nightEnd), a != b {
                         if PayVersionDraft.text(a) > PayVersionDraft.text(b) {

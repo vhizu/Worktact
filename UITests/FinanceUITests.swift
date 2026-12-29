@@ -845,15 +845,14 @@ private final class FinanceFlow {
 
     private func type(_ text: String, matching property: String, key: String, up: Bool, line: UInt) {
         let field = input(matching: property, key: key)
-        if key == "pay.base.name" || key.hasPrefix("posting.") {
-            // A sheet's toolbar can be hittable before its fields are materialized.
-            _ = field.waitForExistence(timeout: 3)
-            guard let row = reveal(field, up: up, nearby: true, line: line) else { return }
-            XCTAssertTrue(row.enabled, line: line)
-            field.tap()
-        } else {
-            press(field, up: up, line: line)
-        }
+        // Measure the editable surface itself, including rates, quantities
+        // and posting notes. A surrounding list cell is not the input.
+        _ = field.waitForExistence(timeout: 3)
+        guard let row = reveal(field, up: up, nearby: true, line: line) else { return }
+        XCTAssertTrue(row.enabled, line: line)
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44, "check-target-height", line: line)
+        XCTAssertGreaterThanOrEqual(row.frame.width, 44, "check-target-width", line: line)
+        field.tap()
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 12), "check-editor-keyboard", line: line)
         XCTAssertTrue(field.isHittable, "check-editor-focus", line: line)

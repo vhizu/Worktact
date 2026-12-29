@@ -128,16 +128,16 @@ private struct PayCheckValueFields: View {
             switch key {
             case .units(let name):
                 Text(verbatim: name).font(Mono.action)
-                MonoField("Число разных оплачиваемых единиц", text: $value.first).keyboardType(.numberPad)
+                PayEditorField("Число разных оплачиваемых единиц", text: $value.first).keyboardType(.numberPad)
             case .quantity(let name):
                 Text(verbatim: name).font(Mono.action)
-                MonoField("Выработка", text: $value.first).keyboardType(.decimalPad)
+                PayEditorField("Выработка", text: $value.first).keyboardType(.decimalPad)
             case .share(let measure):
                 Text(PayDraftBasis(.proportion(measure)).editorTitle).font(Mono.action)
                 if case let .custom(name) = measure { Text(verbatim: name) }
-                MonoField(key.isHours ? "Часть периода в часах" : "Часть периода", text: $value.first)
+                PayEditorField(key.isHours ? "Часть периода в часах" : "Часть периода", text: $value.first)
                     .keyboardType(.decimalPad)
-                MonoField(key.isHours ? "Норма часов" : "Норма за период", text: $value.second)
+                PayEditorField(key.isHours ? "Норма часов" : "Норма за период", text: $value.second)
                     .keyboardType(.decimalPad)
             case .eligibility(let mark):
                 if case let .custom(code) = mark { Text(verbatim: code).font(Mono.action) }

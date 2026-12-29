@@ -27,17 +27,28 @@ private struct PayFocus: ViewModifier {
 
 /// The native editing surface itself occupies the whole outlined area.
 /// A minimum frame outside a vertical TextField only enlarges its wrapper.
-private struct ComponentNameField: View {
-    @Binding var name: String
-    let inputID: String
+struct PayEditorField: View {
+    private let label: LocalizedStringKey
+    @Binding private var text: String
+    private let issue: LocalizedStringKey?
+    private let inputID: String?
+    @State private var edited = false
+
+    init(_ label: LocalizedStringKey, text: Binding<String>, issue: LocalizedStringKey? = nil,
+         inputID: String? = nil) {
+        self.label = label
+        _text = text
+        self.issue = issue
+        self.inputID = inputID
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
-            Text("Название")
+            Text(label)
                 .font(Mono.detail)
                 .foregroundStyle(Mono.muted)
                 .accessibilityHidden(true)
-            Text(verbatim: name.isEmpty ? " " : name)
+            Text(verbatim: text.isEmpty ? " " : text)
                 .font(.body)
                 .lineLimit(1...5)
                 .fixedSize(horizontal: false, vertical: true)
@@ -47,16 +58,27 @@ private struct ComponentNameField: View {
                 .hidden()
                 .accessibilityHidden(true)
                 .overlay {
-                    TextEditor(text: $name)
+                    let field = TextEditor(text: $text)
                         .font(.body)
                         .scrollContentBackground(.hidden)
-                        .accessibilityLabel(Text("Название"))
-                        .accessibilityIdentifier(inputID)
+                        .accessibilityLabel(Text(label))
+                    if let inputID { field.accessibilityIdentifier(inputID) }
+                    else { field }
                 }
                 .background(Mono.background, in: RoundedRectangle(cornerRadius: 6))
                 .overlay { MonoFieldBorder() }
-            if !name.hasPayLabel { MonoNotice(.error, PayDraftIssue.label.message) }
+            if let issue {
+                if !edited && text.isEmpty {
+                    Text("Заполните поле для расчёта.")
+                        .font(Mono.detail)
+                        .foregroundStyle(Mono.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    MonoNotice(.error, issue)
+                }
+            }
         }
+        .onChange(of: text) { edited = true }
     }
 }
 
@@ -86,11 +108,13 @@ struct PayComponentFields: View {
                 .accessibilityIdentifier(prefix + row.id.uuidString)
         }
         if row.enabled {
-            ComponentNameField(name: $row.name, inputID: group == .base ? "pay.base.name" :
-                group == .addition ? "pay.addition.name" : "pay.deduction.name")
+            PayEditorField("Название", text: $row.name,
+                           issue: row.name.hasPayLabel ? nil : PayDraftIssue.label.message,
+                           inputID: group == .base ? "pay.base.name" :
+                            group == .addition ? "pay.addition.name" : "pay.deduction.name")
                 .modifier(PayFocus(scroll: scroll, anchor: Self.nameAnchor(row.id)))
             HStack(alignment: .firstTextBaseline) {
-                MonoField(row.kind.valueTitle, text: $row.amount,
+                PayEditorField(row.kind.valueTitle, text: $row.amount,
                           issue: (try? PayComponentDraft.number(row.amount)) == nil ? PayDraftIssue.number.message : nil)
                     .keyboardType(.decimalPad)
                 Text(verbatim: row.kind.isPercent ? "%" : currency)
@@ -109,7 +133,7 @@ struct PayComponentFields: View {
                 if row.basis == nil { MonoWarning(PayDraftIssue.basis.message) }
             }
             if row.needsUnit {
-                MonoField(row.kind == .piece ? "Единица выработки" : "Название единицы", text: $row.unit,
+                PayEditorField(row.kind == .piece ? "Единица выработки" : "Название единицы", text: $row.unit,
                           issue: PayComponentDraft.validCode(row.unit) ? nil : PayDraftIssue.unit.message)
                     .autocorrectionDisabled()
                     .modifier(PayFocus(scroll: scroll, anchor: "unit." + row.id.uuidString))
@@ -145,7 +169,7 @@ struct PayComponentFields: View {
             ForEach($row.codes) { $code in
                 let id = code.id
                 HStack {
-                    MonoField("Код условия", text: $code.text)
+                    PayEditorField("Код условия", text: $code.text)
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                     Button(role: .destructive) {
                         row.codes.removeAll { $0.id == id }

@@ -172,7 +172,7 @@ struct PayPeriodSheet: View {
             case .repeatingDays:
                 PayDayField(title: "Первый день периода", day: $draft.anchor, zone: draft.zone)
                     .accessibilityIdentifier("pay.period.anchor")
-                MonoField("Длительность в днях", text: $draft.length)
+                PayEditorField("Длительность в днях", text: $draft.length)
                     .keyboardType(.numberPad)
                     .focused($focus, equals: .length)
                     .id(PayPeriodFocus.length)
@@ -304,10 +304,9 @@ private struct PayDueFields: View {
 
     var body: some View {
         Section("Дата выплаты") {
-            MonoField("Название выплаты", text: $row.label)
+            PayEditorField("Название выплаты", text: $row.label, inputID: "pay.period.dueName")
                 .focused(focus, equals: .name(row.id))
                 .id(PayPeriodFocus.name(row.id))
-                .accessibilityIdentifier("pay.period.dueName")
             Picker("Как выбрать дату", selection: $row.kind) {
                 Text("Выберите").tag(PayDueDraft.Kind?.none)
                 Text("Смещение в днях").tag(Optional(PayDueDraft.Kind.relative))
@@ -321,14 +320,14 @@ private struct PayDueFields: View {
                 }.pickerStyle(.navigationLink)
                 switch kind {
                 case .relative:
-                    MonoField("Смещение в днях", text: $row.dayOffset)
+                    PayEditorField("Смещение в днях", text: $row.dayOffset)
                         .keyboardType(.numbersAndPunctuation)
                         .focused(focus, equals: .days(row.id))
                         .id(PayPeriodFocus.days(row.id))
                     Text("0 означает выбранный день. Укажите отрицательное число для более ранней даты.")
                         .font(Mono.detail)
                 case .month:
-                    MonoField("Смещение в месяцах", text: $row.monthOffset)
+                    PayEditorField("Смещение в месяцах", text: $row.monthOffset)
                         .keyboardType(.numbersAndPunctuation)
                         .focused(focus, equals: .months(row.id))
                         .id(PayPeriodFocus.months(row.id))
