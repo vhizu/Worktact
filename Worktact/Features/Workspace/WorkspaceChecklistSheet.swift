@@ -48,7 +48,7 @@ struct WorkspaceChecklistSheet: View {
             }
         }
         .environment(\.editMode, $ordering)
-        .confirmationDialog("Убрать из черновика?", isPresented: Binding(
+        .confirmationDialog(removalTitle, isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }
         ), titleVisibility: .visible, presenting: removal) { target in
             Button("Убрать", role: .destructive) {
@@ -61,6 +61,14 @@ struct WorkspaceChecklistSheet: View {
         } message: { _ in
             Text("Прежние выполнения сохранят свои пункты и отметки.")
         }
+    }
+
+    private var removalTitle: LocalizedStringKey {
+        guard case .item(let id) = removal,
+              let index = draft.schema.items.firstIndex(where: { $0.id == id }) else {
+            return "Убрать из черновика?"
+        }
+        return "Убрать пункт \(index + 1) — \(draft.schema.items[index].title)?"
     }
 
     private var items: some View {
@@ -76,19 +84,21 @@ struct WorkspaceChecklistSheet: View {
                 FormReorderButton(mode: $ordering)
             }
             ForEach($draft.schema.items) { $item in
+                let position = (draft.schema.items.firstIndex { $0.id == item.id } ?? 0) + 1
                 VStack(alignment: .leading, spacing: Mono.Space.small) {
                     HStack {
                         MonoField("Название пункта", text: $item.title,
                                   issue: item.title.isFormLabel ? nil : FormInputIssue.title.message,
                                   inputID: "workspace.checklist.item")
                         if draft.schema.items.count > 1 && !ordering.isEditing {
-                            FormMoveMenu(id: item.id, items: $draft.schema.items)
-                                .accessibilityHint(Text(verbatim: item.title))
+                            FormMoveMenu(id: item.id, title: item.title, items: $draft.schema.items)
                         }
                     }
                     Toggle("Обязательный пункт", isOn: $item.required)
+                        .accessibilityLabel(Text("Обязательный пункт \(position) — \(item.title)"))
                         .accessibilityIdentifier("workspace.checklist.required")
                     Button("Удалить пункт", role: .destructive) { removal = .item(item.id) }
+                        .accessibilityLabel(Text("Удалить пункт \(position) — \(item.title)"))
                         .buttonStyle(.borderless)
                         .frame(minHeight: Mono.minimumTarget)
                 }

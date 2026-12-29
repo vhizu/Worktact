@@ -6954,6 +6954,57 @@
         }
       }
     },
+    "Убрать пункт %lld — %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать пункт %lld — %@?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove item %lld — %@?"
+          }
+        }
+      }
+    },
+    "Обязательный пункт %lld — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обязательный пункт %lld — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Required item %lld — %@"
+          }
+        }
+      }
+    },
+    "Удалить пункт %lld — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить пункт %lld — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete item %lld — %@"
+          }
+        }
+      }
+    },
     "Убрать из черновика?": {
       "extractionState": "manual",
       "localizations": {
