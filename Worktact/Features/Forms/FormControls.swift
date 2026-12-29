@@ -242,14 +242,15 @@ struct FormValueControl: View {
     @ViewBuilder private var control: some View {
         switch field.kind {
         case .line:
-            TextField("Введите текст", text: $input.text)
+            TextField("Введите текст", text: $input.text, prompt: Text("Введите текст").foregroundStyle(Mono.muted))
                 .textFieldStyle(.roundedBorder)
                 .overlay { MonoFieldBorder() }
                 .frame(minHeight: Mono.minimumTarget)
                 .accessibilityLabel(accessibleLabel)
                 .accessibilityIdentifier("forms.input.\(field.id)")
         case .paragraph:
-            TextField("Введите текст", text: $input.text, axis: .vertical)
+            TextField("Введите текст", text: $input.text,
+                      prompt: Text("Введите текст").foregroundStyle(Mono.muted), axis: .vertical)
                 .lineLimit(3...12)
                 .textFieldStyle(.roundedBorder)
                 .overlay { MonoFieldBorder() }
@@ -260,7 +261,7 @@ struct FormValueControl: View {
             // Keep the reason beside the focused value, above the keyboard.
             // The clear action must never separate the input and its error.
             if let issue { MonoNotice(.error, issue.message) }
-            TextField("Введите число", text: $input.text)
+            TextField("Введите число", text: $input.text, prompt: Text("Введите число").foregroundStyle(Mono.muted))
                 .keyboardType(.numbersAndPunctuation)
                 .textFieldStyle(.roundedBorder)
                 .overlay { MonoFieldBorder() }
