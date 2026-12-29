@@ -14,7 +14,7 @@ struct ArchivedRecord: View {
                 if !draft.text.isEmpty { Text(verbatim: draft.text).textSelection(.enabled) }
             }
             Section {
-                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
+                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
                 if let shift = draft.shift {
                     LabeledContent("Смена") {
                         WorkspaceShiftLabel(snapshot: snapshot, id: shift)
@@ -23,13 +23,16 @@ struct ArchivedRecord: View {
                     Text("Вне смены")
                 }
                 if let category = draft.category {
-                    LabeledContent("Категория") { Text(verbatim: category.title) }
+                    LabeledContent("Категория") { Text(verbatim: category.title).foregroundStyle(Mono.muted) }
                 }
                 if let object = draft.object {
-                    LabeledContent("Объект") { Text(verbatim: object.reference?.caption ?? object.title) }
+                    LabeledContent("Объект") {
+                        Text(verbatim: object.reference?.caption ?? object.title).foregroundStyle(Mono.muted)
+                    }
                     if let reference = object.reference {
                         LabeledContent("Идентификатор") {
-                            Text(verbatim: reference.id.uuidString).font(Mono.detail).textSelection(.enabled)
+                            Text(verbatim: reference.id.uuidString)
+                                .font(Mono.detail).foregroundStyle(Mono.muted).textSelection(.enabled)
                         }
                     }
                     if case .free = object { Text("Свободный ввод").font(Mono.detail).foregroundStyle(Mono.muted) }
@@ -42,6 +45,7 @@ struct ArchivedRecord: View {
                     LabeledContent("Длительность") {
                         Text(Duration.seconds(downtime.seconds),
                              format: .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+                            .foregroundStyle(Mono.muted)
                     }
                 }
             }
@@ -50,7 +54,9 @@ struct ArchivedRecord: View {
                 ArchivedFormContent(entry: entry, titles: snapshot.templateTitles, reader: reader)
             }
             Section {
-                LabeledContent("Версия записи") { Text(record.revision, format: .number) }
+                LabeledContent("Версия записи") {
+                    Text(record.revision, format: .number).foregroundStyle(Mono.muted)
+                }
                 LabeledContent("Создано") { ArchivedInstant(date: record.created, zone: draft.zone) }
                 LabeledContent("Изменено") { ArchivedInstant(date: record.modified, zone: draft.zone) }
             }
@@ -69,11 +75,12 @@ struct ArchivedInstant: View {
             VStack(alignment: .leading, spacing: Mono.Space.tight) {
                 Text(date, format: .dateTime.day().month(.abbreviated).year().hour().minute(.twoDigits).second(.twoDigits))
                     .environment(\.timeZone, original)
+                    .foregroundStyle(Color.primary)
                 Text(verbatim: "\(zone) · \(WorkspaceFormPreview.offset(original, at: date))")
                     .font(Mono.detail).foregroundStyle(Mono.muted)
             }
         } else {
-            Text(verbatim: "\(date.timeIntervalSince1970) [\(zone)]")
+            Text(verbatim: "\(date.timeIntervalSince1970) [\(zone)]").foregroundStyle(Color.primary)
         }
     }
 
@@ -96,19 +103,26 @@ struct ArchivedCatalog: View {
                             Section {
                                 Text(verbatim: item.detail.title).font(Mono.action)
                                 if let code = item.detail.assetCode {
-                                    LabeledContent("Инвентарный код") { Text(verbatim: code).textSelection(.enabled) }
+                                    LabeledContent("Инвентарный код") {
+                                        Text(verbatim: code).foregroundStyle(Mono.muted).textSelection(.enabled)
+                                    }
                                 }
                                 LabeledContent("Идентификатор") {
-                                    Text(verbatim: item.id.uuidString).font(Mono.detail).textSelection(.enabled)
+                                    Text(verbatim: item.id.uuidString)
+                                        .font(Mono.detail).foregroundStyle(Mono.muted).textSelection(.enabled)
                                 }
                                 if item.archived { Label("В архиве", systemImage: "archivebox") }
                                 if let group = item.detail.group {
-                                    LabeledContent("Группа объекта") { Text(verbatim: group) }
+                                    LabeledContent("Группа объекта") {
+                                        Text(verbatim: group).foregroundStyle(Mono.muted)
+                                    }
                                 }
                                 if !item.detail.notes.isEmpty {
                                     Text(verbatim: item.detail.notes).textSelection(.enabled)
                                 }
-                                LabeledContent("Версия") { Text(item.revision, format: .number) }
+                                LabeledContent("Версия") {
+                                    Text(item.revision, format: .number).foregroundStyle(Mono.muted)
+                                }
                                 Button("Связанные записи", systemImage: "book.closed") { showHistory(item) }
                             }
                             ArchivedFiles(files: item.detail.files, reader: reader)

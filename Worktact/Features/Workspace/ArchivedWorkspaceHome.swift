@@ -22,7 +22,7 @@ struct ArchivedWorkspaceHome: View {
         @Bindable var binding = model
         List {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: model.snapshot.profileName) }
+                LabeledContent("Профиль") { Text(verbatim: model.snapshot.profileName).foregroundStyle(Mono.muted) }
                 Label("Архивный профиль · только просмотр", systemImage: "archivebox")
                     .font(Mono.detail).foregroundStyle(Mono.muted)
                     .accessibilityIdentifier("workspace.archive.readOnly")
@@ -126,7 +126,7 @@ struct ArchivedTemplateLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
             Text(verbatim: title).font(Mono.action)
-            LabeledContent("Версия") { Text(version, format: .number) }
+            LabeledContent("Версия") { Text(version, format: .number).foregroundStyle(Mono.muted) }
                 .font(Mono.detail).foregroundStyle(Mono.muted)
             if archived {
                 Label("В архиве", systemImage: "archivebox").font(Mono.detail).foregroundStyle(Mono.muted)

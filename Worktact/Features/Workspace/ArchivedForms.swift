@@ -86,7 +86,7 @@ struct ArchivedFormContent: View {
     var body: some View {
         Section("Форма") {
             Text(verbatim: titles.title(version)).font(Mono.action)
-            LabeledContent("Версия формы") { Text(version.number, format: .number) }
+            LabeledContent("Версия формы") { Text(version.number, format: .number).foregroundStyle(Mono.muted) }
             if !version.schema.notes.isEmpty { Text(verbatim: version.schema.notes) }
             if answers != nil {
                 NavigationLink {
