@@ -81,6 +81,7 @@ enum FormInputValue: Equatable, Sendable {
 
 struct FormInputDraft: Equatable, Sendable {
     let schema: FormDraft
+    let responseTitles: [UUID: String]
     private let original: [UUID: FormInputValue]
     private let fields: [UUID: FormField]
     private var values: [UUID: FormInputValue]
@@ -102,6 +103,7 @@ struct FormInputDraft: Equatable, Sendable {
 
     private init(schema: FormDraft, initial: [FormAnswer], locale: Locale) {
         self.schema = schema
+        responseTitles = schema.responseTitles(locale: locale)
         var input = [UUID: FormInputValue]()
         for answer in initial {
             input[answer.fieldID] = FormInputValue(answer.value, locale: locale)

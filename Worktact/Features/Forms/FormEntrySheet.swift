@@ -146,9 +146,10 @@ private struct FormResponseRows: View {
             reviewButton
         }
         ForEach(draft.schema.fields) { field in
+            let title = draft.responseTitles[field.id] ?? field.label
             Section {
                 VStack(alignment: .leading, spacing: Mono.Space.small) {
-                    Text(verbatim: field.label).font(Mono.action).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: title).font(Mono.action).accessibilityAddTraits(.isHeader)
                     if field.required {
                         Text("Обязательное поле").font(Mono.detail.weight(.semibold))
                     }
@@ -159,12 +160,12 @@ private struct FormResponseRows: View {
                         field: field, input: input(field.id), zone: zone,
                         purpose: version == nil ? .preview : .entry, photos: photos, picking: $picking,
                         issue: reviewed || draft[field.id] != .missing ? draft.issues[field.id] : nil,
-                        numberReader: reader
+                        numberReader: reader, responseTitle: title
                     )
                 }
                 .id(field.id)
                 if case .number = field.kind, draft[field.id] != .missing {
-                    FormClearAction(fieldName: Text(verbatim: field.label)) {
+                    FormClearAction(fieldName: Text(verbatim: title)) {
                         input(field.id).wrappedValue = .missing
                     }
                 }

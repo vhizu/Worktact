@@ -163,12 +163,14 @@ struct FormValueControl: View {
     @Binding var picking: UUID?
     var issue: FormInputIssue? = nil
     var numberReader: ScrollViewProxy? = nil
+    var responseTitle: String? = nil
     @FocusState private var editingNumber: Bool
     @State private var photoFailure: LocalizedStringKey?
     @State private var choosing = false
 
     private var accessibleLabel: Text {
-        field.label.isFormLabel ? Text(verbatim: field.label) : Text("Начальное значение")
+        if let responseTitle { return Text(verbatim: responseTitle) }
+        return field.label.isFormLabel ? Text(verbatim: field.label) : Text("Начальное значение")
     }
 
     // The field name and the selected value are distinct VoiceOver attributes.

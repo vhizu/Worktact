@@ -75,6 +75,37 @@ struct FormSchemaTests {
         #expect(entry.version.schema == draft)
     }
 
+    @Test func repeatedFieldNamesRemainDistinctForInputAndClearWithoutRenamingAnswers() throws {
+        let first = FormField(label: "Reading", kind: .line, initial: .text("Sample"))
+        let second = FormField(label: "Reading", kind: .line, initial: .text("Example"))
+        let number = FormField(label: "1. Reading", kind: .number(.init(precision: 1, unit: "kg")))
+        var schema = FormDraft(title: "Form", fields: [first, second, number])
+        let template = try FormTemplate(profileID: UUID(), schema: schema)
+        for language in ["ru_RU", "en_US"] {
+            let locale = Locale(identifier: language)
+            let input = FormInputDraft(.new(template.current), locale: locale)
+            #expect(input.responseTitles[first.id] == "1. Reading")
+            #expect(input.responseTitles[second.id] == "2. Reading")
+            #expect(input.responseTitles[number.id] == "3. 1. Reading")
+            #expect(!input.modified && input.schema == schema)
+            #expect(try input.checkedAnswers() == schema.defaults)
+            var reverse = schema
+            reverse.fields.reverse()
+            let preview = FormInputDraft(preview: reverse, locale: locale)
+            #expect(preview.responseTitles[first.id] == "3. Reading")
+            #expect(preview.responseTitles[number.id] == "1. 1. Reading")
+            #expect(try preview.checkedAnswers() == reverse.defaults)
+            for text in ["reading", "\u{200B}Reading ", "Ｒｅａｄｉｎｇ"] {
+                let copy = FormField(label: text, kind: .line)
+                let near = FormDraft(title: "A", fields: [first, copy])
+                #expect(near.responseTitles(locale: locale)[first.id] == "1. Reading")
+            }
+        }
+        schema.fields.remove(at: 1)
+        #expect(schema.responseTitles(locale: Locale(identifier: "ru_RU"))[first.id] == "Reading")
+        #expect(template.current.schema.fields.map(\.label) == ["Reading", "Reading", "1. Reading"])
+    }
+
     @Test func defaultsCoverEveryFieldAndPreserveChoiceAndPhotoIDs() throws {
         let option = FormChoice(label: "B")
         let photoID = UUID()

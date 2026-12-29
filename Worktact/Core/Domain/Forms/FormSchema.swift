@@ -139,6 +139,23 @@ struct FormDraft: Codable, Equatable, Sendable {
     var notes = ""
     var fields: [FormField]
 
+    /// Presentation only. Number the entire schema on collision so that
+    /// a literal title like "1. Reading" cannot collide with a generated one.
+    func responseTitles(locale: Locale) -> [UUID: String] {
+        var seen = Set<String>()
+        let number = fields.contains { field in
+            let key = field.label.formChoiceKey
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                .folding(options: [.caseInsensitive, .widthInsensitive], locale: locale)
+            return !seen.insert(key).inserted
+        }
+        var titles = [UUID: String]()
+        for (offset, field) in fields.enumerated() {
+            titles[field.id] = number ? "\(offset + 1). \(field.label)" : field.label
+        }
+        return titles
+    }
+
     var defaults: [FormAnswer] {
         fields.compactMap { field in field.initial.map { FormAnswer(fieldID: field.id, value: $0) } }
     }
