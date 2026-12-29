@@ -30,13 +30,13 @@ struct WorkspaceChecklistSheet: View {
             catch { return WorkspaceProblem.explain(error).message }
         } content: {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
+                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
                 MonoField("Название чек-листа", text: $draft.schema.title,
                           issue: !changed || draft.schema.title.isFormLabel ? nil : FormInputIssue.title.message,
                           inputID: "workspace.checklist.title")
                 if version == Int.max { MonoWarning("Невозможно создать следующую версию.") }
                 if version > 0, valid {
-                    LabeledContent("Версия после сохранения") { Text(version + 1, format: .number) }
+                    LabeledContent("Версия после сохранения") { Text(version + 1, format: .number).foregroundStyle(Mono.muted) }
                     MonoNotice(.info, "Прежние выполнения сохранят свои пункты и отметки.")
                 }
             }
@@ -216,7 +216,7 @@ struct WorkspaceTimeControl: View {
             get: { time.second },
             set: { if let updated = WallTime(hour: time.hour, minute: time.minute, second: $0) { time = updated } }
         ), in: 0...59) {
-            LabeledContent("Секунды") { Text(time.second, format: .number) }
+            LabeledContent("Секунды") { Text(time.second, format: .number).foregroundStyle(Mono.muted) }
         }
     }
 }

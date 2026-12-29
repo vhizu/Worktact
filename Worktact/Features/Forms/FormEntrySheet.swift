@@ -164,13 +164,10 @@ private struct FormResponseRows: View {
                 }
                 .id(field.id)
                 if case .number = field.kind, draft[field.id] != .missing {
-                    Button("Очистить значение", role: .destructive) {
+                    FormClearAction {
                         input(field.id).wrappedValue = .missing
                     }
                     .accessibilityHint(Text(verbatim: field.label))
-                    .font(Mono.detail)
-                    .buttonStyle(.borderless)
-                    .frame(minHeight: Mono.minimumTarget)
                 }
             }
         }

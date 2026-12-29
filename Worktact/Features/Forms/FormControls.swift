@@ -133,6 +133,24 @@ struct FormNumericDetails: View {
     }
 }
 
+struct FormClearAction: View {
+    @Environment(\.colorScheme) private var scheme
+    let action: () -> Void
+
+    var body: some View {
+        Button(role: .destructive, action: action) {
+            Label("Очистить значение", systemImage: "eraser")
+                .font(Mono.detail)
+                .foregroundStyle(Mono.Status.error.color(in: scheme))
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: Mono.minimumTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+    }
+}
+
 /// Shared across the field editor, preview and actual entry sheet.
 struct FormValueControl: View {
     let field: FormField
@@ -173,13 +191,10 @@ struct FormValueControl: View {
             // Response forms place the number's clear action in the following
             // row so it cannot push the active field behind the keyboard.
             if input != .missing && !(isNumber && numberReader != nil) {
-                Button("Очистить значение", role: .destructive) {
+                FormClearAction {
                     input = .missing
                     photoFailure = nil
                 }
-                .font(Mono.detail)
-                .buttonStyle(.borderless)
-                .frame(minHeight: Mono.minimumTarget)
             }
         }
     }
@@ -338,14 +353,9 @@ private struct FormSelectionSheet: View {
                 // Clearing is a separate action and cannot select a choice.
                 if value != nil {
                     Section {
-                        Button(role: .destructive) {
+                        FormClearAction {
                             value = nil
                             dismiss()
-                        } label: {
-                            Label("Очистить значение", systemImage: "eraser")
-                                .lineLimit(nil)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(minHeight: Mono.minimumTarget)
                         }
                         .accessibilityIdentifier("forms.clear.\(field.id)")
                     }

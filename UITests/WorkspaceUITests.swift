@@ -592,13 +592,41 @@ private final class WorkspaceJourney {
             XCTAssertTrue(selected.contains("–"))
             XCTAssertGreaterThanOrEqual(shift.frame.height, 44)
             capture("wsBinding")
+            restoreShiftThroughHistory(shift)
             let text = input("workspace.record.text", label: "Текст записи")
-            reveal(text, inspect: true)
+            reveal(text, centered: true)
+            XCTAssertTrue(text.isEnabled && text.isHittable)
+            XCTAssertGreaterThanOrEqual(text.frame.minY, save.frame.maxY)
+            XCTAssertLessThanOrEqual(text.frame.maxY, viewport.bounds.maxY)
             XCTAssertEqual(text.label, "Текст записи")
             XCTAssertGreaterThanOrEqual(text.frame.height, 44)
+            capture("wsRecordText")
         }
         reveal(button("workspace.record.form"))
         commitOuter()
+    }
+
+    private func restoreShiftThroughHistory(_ shift: XCUIElement) {
+        // Save the displayed time and reference, never assume the first row is the same shift.
+        guard let title = shift.value as? String, title.contains("#") else {
+            XCTFail("check-picker-owner")
+            return
+        }
+        command(shift)
+        command(button("Вне смены"))
+        viewport.waitForValue("Вне смены", in: shift)
+        XCTAssertEqual(shift.value as? String, "Вне смены")
+        tap(button("workspace.history.shifts"))
+        let match = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ AND label == %@", "workspace.history.shift", title
+        )).firstMatch
+        visible(match)
+        capture("wsShiftHistory")
+        command(match)
+        XCTAssertTrue(match.waitForNonExistence(timeout: 8))
+        reveal(shift, towardTop: true)
+        viewport.waitForValue(title, in: shift)
+        XCTAssertEqual(shift.value as? String, title)
     }
 
     func reviseTemplate() {

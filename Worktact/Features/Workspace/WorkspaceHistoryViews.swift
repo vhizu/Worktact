@@ -226,6 +226,8 @@ struct WorkspaceShiftPicker: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(Text(verbatim: row.title))
+                                .accessibilityAddTraits(row.id == selection ? .isSelected : [])
                                 .accessibilityIdentifier("workspace.history.shift")
                             }
                         }

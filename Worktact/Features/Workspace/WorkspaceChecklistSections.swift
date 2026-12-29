@@ -34,8 +34,8 @@ struct WorkspaceChecklistSections: View {
             Toggle("Показать архив", isOn: $archive)
             ForEach(model.snapshot.checklists.filter { $0.archived == archive }) { template in
                 DisclosureGroup {
-                    LabeledContent("Количество пунктов") { Text(template.current.schema.items.count, format: .number) }
-                    LabeledContent("Версия") { Text(template.current.sequence, format: .number) }
+                    LabeledContent("Количество пунктов") { Text(template.current.schema.items.count, format: .number).foregroundStyle(Mono.muted) }
+                    LabeledContent("Версия") { Text(template.current.sequence, format: .number).foregroundStyle(Mono.muted) }
                     if template.current.schema.atShiftStart { Text("В начале смены") }
                     if template.current.schema.schedule != nil { Text("По расписанию") }
                     if !archive {
@@ -114,7 +114,7 @@ private struct WorkspaceRunCaption: View {
                 WorkspaceShiftLabel(snapshot: snapshot, id: id)
             case .scheduled(_, let day):
                 if let date = WorkspaceCivil.date(day) {
-                    LabeledContent("По расписанию") { Text(date, style: .date).environment(\.timeZone, .gmt) }
+                    LabeledContent("По расписанию") { Text(date, style: .date).environment(\.timeZone, .gmt).foregroundStyle(Mono.muted) }
                 }
             }
             Text(run.created, format: .dateTime.day().month(.abbreviated).year().hour().minute())
@@ -132,6 +132,7 @@ private struct WorkspaceProgress: View {
             if run.completed { Text("Завершено") } else { Text("Не завершено") }
         } currentValueLabel: {
             Text(verbatim: "\(run.progress.done) / \(run.progress.total)").monospacedDigit()
+                .foregroundStyle(Mono.muted)
         }
         .font(Mono.detail)
     }
@@ -161,10 +162,10 @@ struct WorkspaceRunSheet: View {
             return await save(.run(previous: creating ? nil : initial, value: run))
         } content: {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
+                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
                 Text(verbatim: snapshot.templateTitles.title(run.version)).font(Mono.heading)
                 WorkspaceRunCaption(snapshot: snapshot, run: run)
-                LabeledContent("Версия") { Text(run.version.sequence, format: .number) }
+                LabeledContent("Версия") { Text(run.version.sequence, format: .number).foregroundStyle(Mono.muted) }
                 WorkspaceProgress(run: run)
                 if let problem { MonoNotice(.error, problem.message) }
             }

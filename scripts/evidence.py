@@ -37,7 +37,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'financeAddDeduction', 'financeBreakUnpaid', 'wsRunBefore', 'wsRunChecked',
            'financeInputsBefore', 'financeInputsAfter', 'financeInputsReset', 'financeInputsConsent',
            'wsTemplates', 'wsTemplateName', 'wsFields',
-           'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsRevision', 'wsDone', 'wsOld',
+           'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsShiftHistory', 'wsRecordText', 'wsRevision', 'wsDone', 'wsOld',
            'wsFilter', 'wsExport', 'wsRepeat', 'wsArchive', 'wsArchivedEntry', 'wsIncompatible',
            'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred',
            'wsFieldEditorKeyboard', 'wsFieldReady', 'wsInvalidWeight', 'wsPrecision',
