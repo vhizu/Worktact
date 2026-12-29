@@ -54,6 +54,51 @@ final class WorkspaceTextFieldUITests: XCTestCase {
         ui.reveal(ui.button(memo), up: true)
         XCTAssertFalse(ui.button(gate).exists)
         XCTAssertFalse(ui.button("Изменить порядок").exists)
+
+        // Two fields now share both their name and control type. The second
+        // sheet must keep its original target even after an unsaved rename.
+        ui.add("Memo2", type: "Многострочный текст")
+        ui.saveField()
+        ui.reveal(ui.button(memo))
+        XCTAssertTrue(ui.button(memo).label.contains("1. Memo2"))
+        let prefix = "forms.template.field."
+        let other = ui.app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label CONTAINS %@", prefix, "2. Memo2"
+        )).firstMatch
+        ui.reveal(other)
+        let otherID = other.identifier
+        _ = try XCTUnwrap(UUID(uuidString: String(otherID.dropFirst(prefix.count))))
+        XCTAssertNotEqual(otherID, memo)
+        ui.tap(otherID)
+        let heading = ui.app.staticTexts["forms.field.original"].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 8))
+        XCTAssertEqual(heading.label, "2. Memo2")
+        let name = ui.input("Название поля", id: "forms.field.name")
+        XCTAssertEqual(name.value as? String, "Memo2")
+        ui.enter("3", in: name, expected: "Memo23")
+        let alert = ui.app.alerts.firstMatch
+        for action in ["Отмена", "Удалить из черновика"] {
+            ui.tap("Удалить поле")
+            XCTAssertTrue(alert.waitForExistence(timeout: 8))
+            let note = alert.staticTexts.matching(NSPredicate(
+                format: "label CONTAINS %@", "Старые записи сохранят поле"
+            )).firstMatch
+            XCTAssertTrue(note.waitForExistence(timeout: 8))
+            XCTAssertTrue(note.label.contains("2. Memo2"))
+            XCTAssertFalse(note.label.contains("Memo23"))
+            ui.viewport.command(alert.buttons[action].firstMatch)
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 8))
+            if action == "Отмена" {
+                ui.reveal(name, up: true)
+                XCTAssertEqual(name.value as? String, "Memo23")
+            }
+        }
+        XCTAssertTrue(ui.button("forms.field.type").waitForNonExistence(timeout: 8))
+        ui.reveal(ui.button(memo), up: true)
+        XCTAssertFalse(ui.button(otherID).exists)
+        XCTAssertTrue(ui.button(memo).label.contains("Memo2"))
+        XCTAssertFalse(ui.button(memo).label.contains("1. Memo2"))
+        XCTAssertFalse(ui.button("Изменить порядок").exists)
     }
 }
 

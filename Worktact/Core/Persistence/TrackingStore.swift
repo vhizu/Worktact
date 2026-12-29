@@ -31,7 +31,7 @@ extension LocalRepository: TrackingRepository {
                 let pass = try ChecklistEngine(db: db, now: now).reconcile(tracked.state)
                 let updated = pass.changed ? try Self.advance(tracked.state, in: db) : tracked.state
                 return TrackingResult(state: updated, snapshot: tracked.snapshot, checklistDeadline: pass.next,
-                                      checklistClockWarning: pass.clockWarning)
+                                      checklistClockWarning: pass.clockWarning, startedShift: tracked.startedShift)
             }
         } catch {
             var recoverable = tracked

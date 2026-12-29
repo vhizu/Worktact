@@ -74,6 +74,7 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
     assert exercise(bundle, ok, valid) == 0
     for diagnostic in ["check-report-dismiss", "check-report-dismissed", "check-resume", "check-resumed",
                        "check-report-missing", "check-report-ambiguous", "check-module-tab", "check-module-title",
+                       "check-module-shell", "check-profile", "check-report-bar",
                        "check-profile-ready", "check-keyboard-action", "check-ready-b", "check-work-active"]:
         failure = dict(testName="testWorkspaceWorkflow", failureText="untrusted-line (" + diagnostic + ").")
         failed = dict(result="Failed", passedTests=expected - 1, failedTests=1, skippedTests=0, testFailures=[failure])
@@ -162,7 +163,7 @@ def check_matrix():
     def fetch(path, raw=False):
         return data[path]
 
-    assert validate("sample", runs, fetch) == (units, ui, 195)
+    assert validate("sample", runs, fetch) == (units, ui, 197)
     for bad in [runs[1:], runs + runs[:1], runs[:-1] + runs[:1]]:
         try:
             validate("sample", bad, fetch)
@@ -237,6 +238,10 @@ with redirect_stdout(progress):
         b"Worktact step ModuleScenarios.swift:9999\n",
         b"untrusted-line/ModuleScenarios.swift:62: error: check-module-tab\n",
         b"untrusted-line/ModuleScenarios.swift:63: error: check-module-title\n",
+        b"untrusted-line/ModuleScenarios.swift:64: error: check-module-shell untrusted-line\n",
+        b"untrusted-line/ModuleScenarios.swift:65: error: check-profile untrusted-line\n",
+        b"untrusted-line/ModuleScenarios.swift:66: error: check-profile-ready untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:67: error: check-report-bar untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:9999: error: Failed to tap untrusted-line\n",
         b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
         b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n",
@@ -303,6 +308,14 @@ assert progress.getvalue().splitlines() == [
     "UI diagnostic module-tab",
     "Issue ModuleScenarios.swift:63",
     "UI diagnostic module-title",
+    "Issue ModuleScenarios.swift:64",
+    "UI diagnostic module-shell",
+    "Issue ModuleScenarios.swift:65",
+    "UI diagnostic localized-profile",
+    "Issue ModuleScenarios.swift:66",
+    "UI diagnostic profile-ready",
+    "Issue FinanceUITests.swift:67",
+    "UI diagnostic report-bar",
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
     "UI testWorkspaceWorkflow passed"
 ]

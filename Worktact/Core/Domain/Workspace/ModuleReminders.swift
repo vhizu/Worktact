@@ -13,6 +13,7 @@ struct ModuleReminderOptions: Codable, Equatable, Sendable {
 struct ModuleReminderTap: Equatable, Sendable {
     let id: String
     let fire: Date
+    var immediate = false
 }
 
 enum ModuleReminderRoute: Equatable, Sendable {
@@ -41,18 +42,28 @@ struct ModuleReminderRequest: Equatable, Identifiable, Sendable {
     let deliverySlot: String
     let fire: Date
     let sound: Bool
+    let immediate: Bool
+    /// Valid alternatives for this civil slot at the exact start boundary.
+    /// These IDs can retain an existing calendar request, never create one.
+    fileprivate(set) var coincidentIDs: [String] = []
+    fileprivate(set) var retainOnly = false
 
     /// The OS calendar adapter schedules whole seconds. Never move a request earlier.
-    var tap: ModuleReminderTap {
-        ModuleReminderTap(id: id, fire: Date(timeIntervalSinceReferenceDate: fire.timeIntervalSinceReferenceDate.rounded(.up)))
+    var systemSecond: Date {
+        Date(timeIntervalSinceReferenceDate: fire.timeIntervalSinceReferenceDate.rounded(.up))
     }
 
-    fileprivate init(id: String, kind: Kind, fire: Date, sound: Bool, slot: String? = nil) {
+    var tap: ModuleReminderTap {
+        ModuleReminderTap(id: id, fire: immediate ? fire : systemSecond, immediate: immediate)
+    }
+
+    fileprivate init(id: String, kind: Kind, fire: Date, sound: Bool, slot: String? = nil, immediate: Bool = false) {
         self.id = id
         self.kind = kind
         deliverySlot = slot ?? id
         self.fire = fire
         self.sound = sound
+        self.immediate = immediate
     }
 }
 
@@ -72,11 +83,19 @@ enum ModuleReminders {
     enum Warning: Equatable, Sendable {
         case work(profile: UUID, origin: Origin, rule: UUID, WorkspaceReminder.Batch.Warning)
         case pay(profile: UUID, calendar: UUID, PayReminder.Batch.Warning)
+        case startCapacity(profile: UUID)
     }
 
     struct Batch: Equatable, Sendable {
         let requests: [ModuleReminderRequest]
         let warnings: [Warning]
+
+        var startOverflow: Bool {
+            warnings.contains { warning in
+                if case .startCapacity = warning { return true }
+                return false
+            }
+        }
     }
 
     /// The inventory includes already elapsed fractional instants only to
@@ -87,7 +106,8 @@ enum ModuleReminders {
         state: FoundationState, tracking: TrackingSnapshot,
         workspaces: [UUID: WorkspaceSnapshot], books: [UUID: PayBook],
         options: [UUID: ModuleReminderOptions] = [:], until: Date, capacity: Int = 60,
-        purpose: Purpose = .upcoming, scheduledRun: (ChecklistKey) throws -> ChecklistRun? = { _ in nil }
+        purpose: Purpose = .upcoming, startedShift: UUID? = nil,
+        scheduledRun: (ChecklistKey) throws -> ChecklistRun? = { _ in nil }
     ) throws -> Batch {
         guard capacity >= 0, let window = WorkInterval(start: tracking.asOf, end: until),
               window.seconds <= 366 * 86_400 else { throw TrackingError.invalidWindow }
@@ -97,6 +117,20 @@ enum ModuleReminders {
         let search = includePending ? WorkInterval(start: second, end: until) ?? window : window
         var result = Projection(limit: min(capacity, 60), window: search, tap: nil)
         if includePending { result.retainThrough = tracking.asOf }
+        if purpose == .scheduling, let startedShift,
+           let shift = tracking.shifts.first(where: { $0.id == startedShift }),
+           shift.source == .manual, shift.revision == 1, shift.created == tracking.asOf,
+           case .working(let start, _) = shift.phase, start == shift.created {
+            if second == tracking.asOf {
+                // Include the exact second for comparison with an already
+                // queued checklist. Do not reschedule elapsed triggers.
+                let earlier = second.addingTimeInterval(-1)
+                guard let boundary = WorkInterval(start: earlier, end: until) else { throw TrackingError.invalidWindow }
+                result = Projection(limit: min(capacity, 60), window: boundary, tap: nil)
+                result.retainThrough = tracking.asOf
+            }
+            result.startedShift = startedShift
+        }
         if capacity > 0 {
             try result.collect(state, tracking, workspaces, books, options, scheduledRun: scheduledRun)
         }
@@ -113,12 +147,26 @@ enum ModuleReminders {
     ) throws -> ModuleReminderRoute? {
         let value = tap.fire.timeIntervalSinceReferenceDate
         guard ModuleReminderRequest.owns(tap.id), tap.id.utf8.count <= 512,
-              value.isFinite, value.rounded() == value, tap.fire <= tracking.asOf,
-              WorkCalendar(timeZone: .gmt).localDay(containing: tap.fire) != nil,
-              let window = WorkInterval(start: tap.fire.addingTimeInterval(-1), end: tap.fire.addingTimeInterval(1))
-        else { return nil }
+              value.isFinite, tap.fire <= tracking.asOf,
+              WorkCalendar(timeZone: .gmt).localDay(containing: tap.fire) != nil else { return nil }
+        var original = tap
+        var startedShift: UUID?
+        if tap.immediate {
+            // A triggerless response carries delivery time, not the scheduled
+            // instant. Recover the immutable anchor, even after cold launch.
+            guard let shift = tracking.shifts.first(where: { item in
+                let origin = item.planned.map { Origin.occurrence($0.id) } ?? .actual(item.id)
+                return tap.id.hasPrefix(ModuleReminderRequest.workPrefix + item.profile.uuidString + "." + origin.key + ".")
+            }), shift.source == .manual, shift.created == shift.phase.start, shift.created <= tap.fire
+            else { return nil }
+            original = ModuleReminderTap(id: tap.id, fire: shift.created, immediate: true)
+            startedShift = shift.id
+        } else if value.rounded() != value { return nil }
+        guard let window = WorkInterval(start: original.fire.addingTimeInterval(-1),
+                                        end: original.fire.addingTimeInterval(1)) else { return nil }
         try state.validate()
-        var replay = Projection(limit: 2, window: window, tap: tap)
+        var replay = Projection(limit: 2, window: window, tap: original)
+        replay.startedShift = startedShift
         try replay.collect(state, tracking, workspaces, books, options, scheduledRun: scheduledRun)
         return replay.destination
     }
@@ -247,12 +295,21 @@ enum ModuleReminders {
         // Keep the inventory separate so a burst of older requests cannot
         // crowd out the next full set of strictly future alerts.
         var pending = [String: ModuleReminderRequest]()
+        var coincident = [String: Set<String>]()
         var retainThrough: Date?
+        var startedShift: UUID?
+        var immediateSlots = Set<String>()
 
         var requests: [ModuleReminderRequest] {
             // Every elapsed candidate needs an exact ID match in the OS
             // inventory. Only the strictly future list consumes new slots.
-            Self.nearest(pending, limit: pending.count) + Self.nearest(candidates, limit: limit)
+            let rows = Self.nearest(pending, limit: pending.count) + Self.nearest(candidates, limit: limit)
+            return rows.map { request in
+                guard request.immediate, let ids = coincident[request.deliverySlot] else { return request }
+                var updated = request
+                updated.coincidentIDs = ids.sorted()
+                return updated
+            }
         }
 
         private static func nearest(_ values: [String: ModuleReminderRequest], limit: Int) -> [ModuleReminderRequest] {
@@ -267,7 +324,15 @@ enum ModuleReminders {
                 if request.tap == tap { destination = route }
                 return
             }
-            if let retainThrough, request.fire <= retainThrough {
+            if request.retainOnly {
+                pending[key] = request
+                return
+            }
+            if !request.immediate, let retainThrough, request.fire <= retainThrough {
+                if startedShift != nil, request.kind == .checklist,
+                   request.fire == retainThrough, request.systemSecond == retainThrough {
+                    coincident[key, default: []].insert(request.id)
+                }
                 guard request.tap.fire > retainThrough else { return }
                 // Two rules can target one action. Only the later rule may
                 // have been permitted when the device last scheduled it.
@@ -337,6 +402,12 @@ enum ModuleReminders {
         ) throws {
             var seen = Set<UUID>()
             var linked = Set<OccurrenceKey>()
+            // Two live manual starts at the same instant each own their forms
+            // and shift lists. A civil slot, however, belongs to just one run.
+            let otherLiveStart = startedShift != nil && tap == nil && tracking.shifts.contains {
+                $0.profile == profile && $0.id != startedShift && $0.source == .manual
+                    && $0.created == tracking.asOf && $0.phase.start == tracking.asOf
+            }
             for item in tracking.shifts where item.profile == profile {
                 try Task.checkCancellation()
                 try item.validate()
@@ -358,6 +429,7 @@ enum ModuleReminders {
                 let shift = WorkspaceReminder.Shift(profile: profile, id: item.id, zone: item.zone, start: start, end: stop)
                 let origin = item.planned.map { Origin.occurrence($0.id) } ?? .actual(item.id)
                 try emit(shift, origin: origin, actual: item.id, rules: rules, index: index, sound: sound,
+                         sharesStart: otherLiveStart,
                          scheduledRun: scheduledRun)
             }
             // Project future automatic starts from the existing resolver window.
@@ -392,7 +464,7 @@ enum ModuleReminders {
 
         mutating func emit(
             _ shift: WorkspaceReminder.Shift, origin: Origin, actual: UUID?,
-            rules: [WorkspaceReminder.Rule], index: Index, sound: Bool,
+            rules: [WorkspaceReminder.Rule], index: Index, sound: Bool, sharesStart: Bool = false,
             scheduledRun: (ChecklistKey) throws -> ChecklistRun?
         ) throws {
             let prefix = ModuleReminderRequest.workPrefix + shift.profile.uuidString + "." + origin.key + "."
@@ -422,12 +494,15 @@ enum ModuleReminders {
                 }
                 let rulePrefix = prefix + rule.id.uuidString + "." + target + "."
                 if let tap, !tap.id.hasPrefix(rulePrefix) { continue }
+                let immediate = actual != nil && actual == startedShift && rule.timing == .afterStart(seconds: 0)
                 var accepted = 0
                 func submit(_ row: WorkspaceReminder) throws -> Bool {
                     var identifier = rulePrefix + row.key
                     let route: ModuleReminderRoute?
                     let slot: String
+                    var retainOnly = false
                     if let schedule, let key = try schedule.key(at: row.fire) {
+                        retainOnly = immediate && sharesStart
                         // Bind the tap to the exact publication and civil slot.
                         // Overlapping shifts may point at the same scheduled run.
                         identifier += ".slot." + schedule.version.id.uuidString + "." + key.storageKey
@@ -447,8 +522,16 @@ enum ModuleReminders {
                         route = fallback
                         slot = prefix + target + "." + String(row.fire.timeIntervalSinceReferenceDate.rounded(.up))
                     }
-                    let request = ModuleReminderRequest(id: identifier, kind: kind, fire: row.fire, sound: sound, slot: slot)
+                    var request = ModuleReminderRequest(id: identifier, kind: kind, fire: row.fire, sound: sound,
+                                                        slot: slot, immediate: immediate)
+                    request.retainOnly = retainOnly
                     // Two explicit rules can point to one action in the same OS second.
+                    // Unlike later reminders, an omitted start won't rotate
+                    // back into the scheduling window on the next refresh.
+                    if immediate, !retainOnly, tap == nil, immediateSlots.count <= limit,
+                       immediateSlots.insert(slot).inserted, immediateSlots.count > limit {
+                        warnings.append(.startCapacity(profile: shift.profile))
+                    }
                     add(request, key: slot, route: route)
                     if row.fire > (retainThrough ?? window.start) { accepted += 1 }
                     return accepted >= limit
@@ -457,7 +540,9 @@ enum ModuleReminders {
                     try schedule.intervals(rule, shift: shift, window: window, accept: submit)
                     continue
                 }
-                var start = window.start
+                // Only the newly committed zero-offset rule may include its
+                // exact anchor. Other rules keep their strict future window.
+                var start = immediate ? shift.start.addingTimeInterval(-1) : window.start
                 while start < window.end, accepted < limit {
                     let count = limit - accepted
                     let batch = try WorkspaceReminder.project(rule, shift: shift, now: start,

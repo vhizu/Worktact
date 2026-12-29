@@ -11,7 +11,7 @@ struct PayCorrectionDetails: View {
                 PayReviewLine("Расчёт на момент") { PayEventText(instant: review.asOf, zone: zone) }
             }
             PayReviewLine("Причина исправления") { Text(verbatim: review.draft.reason) }
-            LabeledContent("Проверено периодов по валютам", value: String(review.impacts.count))
+            MonoValueLine("Проверено периодов по валютам", value: String(review.impacts.count))
             Text("Показаны прошедшие периоды, открытый период и будущие периоды с операциями. Разные календари могут охватывать одни и те же смены. Суммы между ними не складываются.")
                 .font(Mono.detail)
             ForEach(review.impacts) { impact in
@@ -20,8 +20,8 @@ struct PayCorrectionDetails: View {
         }
         Section("Подтверждение исправления") {
             if review.hasConflicts {
-                MonoWarning("В прежних правилах пересекались несовместимые надбавки. Неопределённые суммы оставлены без значения.")
-                Toggle("Проверены периоды с конфликтом надбавок", isOn: $consent.unavailableTotals)
+                MonoWarning("Из-за прежних правил часть сумм не удалось рассчитать. Неизвестные суммы оставлены без значения.")
+                Toggle("Проверены периоды с ошибками расчёта", isOn: $consent.unavailableTotals)
                     .accessibilityIdentifier("pay.correction.overlap")
             }
             if review.ongoing {
@@ -65,7 +65,7 @@ private struct PayCorrectionPeriodView: View {
                 }
             }
             if impact.adjustments > 0 {
-                LabeledContent("Разовые корректировки", value: String(impact.adjustments))
+                MonoValueLine("Разовые корректировки", value: String(impact.adjustments))
             }
         } label: {
             VStack(alignment: .leading, spacing: Mono.Space.small) {
@@ -120,8 +120,9 @@ private struct PayCorrectionPeriodView: View {
                         if let zone = TimeZone(identifier: version.zone) {
                             PayEventText(instant: version.effective, zone: zone)
                         }
+                        let labels = version.componentLabels
                         ForEach(estimate.lines, id: \.id) { line in
-                            PayLineDetail(version: version, line: line)
+                            PayLineDetail(version: version, line: line, labels: labels)
                         }
                     }
                 }
@@ -134,12 +135,18 @@ struct PayOverlapNotice: View {
     let conflict: PayProjection.Conflict
     var body: some View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
-            if conflict.forecast {
+            if conflict.negativeBasis {
+                if conflict.forecast {
+                    MonoWarning("В прогнозе удержания превысили начисления. Процент от отрицательного остатка не рассчитывается.")
+                } else {
+                    MonoWarning("Удержания превысили начисления. Процент от отрицательного остатка не рассчитывается.")
+                }
+            } else if conflict.forecast {
                 MonoWarning("В прогнозе пересекаются несовместимые доплаты.")
             } else {
                 MonoWarning("Надбавки пересекаются. Сумма за отработанное время не определена.")
             }
-            ForEach(Array(conflict.labels.enumerated()), id: \.offset) { _, label in
+            ForEach(Array(conflict.titles.enumerated()), id: \.offset) { _, label in
                 Text(verbatim: label).font(Mono.action).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -154,23 +161,23 @@ struct PayCorrectionPriorInput: View {
             switch input {
             case .units(let code, let actual, let remaining):
                 Text(verbatim: code).font(Mono.action)
-                LabeledContent("Единицы", value: String(actual.count))
-                if let remaining { LabeledContent("Осталось по плану", value: String(remaining.count)) }
+                MonoValueLine("Единицы", value: String(actual.count))
+                if let remaining { MonoValueLine("Осталось по плану", value: String(remaining.count)) }
             case .quantity(let code, let actual, let remaining):
                 Text(verbatim: code).font(Mono.action)
-                LabeledContent("Выработка", value: actual.decimal.description)
-                if let remaining { LabeledContent("Осталось по плану", value: remaining.decimal.description) }
+                MonoValueLine("Выработка", value: actual.decimal.description)
+                if let remaining { MonoValueLine("Осталось по плану", value: remaining.decimal.description) }
             case .share(let measure, let actual, let projected, let target):
                 Text(PayDraftBasis(.proportion(measure)).editorTitle)
                 if case let .custom(code) = measure { Text(verbatim: code) }
                 let time = measure == .actualMilliseconds || measure == .plannedMilliseconds
                 let title: LocalizedStringKey = time ? "Доля времени в миллисекундах" : "Доля"
-                LabeledContent(title, value: actual.decimal.description + " / " + target.decimal.description)
-                if let projected { LabeledContent("Прогноз", value: projected.decimal.description) }
+                MonoValueLine(title, value: actual.decimal.description + " / " + target.decimal.description)
+                if let projected { MonoValueLine("Прогноз", value: projected.decimal.description) }
             case .eligible(let mark, let spans):
-                if case let .custom(code) = mark { Text(verbatim: code) }
+                if case let .custom(code) = mark { Text("Код условия — \(code)") }
                 if mark == .overtime { Text("Сверхурочные") }
-                LabeledContent("Интервалы доплаты", value: String(spans.count))
+                MonoValueLine("Интервалы доплаты", value: String(spans.count))
             case .afterPaidMilliseconds(let value):
                 PayReviewLine("Порог сверхурочных") {
                     Text(Duration.milliseconds(value),

@@ -10,7 +10,8 @@ actor LocalReminders {
 
     private var latest: Inputs?
     private var applying = false
-    private var waiting: [CheckedContinuation<Bool, Never>] = []
+    private typealias Delivery = ModuleReminderDelta.Delivery
+    private var waiting: [CheckedContinuation<Delivery, Never>] = []
 
     /// Invoke only from a deliberate user action in the permission UI.
     static func request() async throws -> Bool {
@@ -49,7 +50,7 @@ actor LocalReminders {
 
     /// Always supply a complete, committed snapshot for every active profile.
     /// Concurrent edits coalesce. Each waiter learns the final application status.
-    func apply(_ requests: [TrackingReminder], modules: [ModuleReminderRequest]) async -> Bool {
+    func apply(_ requests: [TrackingReminder], modules: [ModuleReminderRequest]) async -> ModuleReminderDelta.Delivery {
         await enqueue(.complete(requests, modules))
     }
 
@@ -57,15 +58,24 @@ actor LocalReminders {
         _ = await enqueue(.unavailable(state))
     }
 
-    private func enqueue(_ input: Inputs) async -> Bool {
+    private func enqueue(_ input: Inputs) async -> Delivery {
         latest = input
         if applying { return await withCheckedContinuation { waiting.append($0) } }
         applying = true
-        var issue = false
+        var issue = Delivery()
         while let current = latest {
             latest = nil
-            do { issue = try await Self.update(current) }
-            catch { issue = true }
+            do {
+                let update = try await Self.update(current)
+                issue.retry = update.retry
+                issue.missedStart = issue.missedStart || update.missedStart
+            } catch {
+                issue.retry = true
+                if case let .complete(_, modules) = current,
+                   modules.contains(where: { $0.immediate && !$0.retainOnly }) {
+                    issue.missedStart = true
+                }
+            }
         }
         applying = false
         let complete = waiting
@@ -74,7 +84,7 @@ actor LocalReminders {
         return issue
     }
 
-    private static func update(_ input: Inputs) async throws -> Bool {
+    private static func update(_ input: Inputs) async throws -> Delivery {
         let center = UNUserNotificationCenter.current()
         guard case .complete(let tracking, let modules) = input else {
             if case .unavailable(let state) = input {
@@ -82,18 +92,18 @@ actor LocalReminders {
                 let remove = try ModuleReminderDelta.disabled(in: state, pending: pending)
                 if !remove.isEmpty { center.removePendingNotificationRequests(withIdentifiers: Array(remove)) }
             }
-            return true
+            return Delivery(retry: true)
         }
         let permitted = await allowed()
         let pending = await inventory()
         let delta = try ModuleReminderDelta(tracking: tracking, modules: modules, pending: pending,
                                             allowed: permitted, now: Date())
         if !delta.remove.isEmpty { center.removePendingNotificationRequests(withIdentifiers: Array(delta.remove)) }
-        var failed = delta.blocked
+        var report = delta.delivery
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         for value in delta.replace {
-            guard value.fire > Date() else {
+            guard value.immediate || value.fire > Date() else {
                 center.removePendingNotificationRequests(withIdentifiers: [value.id])
                 continue
             }
@@ -101,17 +111,23 @@ actor LocalReminders {
             content.title = "Worktact"
             content.body = body(value.message)
             if value.sound { content.sound = .default }
-            let parts = calendar.dateComponents([.calendar,.timeZone,.year,.month,.day,.hour,.minute,.second], from: value.fire)
-            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            // A manual start has already committed. Scheduling a calendar
+            // trigger for the elapsed second would silently lose this action.
+            let trigger: UNCalendarNotificationTrigger?
+            if value.immediate { trigger = nil }
+            else {
+                let parts = calendar.dateComponents([.calendar,.timeZone,.year,.month,.day,.hour,.minute,.second], from: value.fire)
+                trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            }
             let request = UNNotificationRequest(identifier: value.id, content: content, trigger: trigger)
             do { try await center.add(request) }
             catch {
                 // A failed same-ID replacement must not leave an obsolete schedule active.
                 center.removePendingNotificationRequests(withIdentifiers: [value.id])
-                failed = true
+                report.failed(value)
             }
         }
-        return failed
+        return report
     }
 
     private static func body(_ message: ModuleReminderDelta.Message) -> String {

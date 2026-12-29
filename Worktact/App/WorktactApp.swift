@@ -55,6 +55,11 @@ struct RootView: View {
             ProfileEditor(profile: profile, revision: session.state.revision)
         }
         .modifier(BackupActions(session: session))
+        .alert("Смена началась", isPresented: $session.startReminderNotice) {
+            Button("Закрыть", role: .cancel) {}
+        } message: {
+            Text("Некоторые напоминания о начале смены могли не сработать. Пропущенные напоминания не будут отправлены позже.")
+        }
         .alert("Ошибка", isPresented: Binding(get: { session.loaded && session.failure != nil },
                                               set: { if !$0 { session.failure = nil } })) {
             Button("Закрыть", role: .cancel) { session.failure = nil }

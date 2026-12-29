@@ -71,7 +71,8 @@ struct PayStatement: Sendable {
 
     init(book: PayBook, bucket: PayBucket, name: String, source: PayWorkSource,
          labels: [PayWorkSource.Origin: String], asOf: Date) throws {
-        let value = try PayProjection(book: book, bucket: bucket, source: source, asOf: asOf)
+        let value = try PayProjection(book: book, bucket: bucket, source: source, asOf: asOf,
+                                      reportingNegativeBasis: true)
         guard let calendar = book.calendars.first(where: { $0.id == bucket.calendar }) else {
             throw PayBook.Issue.unknownPeriod
         }

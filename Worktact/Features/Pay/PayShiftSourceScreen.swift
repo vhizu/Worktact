@@ -177,8 +177,9 @@ private struct PayShiftDetail: View {
             Text("Здесь показаны суммы по всем сменам этой версии за период. Оклад и другие суммы за период не распределяются по сменам.")
                 .font(Mono.detail)
             DisclosureGroup("Состав начислений") {
+                let labels = version.componentLabels
                 ForEach(component.estimate.lines, id: \.id) { line in
-                    PayLineDetail(version: version, line: line)
+                    PayLineDetail(version: version, line: line, labels: labels)
                 }
             }
             PayAmountRow("Начислено до удержаний", component.estimate.gross)

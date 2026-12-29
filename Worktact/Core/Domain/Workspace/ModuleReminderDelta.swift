@@ -30,13 +30,25 @@ struct ModuleReminderDelta: Equatable, Sendable {
         let fire: Date
         let sound: Bool
         let message: Message
+        var immediate = false
 
-        var pending: Pending { Pending(id: id, fire: fire, sound: sound) }
+        var pending: Pending { Pending(id: id, fire: immediate ? nil : fire, sound: sound) }
     }
 
     let remove: Set<String>
     let replace: [Request]
-    let blocked: Bool
+    struct Delivery: Equatable, Sendable {
+        var retry = false
+        var missedStart = false
+
+        mutating func failed(_ request: Request) {
+            if request.immediate { missedStart = true }
+            else { retry = true }
+        }
+    }
+
+    let delivery: Delivery
+    var blocked: Bool { delivery.retry || delivery.missedStart }
 
     /// A failed read is not an empty schedule. Only revoke module requests
     /// that are impossible under the last committed profile settings.
@@ -92,23 +104,49 @@ struct ModuleReminderDelta: Equatable, Sendable {
         }
         var other = [String: Request]()
         var retained = [String: ModuleReminderRequest]()
-        for item in modules where item.fire <= now && item.tap.fire > now {
+        for item in modules where !item.immediate && item.fire <= now && item.tap.fire > now {
             guard let queued = old[item.id], queued.fire == item.tap.fire, queued.sound == item.sound,
                   queued.contentCurrent else { continue }
             if let prior = retained[item.deliverySlot],
                prior.fire < item.fire || (prior.fire == item.fire && prior.id <= item.id) { continue }
             retained[item.deliverySlot] = item
         }
-        for item in modules where item.tap.fire > now {
+        let immediateSlots = Set(modules.lazy.filter(\.immediate).map(\.deliverySlot))
+        for item in modules where item.immediate || item.tap.fire > now {
             guard let message = Message(id: item.id), ModuleReminderRequest.owns(item.id) else {
                 throw TrackingError.invalid
+            }
+            if item.immediate {
+                guard item.fire <= now, message == .workspace else { throw TrackingError.invalid }
+                if retained[item.deliverySlot] != nil { continue }
+                if let id = item.coincidentIDs.first(where: { id in
+                    guard let queued = old[id] else { return false }
+                    return queued.contentCurrent && queued.sound == item.sound &&
+                        (queued.fire == nil || queued.fire == item.systemSecond)
+                }), let queued = old[id] {
+                    other[id] = Request(id: id, fire: item.systemSecond, sound: item.sound,
+                                        message: message, immediate: queued.fire == nil)
+                    continue
+                }
+                if item.retainOnly { continue }
+                // A matching automatic start can already be en route. Do
+                // not replace a valid pending trigger with a second alert.
+                if let queued = old[item.id], queued.contentCurrent, queued.sound == item.sound,
+                   queued.fire == nil || queued.fire == item.systemSecond {
+                    other[item.id] = Request(id: item.id, fire: item.systemSecond, sound: item.sound,
+                                             message: message, immediate: queued.fire == nil)
+                } else {
+                    other[item.id] = Request(id: item.id, fire: item.systemSecond, sound: item.sound,
+                                             message: message, immediate: true)
+                }
+                continue
             }
             let row = Request(id: item.id, fire: item.tap.fire, sound: item.sound, message: message)
             // No catch-up alerts. A valid queued action also covers another
             // rule resolving to the same target in the same system second.
             if item.fire <= now {
                 guard retained[item.deliverySlot]?.id == item.id, old[item.id] == row.pending else { continue }
-            } else if retained[item.deliverySlot] != nil { continue }
+            } else if retained[item.deliverySlot] != nil || immediateSlots.contains(item.deliverySlot) { continue }
             if let former = other.updateValue(row, forKey: row.id), former != row { throw TrackingError.duplicate }
         }
         let selected = (clocks + Array(other.values)).sorted {
@@ -120,6 +158,10 @@ struct ModuleReminderDelta: Equatable, Sendable {
         }.prefix(room)
         remove = Set(old.keys).subtracting(selected.map(\.id))
         replace = Array(selected).filter { old[$0.id] != $0.pending }
-        blocked = !allowed && (!clockRequests.isEmpty || !other.isEmpty)
+        let included = Set(selected.map(\.id))
+        delivery = Delivery(
+            retry: !allowed && (!clockRequests.isEmpty || other.values.contains { !$0.immediate }),
+            missedStart: other.values.contains { $0.immediate && !included.contains($0.id) }
+        )
     }
 }

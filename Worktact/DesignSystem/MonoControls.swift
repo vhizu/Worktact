@@ -1,6 +1,34 @@
 import SwiftUI
 import UIKit
 
+/// Critical values use the primary foreground even when a Form would
+/// render secondary content in a lighter gray. Retain the native adaptive
+/// label and value layout, including its accessibility relationship.
+struct MonoValueLine<Content: View>: View {
+    private let label: LocalizedStringKey
+    private let content: Content
+
+    init(_ label: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.label = label
+        self.content = content()
+    }
+
+    init(_ label: LocalizedStringKey, value: String) where Content == Text {
+        self.label = label
+        content = Text(verbatim: value)
+    }
+
+    var body: some View {
+        LabeledContent(label) {
+            content
+                .monospacedDigit()
+                .foregroundStyle(Mono.ink)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// Give the title the full row width when a leading symbol would break
 /// a single word across multiple lines in an accessibility size.
 struct MonoActionLabelStyle: LabelStyle {

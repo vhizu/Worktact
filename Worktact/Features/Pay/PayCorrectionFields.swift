@@ -7,19 +7,16 @@ struct PayCorrectionFields: View {
     @State private var specialDate: Date?
 
     var body: some View {
+        let labels = draft.recipe.componentLabels
         if draft.target == nil { firstStart }
         Section("Основная оплата") {
             if draft.target == nil {
-                Picker("Валюта", selection: $draft.recipe.currency) {
-                    Text("Не выбрана").tag("")
-                    ForEach(Set(Locale.commonISOCurrencyCodes + [draft.recipe.currency]).filter { !$0.isEmpty }.sorted(),
-                            id: \.self) { code in Text(verbatim: code).tag(code) }
-                }.pickerStyle(.navigationLink)
+                PayCurrencyLink(currency: $draft.recipe.currency)
             } else {
-                LabeledContent("Валюта", value: draft.recipe.currency)
+                MonoValueLine("Валюта", value: draft.recipe.currency)
             }
             PayComponentList(rows: $draft.recipe.bases, group: .base, currency: draft.recipe.currency,
-                             hours: draft.recipe.hours, scroll: scroll)
+                             hours: draft.recipe.hours, labels: labels, scroll: scroll)
             if draft.recipe.bases.isEmpty {
                 MonoWarning(PayDraftIssue.system.message)
             } else if draft.recipe.bases.count > 1 {
@@ -30,9 +27,9 @@ struct PayCorrectionFields: View {
             PayRoundingSection(scroll: scroll, mode: $draft.recipe.rounding, scale: $draft.recipe.scale)
             Section("Надбавки") {
                 PayComponentList(rows: $draft.recipe.additions, group: .addition, currency: draft.recipe.currency,
-                                 hours: draft.recipe.hours, scroll: scroll)
+                                 hours: draft.recipe.hours, labels: labels, scroll: scroll)
             }
-            if draft.recipe.premiums.count > 1 { PayOverlapFields(draft: $draft.recipe) }
+            if draft.recipe.premiums.count > 1 { PayOverlapFields(draft: $draft.recipe, labels: labels) }
             if draft.recipe.requiresNight {
                 Section("Границы ночи") {
                     PayEditorField("Начало ночи", text: $draft.recipe.nightStart).keyboardType(.numbersAndPunctuation)
@@ -48,7 +45,7 @@ struct PayCorrectionFields: View {
             if draft.recipe.requiresSpecialDays || !draft.recipe.specialDays.isEmpty { specialDays }
             Section("Удержания") {
                 PayComponentList(rows: $draft.recipe.deductions, group: .deduction, currency: draft.recipe.currency,
-                                 hours: draft.recipe.hours, scroll: scroll)
+                                 hours: draft.recipe.hours, labels: labels, scroll: scroll)
             }
         }
     }

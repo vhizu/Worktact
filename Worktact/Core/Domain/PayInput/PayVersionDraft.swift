@@ -42,9 +42,10 @@ struct PayVersionDraft: Equatable, Sendable {
         guard let source else { return }
         if replacingFuture { effective = source.effective }
         let rules = source.rules
+        let names = Dictionary(source.labels.map { ($0.component, $0.text) }, uniquingKeysWith: { first, _ in first })
         func named(_ row: PayComponentDraft) -> PayComponentDraft {
             var result = row
-            result.name = source.labels.first { $0.component == row.id }?.text ?? ""
+            result.name = names[row.id] ?? ""
             return result
         }
         bases = rules.bases.map(PayComponentDraft.init).map(named)
@@ -144,7 +145,66 @@ struct PayVersionDraft: Equatable, Sendable {
     }
 }
 
+/// Display only. The persisted labels and the IDs used for calculation stay unchanged.
+struct PayComponentLabels: Sendable {
+    private(set) var rows = [UUID: PayComponentDraft]()
+    private(set) var names = [UUID: String]()
+    private(set) var titles = [UUID: String]()
+    private(set) var rates = [UUID: String]()
+    private(set) var hourlySources = [UUID: String]()
+    let hourlyIDs: Set<UUID>
+    let numbered: Bool
+
+    init(_ draft: PayVersionDraft) {
+        func key(_ text: String) -> String {
+            text.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+        }
+        // Number the whole recipe on a collision so a literal numbered
+        // name cannot impersonate a generated one. Priority is independent.
+        let optional = draft.additions + draft.deductions
+        let active = draft.bases + optional.filter(\.enabled)
+        hourlyIDs = Set(draft.hours.map(\.id))
+        numbered = Set(active.map { key($0.name) }).count < active.count
+        var used = Set<String>()
+        // Disabled rows are not saved. Their presence must not change the
+        // references in the preview or a subsequently reopened version.
+        for (index, row) in (active + optional.filter { !$0.enabled }).enumerated() {
+            var name = row.name
+            if numbered || used.contains(key(name)) {
+                var position = index + 1
+                repeat {
+                    name = "№ " + String(position) + " · " + row.name
+                    position += 1
+                } while used.contains(key(name))
+            }
+            used.insert(key(name))
+            let value = (try? PayComponentDraft.number(row.amount).decimal.description) ?? row.amount
+            let unit = row.kind.isPercent ? "%" : draft.currency
+            let rate = value.isEmpty ? name : [name, value + (unit.isEmpty ? "" : " " + unit)].joined(separator: " · ")
+            rows[row.id] = row
+            names[row.id] = name
+            rates[row.id] = rate
+            titles[row.id] = name == row.name ? name : rate
+        }
+        for row in draft.additions where row.kind == .premiumPercent {
+            if let id = row.source, hourlyIDs.contains(id) { hourlySources[row.id] = rates[id] }
+        }
+    }
+}
+
+extension PayVersionDraft {
+    var componentLabels: PayComponentLabels { PayComponentLabels(self) }
+    var componentTitles: [UUID: String] { componentLabels.titles }
+}
+
 extension PayTimeline.Version {
+    var componentLabels: PayComponentLabels {
+        PayVersionDraft(zone: zone, currencyCode: nil, source: self, now: effective).componentLabels
+    }
+
+    var componentTitles: [UUID: String] { componentLabels.titles }
+
     /// A disposable, single-version timeline, never the caller's history.
     func editorTimeline() throws -> PayTimeline {
         var timeline = PayTimeline(profile: UUID())

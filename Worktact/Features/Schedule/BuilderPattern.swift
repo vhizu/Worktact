@@ -106,7 +106,7 @@ struct BuilderPattern: View {
                     }
                 } label: {
                     LabeledContent("Назначенные даты") {
-                        Text(model.schedule.manual.count, format: .number)
+                        Text(model.schedule.manual.count, format: .number).foregroundStyle(Mono.ink)
                         Image(systemName: "chevron.up.chevron.down")
                     }
                     .frame(minHeight: Mono.minimumTarget)
@@ -170,7 +170,7 @@ struct BuilderPattern: View {
             }
         } header: {
             if cycle {
-                LabeledContent("Дней в цикле") { Text(values.count, format: .number) }
+                MonoValueLine("Дней в цикле") { Text(values.count, format: .number) }
             } else {
                 Text("Дни недели")
             }

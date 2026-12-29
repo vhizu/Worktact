@@ -109,6 +109,45 @@ private extension PayFutureReview {
 }
 
 struct PayFutureTests {
+    @Test func negativeRemainingPercentInForecastCannotBeAuthorizedByAnUnrelatedPaidSample() async throws {
+        let fixture = try FutureFixture(credit: .end)
+        let page = try fixture.page()
+        var draft = PayVersionDraft(zone: "UTC", currencyCode: "RUB", source: nil, now: fixture.now)
+        var base = PayComponentDraft(.hourly)
+        base.name = "Time"
+        base.amount = "350"
+        var fixed = PayComponentDraft(.fixed)
+        fixed.name = "Fixed"
+        fixed.amount = "50"
+        fixed.basis = .full
+        var percent = PayComponentDraft(.percent)
+        percent.name = "Percent"
+        percent.amount = "10"
+        percent.basis = .remaining
+        draft.bases = [base]
+        draft.deductions = [fixed, percent]
+        draft.rounding = .nearestEven
+        draft.scale = 2
+        draft.confirmed = true
+        let proposal = try draft.version(forSaveAt: fixture.now)
+        let sample = try PayCheckSample(start: proposal.effective).evaluate(proposal)
+        #expect(try sample.estimate.net == cash("3735"))
+        do {
+            _ = try await PayFutureReview.adding(proposal, to: page, read: fixture.reader)
+            Issue.record("An unpriced percentage passed the forecast review")
+        } catch let conflict as PayFutureReview.PremiumConflict {
+            let issue = try #require(conflict.issues.first)
+            #expect(issue.version == proposal.id && issue.forecast)
+            #expect(issue.error == .negativeBasis(percent.id))
+            #expect(issue.labels == ["Percent"])
+        }
+        #expect(page.book.timeline.active.isEmpty)
+        draft.deductions[1].basis = .gross
+        let corrected = try draft.version(forSaveAt: fixture.now)
+        let accepted = try await PayFutureReview.adding(corrected, to: page, read: fixture.reader)
+        _ = try await accepted.checkedEvent(page: page, current: corrected, read: fixture.reader)
+    }
+
     @Test func reusingComponentIDsCannotHideANewForecastConflict() async throws {
         var f = try FutureFixture()
         f.now = hour(8)

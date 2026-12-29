@@ -16,8 +16,10 @@ final class FinanceLanguageUITests: XCTestCase {
     @MainActor
     func testUnavailableForecastKeepsItsLocalizedStatusInBothLanguages() throws {
         continueAfterFailure = false
-        let app = XCUIApplication()
         for english in [false, true] {
+            // Use a new proxy as well as a new store when changing the
+            // language. Never reuse an element from the previous launch.
+            let app = XCUIApplication()
             try openPayHome(app, restarting: false, production: true, english: english)
             let ui = FinanceFlow(app: app, test: self)
             ui.checkMissingForecast(english: english)
@@ -221,6 +223,13 @@ final class FinanceFixedUITests: XCTestCase {
         ui.enter("2,5", label: "Выработка", up: true)
         ui.money("pay.estimate.net", "125.00")
         ui.capture("financePiece")
+        ui.tapButton("Тот же пример по исходным правилам")
+        ui.findLabel("Только для сравнения с исходными правилами")
+        ui.enter("3", label: "Число разных оплачиваемых единиц — Только для сравнения с исходными правилами — Shift")
+        ui.money("pay.original.net", "1050.00")
+        ui.capture("financeComparison")
+        ui.money("pay.estimate.net", "125.00", up: true)
+        ui.tapButton("Тот же пример по исходным правилам")
         ui.confirmVersion()
         ui.commit(events: 2)
 
@@ -675,7 +684,9 @@ private final class FinanceFlow {
 
     func cancelReportExport(_ title: String, line: UInt = #line) {
         let saveNames = ["Сохранить", "Save"]
-        let save = app.buttons.matching(NSPredicate(format: "label IN %@", saveNames as NSArray)).firstMatch
+        let saveCommand = NSPredicate(format: "label IN %@", saveNames as NSArray)
+        let saves = app.buttons.matching(saveCommand)
+        let save = saves.firstMatch
         XCTAssertFalse(save.exists, "check-report-picker", line: line)
         tap("pay.export", line: line)
         let format = app.buttons[title].firstMatch
@@ -686,6 +697,17 @@ private final class FinanceFlow {
             return
         }
         XCTAssertFalse(item("pay.export.cancel").exists, line: line)
+        guard saves.count == 1 else {
+            XCTFail("check-report-ambiguous", line: line)
+            return
+        }
+        func verifyDismissal() {
+            XCTAssertTrue(save.waitForNonExistence(timeout: 12), "check-report-dismissed", line: line)
+            let export = item("pay.export")
+            XCTAssertTrue(export.wait(for: \.isEnabled, toEqual: true, timeout: 12), line: line)
+            XCTAssertTrue(export.wait(for: \.isHittable, toEqual: true, timeout: 12), line: line)
+            XCTAssertFalse(app.alerts["Не удалось сохранить отчёт"].exists, line: line)
+        }
 
         // The system exporter can expose a close icon or a text button.
         // Never tap Save, a filename, an unlabelled icon or a coordinate.
@@ -714,17 +736,31 @@ private final class FinanceFlow {
                 }
                 if let dismiss = choices.first {
                     dismiss.tap()
-                    XCTAssertTrue(save.waitForNonExistence(timeout: 12), "check-report-dismissed", line: line)
-                    let export = item("pay.export")
-                    XCTAssertTrue(export.wait(for: \.isEnabled, toEqual: true, timeout: 12), line: line)
-                    XCTAssertTrue(export.wait(for: \.isHittable, toEqual: true, timeout: 12), line: line)
-                    XCTAssertFalse(app.alerts["Не удалось сохранить отчёт"].exists, line: line)
+                    verifyDismissal()
                     return
                 }
             }
             RunLoop.current.run(until: Date.now.addingTimeInterval(0.25))
         } while Date.now < deadline
-        XCTFail(reason, line: line)
+        // Some document pickers have no labelled cancel control. Only
+        // perform a sheet dismissal on the unique navigation bar containing
+        // the known Save command. No taps, document rows or screen coordinates.
+        guard reason == "check-report-missing", saves.count == 1,
+              let frame = try? save.snapshot().frame, !frame.isEmpty, bounds.contains(frame) else {
+            XCTFail(reason, line: line)
+            return
+        }
+        let bars = app.navigationBars.allElementsBoundByIndex.filter { bar in
+            guard let f = try? bar.snapshot().frame, f.intersects(frame), f.midY < bounds.midY else { return false }
+            return bar.buttons.matching(saveCommand).count == 1
+        }
+        guard bars.count == 1, let panel = bars.first else {
+            XCTFail(bars.isEmpty ? "check-report-bar" : "check-report-ambiguous", line: line)
+            return
+        }
+        print("Worktact step FinanceUITests.swift:\(#line)")
+        panel.swipeDown(velocity: .fast)
+        verifyDismissal()
     }
 
     func cancelReplacement() {

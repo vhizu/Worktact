@@ -8,6 +8,72 @@ struct ModuleReminderStoreTests {
         func now() -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
     }
 
+    @Test func liveStartSchedulesOneImmediateTaskWithoutCatchUpAfterReplayOrRelaunch() async throws {
+        for seconds in [0.0, 0.25] {
+            let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let owner = WorkProfile(name: "Example", zone: "UTC")
+            let other = WorkProfile(name: "Example", zone: "UTC")
+            let clock = Fixed(seconds: seconds)
+            let source = LocalRepository(root: root, clock: clock)
+            _ = try await source.open()
+            var state = try await source.commit(.save(owner), revision: 0)
+            state = try await source.commit(.save(other), revision: state.revision)
+            state = try await source.commit(.configure(.init(modules: [.workspace])), revision: state.revision)
+            let form = try FormTemplate(profileID: owner.id, schema: .init(
+                title: "Task", fields: [.init(label: "Flag", kind: .flag)]))
+            var snapshot = try await source.saveWorkspace(.form(previous: nil, value: form), owner: owner.id,
+                                                           generation: state.revision, staged: [:]).snapshot
+            for minutes in ["0", "1"] {
+                var rule = WorkspaceReminderDraft(previous: nil, zone: .gmt, now: clock.now())
+                rule.target = .form
+                rule.form = form.id
+                rule.duration = minutes
+                let change = try rule.change(in: snapshot)
+                snapshot = try await source.saveWorkspace(change, owner: owner.id,
+                                                           generation: snapshot.generation, staged: [:]).snapshot
+            }
+            let original = try await source.refreshTracking()
+            let policy = try #require(original.snapshot.policies[owner.id])
+            var options = policy.reminders
+            options.modules = .init(tasks: true)
+            let ready = try await source.perform(.init(policy: policy, operation: .settings(policy.breaks, options)),
+                                                  revision: original.state.revision)
+            let next = try #require(ready.snapshot.policies[owner.id])
+            let command = TrackingCommand(policy: next, operation: .start(plan: nil, at: nil, until: nil))
+            let active = try await source.perform(command, revision: ready.state.revision)
+            let shift = try #require(active.startedShift)
+            let alerts = try await source.reminderPlan(active, respondingTo: nil).batch.requests
+            let delta = try ModuleReminderDelta(tracking: [], modules: alerts, pending: [], allowed: true, now: clock.now())
+            #expect(delta.replace.map(\.immediate) == [true, false])
+            #expect(delta.replace.map { $0.fire.timeIntervalSinceReferenceDate } ==
+                    [seconds.rounded(.up), (seconds + 60).rounded(.up)])
+            let alert = try #require(alerts.first { $0.immediate })
+            let destination = ModuleReminderRoute.form(profile: owner.id, template: form.id, shift: shift)
+            let tap = try await source.reminderPlan(active, respondingTo: alert.tap)
+            #expect(tap.route == destination && tap.batch.requests.allSatisfy { !$0.immediate })
+            let repeated = try await source.perform(command, revision: ready.state.revision)
+            #expect(repeated.startedShift == nil)
+            let replay = try await source.reminderPlan(repeated, respondingTo: nil)
+            #expect(replay.batch.requests.allSatisfy { !$0.immediate })
+            let refreshed = try await source.refreshTracking()
+            #expect(refreshed.startedShift == nil)
+            let restarted = LocalRepository(root: root, clock: Fixed(seconds: 90))
+            _ = try await restarted.open()
+            let latest = try await restarted.refreshTracking()
+            let delivered = ModuleReminderTap(id: alert.id, fire: Fixed(seconds: 2).now(), immediate: true)
+            let response = try await restarted.reminderPlan(latest, respondingTo: delivered)
+            #expect(response.route == destination && response.batch.requests.isEmpty)
+            let current = try #require(latest.snapshot.policies[owner.id])
+            let backdated = TrackingCommand(policy: current, operation: .start(plan: nil, at: clock.now(), until: nil),
+                                            conflictsAccepted: true)
+            let history = try await restarted.perform(backdated, revision: latest.state.revision)
+            #expect(history.startedShift == nil)
+            let after = try await restarted.reminderPlan(history, respondingTo: nil)
+            #expect(after.batch.requests.isEmpty)
+        }
+    }
+
     @Test func matchingShiftEndsWithinOneSystemSecondKeepIndependentActions() async throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

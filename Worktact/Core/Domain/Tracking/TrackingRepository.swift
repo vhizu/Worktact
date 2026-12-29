@@ -24,6 +24,9 @@ struct TrackingResult: Sendable {
     var checklistDeadline: Date?
     var checklistIssue = false
     var checklistClockWarning = false
+    /// Present only on the result of a newly committed, live manual start.
+    /// Refresh, import and command replay must never reinstate this signal.
+    var startedShift: UUID?
 }
 
 protocol TrackingRepository: Sendable {

@@ -76,6 +76,7 @@ struct PayRulesEditor: View {
 
     private func editor(_ scroll: ScrollViewProxy) -> some View {
         let version = try? draft.version()
+        let labels = draft.componentLabels
         let request = version.map { PayCheckRequest(version: $0, sample: sample) }
         let ready = !changedExternally && request != nil && outcome?.request == request && outcome?.blocksSave == false
             && draft.confirmed && draft.isFuture(.now)
@@ -112,18 +113,18 @@ struct PayRulesEditor: View {
                     }
                 }
             }
-            mainPay(scroll)
+            mainPay(scroll, labels: labels)
             if draft.combined || !draft.bases.isEmpty {
                 PayRoundingSection(scroll: scroll, mode: $draft.rounding, scale: $draft.scale)
                 Section("Надбавки") {
                     PayComponentList(rows: $draft.additions, group: .addition,
-                                     currency: draft.currency, hours: draft.hours, scroll: scroll)
+                                     currency: draft.currency, hours: draft.hours, labels: labels, scroll: scroll)
                 }
-                if draft.premiums.count > 1 { PayOverlapFields(draft: $draft) }
+                if draft.premiums.count > 1 { PayOverlapFields(draft: $draft, labels: labels) }
                 conditions
                 Section("Удержания") {
                     PayComponentList(rows: $draft.deductions, group: .deduction,
-                                     currency: draft.currency, hours: draft.hours, scroll: scroll)
+                                     currency: draft.currency, hours: draft.hours, labels: labels, scroll: scroll)
                 }
                 Section {
                     Text("К сумме основных начислений добавляются надбавки сверху вниз.")
@@ -247,7 +248,7 @@ struct PayRulesEditor: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    private func mainPay(_ scroll: ScrollViewProxy) -> some View {
+    private func mainPay(_ scroll: ScrollViewProxy, labels: PayComponentLabels) -> some View {
         Section("Основная оплата") {
             Menu {
                 ForEach(PayDraftKind.bases, id: \.self) { kind in
@@ -258,6 +259,9 @@ struct PayRulesEditor: View {
                 LabeledContent("Система оплаты") {
                     HStack {
                         Text(systemTitle)
+                            .foregroundStyle(Mono.ink)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
                         Image(systemName: "chevron.up.chevron.down").accessibilityHidden(true)
                     }
                 }
@@ -276,23 +280,20 @@ struct PayRulesEditor: View {
             } message: { _ in
                 Text("Введённые основные суммы будут удалены из черновика. Проверьте связанные надбавки.")
             }
-            Picker("Валюта", selection: $draft.currency) {
-                Text("Не выбрана").tag("")
-                ForEach(Set(Locale.commonISOCurrencyCodes + [draft.currency]).filter { !$0.isEmpty }.sorted(),
-                        id: \.self) { code in Text(verbatim: code).tag(code) }
-            }
-            .pickerStyle(.navigationLink)
+            PayCurrencyLink(currency: $draft.currency)
             .onChange(of: draft.currency) { draft.currencyConfirmed = false }
             if draft.currencyChanged {
                 MonoWarning("Суммы не конвертируются. Проверьте ставки в новой валюте.")
                 Toggle("Подтверждаю суммы в новой валюте", isOn: $draft.currencyConfirmed)
             }
             if draft.combined {
-                PayComponentList(rows: $draft.bases, group: .base, currency: draft.currency, hours: draft.hours, scroll: scroll)
+                PayComponentList(rows: $draft.bases, group: .base, currency: draft.currency,
+                                 hours: draft.hours, labels: labels, scroll: scroll)
                 if draft.bases.count < 2 { MonoWarning(PayDraftIssue.combined.message) }
             } else {
                 ForEach($draft.bases) { $row in
-                    PayComponentFields(row: $row, group: .base, currency: draft.currency, hours: draft.hours, scroll: scroll)
+                    PayComponentFields(row: $row, group: .base, currency: draft.currency,
+                                       hours: draft.hours, labels: labels, scroll: scroll)
                 }
             }
         }
@@ -371,6 +372,8 @@ struct PayRulesEditor: View {
             if let source = initialSource {
                 LabeledContent("Исходная версия") {
                     Text(source.effective, format: .dateTime.day().month().year().hour().minute())
+                        .foregroundStyle(Mono.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             DatePicker("Начало действия", selection: $draft.effective)
@@ -394,7 +397,9 @@ struct PayRulesEditor: View {
                 if let comparison, comparison.version == version {
                     PayAdditionReport(comparison: comparison, zone: zone)
                 } else if let comparisonIssue {
-                    MonoWarning(comparisonIssue)
+                    if !forecastConflicts.contains(where: \.negativeBasis) {
+                        MonoWarning(comparisonIssue)
+                    }
                     ForEach(Array(forecastConflicts.enumerated()), id: \.offset) { _, conflict in
                         PayOverlapNotice(conflict: conflict)
                     }

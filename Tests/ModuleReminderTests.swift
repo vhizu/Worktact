@@ -104,6 +104,93 @@ struct ModuleReminderTests {
                                     options: enabled ? [owner: all] : [:])
     }
 
+    @Test func onlyLiveStartsCanPresentZeroOffsetRulesAndReopenTheirOriginalOwner() throws {
+        let template = try form()
+        let task = try list(automatic: true)
+        let first = rule(.form(template.id), .afterStart(seconds: 0))
+        let duplicate = rule(first.destination, first.timing)
+        let later = rule(.form(template.id), .afterStart(seconds: 60))
+        let checklist = rule(.checklist(task.id), first.timing)
+        let source = try snapshot(forms: [template], lists: [task], rules: [first, duplicate, checklist, later])
+        let began = clock(0.25)
+        let running = try shift(at: began)
+        let other = try shift(at: began)
+        let initial = try tracking(began, [other, running])
+        let live = try state()
+        func requests(_ current: TrackingSnapshot, _ options: ModuleReminderOptions, _ value: FoundationState,
+                      _ id: UUID?) throws -> [ModuleReminderRequest] {
+            try ModuleReminders.project(state: value, tracking: current, workspaces: [owner: source], books: [:],
+                                        options: [owner: options], until: clock(600), purpose: .scheduling,
+                                        startedShift: id).requests
+        }
+        let started = try requests(initial, all, live, running.id)
+        let alerts = started.filter(\.immediate)
+        // The second shift contributes three elapsed candidates for
+        // comparison with the system queue. None may create a new alert.
+        let elapsed = started.filter { !$0.immediate && $0.fire <= began }
+        #expect(alerts.count == 2 && elapsed.count == 3 && started.count == 7)
+        func identifier(_ shift: ActualShift, _ rule: WorkspaceReminder.Rule) -> String {
+            let target = rule.destination == first.destination ? "form." + template.id.uuidString : "list." + task.id.uuidString
+            let prefix = ModuleReminderRequest.workPrefix + owner.uuidString + "." + shift.id.uuidString + "."
+            return prefix + rule.id.uuidString + "." + target + ".start"
+        }
+        #expect(Set(elapsed.map(\.id)) == Set([first, duplicate, checklist].map { identifier(other, $0) }))
+        let chosen = first.id.uuidString < duplicate.id.uuidString ? first : duplicate
+        let expected = Set([identifier(running, chosen), identifier(running, checklist)])
+        #expect(Set(alerts.map(\.id)) == expected)
+        #expect(started.filter { $0.fire == clock(60.25) }.count == 2)
+        #expect(alerts.allSatisfy { $0.fire == began && $0.sound && !$0.id.contains(template.current.schema.title) })
+        #expect(try requests(initial, all, live, nil).allSatisfy { !$0.immediate })
+        #expect(try requests(tracking(clock(60), [running]), all, live, running.id).allSatisfy { !$0.immediate })
+        #expect(try requests(initial, .init(), live, running.id).isEmpty)
+        #expect(try requests(initial, all, state([]), running.id).isEmpty)
+        #expect(try requests(initial, .init(tasks: true), live, running.id).filter(\.immediate).count == 1)
+        let delta = try ModuleReminderDelta(tracking: [], modules: started, pending: [], allowed: true, now: clock(2))
+        #expect(delta.replace.filter(\.immediate).count == 2 && delta.replace.count == 4)
+        #expect(Set(delta.replace.filter(\.immediate).map(\.id)) == expected)
+        let future = delta.replace.filter { !$0.immediate }
+        #expect(future.count == 2 && future.allSatisfy { $0.fire == clock(61) })
+        #expect(Set(future.map(\.id)) == Set([running, other].map { identifier($0, later) }))
+        #expect(Set(delta.replace.map(\.id)).isDisjoint(with: elapsed.map(\.id)))
+        let sameSecond = try ModuleReminderDelta(tracking: [], modules: started, pending: [], allowed: true, now: began)
+        #expect(sameSecond == delta)
+        let denied = try ModuleReminderDelta(tracking: [], modules: started, pending: [], allowed: false, now: clock(2))
+        #expect(denied.blocked && denied.replace.isEmpty)
+        let alreadyQueued = delta.replace.map(\.pending)
+        let held = try ModuleReminderDelta(tracking: [], modules: started, pending: alreadyQueued,
+                                           allowed: true, now: clock(2))
+        #expect(held.replace.isEmpty && held.remove.isEmpty)
+        let full = try ModuleReminderDelta(tracking: [], modules: started, pending: [], allowed: true,
+                                           now: clock(2), capacity: 1)
+        #expect(full.blocked && full.replace.count == 1 && full.replace.first?.immediate == true)
+        #expect(full.delivery.missedStart && !full.delivery.retry)
+        #expect(denied.delivery.missedStart && denied.delivery.retry)
+        #expect(!delta.delivery.missedStart && !delta.delivery.retry)
+        let foreign = (0..<59).map { ModuleReminderDelta.Pending(id: "foreign-\($0)", fire: clock(10), sound: false) }
+        let busy = try ModuleReminderDelta(tracking: [], modules: started, pending: foreign, allowed: true, now: clock(2))
+        #expect(busy.delivery == full.delivery && busy.remove.isEmpty)
+        var report = delta.delivery
+        report.failed(try #require(delta.replace.first { $0.immediate }))
+        #expect(report.missedStart && !report.retry)
+        report.failed(try #require(future.first))
+        #expect(report.missedStart && report.retry)
+        for alert in alerts {
+            let tap = ModuleReminderTap(id: alert.id, fire: clock(1.25), immediate: true)
+            let route = try resolve(tap, source, running)
+            if alert.kind == .task {
+                #expect(route == .form(profile: owner, template: template.id, shift: running.id))
+            } else {
+                #expect(route == .checklist(.init(profile: owner, template: task.id, source: .shift(running.id))))
+            }
+            #expect(try resolve(tap, source, other) == nil)
+            #expect(try resolve(tap, source, running, enabled: false) == nil)
+            #expect(try resolve(tap, snapshot(forms: [template], lists: [task], rules: [later]), running) == nil)
+        }
+        let ordinary = try #require(started.first { $0.id == identifier(running, later) })
+        let invalid = ModuleReminderTap(id: ordinary.id, fire: ordinary.tap.fire, immediate: true)
+        #expect(try resolve(invalid, source, running) == nil)
+    }
+
     @Test func latePermissionRetainsTheExactQueuedRuleEvenWhenEarlierRulesHaveElapsed() throws {
         let form = try form()
         let active = try shift(at: clock(0.25), end: clock(180.75))
@@ -320,6 +407,72 @@ struct ModuleReminderTests {
         let output = try project(workspace, [active], now: window.start, until: window.end)
         #expect(output.requests.map(\.fire) == [window.start.addingTimeInterval(9000)])
         #expect(output.warnings == [.work(profile: owner, origin: .actual(active.id), rule: missing.id, .gap(day))])
+    }
+
+    @Test func atStartCapacityCountsDistinctActionsBeforeTruncation() throws {
+        let forms = try (0...60).map { _ in try form() }
+        let running = try shift()
+        func batch(_ count: Int) throws -> ModuleReminders.Batch {
+            let rules = forms.prefix(count).map { rule(.form($0.id), .afterStart(seconds: 0)) }
+            let duplicate = rule(.form(forms[0].id), .afterStart(seconds: 0))
+            let data = try snapshot(forms: forms, rules: rules + [duplicate])
+            return try ModuleReminders.project(state: state(), tracking: tracking(epoch, [running]),
+                workspaces: [owner: data], books: [:], options: [owner: all], until: clock(3600),
+                purpose: .scheduling, startedShift: running.id)
+        }
+        let full = try batch(60)
+        #expect(full.requests.count == 60 && !full.startOverflow)
+        let limited = try batch(61)
+        #expect(limited.requests.count == 60 && limited.startOverflow)
+        #expect(limited.warnings == [.startCapacity(profile: owner)])
+    }
+
+    @Test func aManualStartAtACivilSlotRespectsOtherShiftsAndQueuedRules() throws {
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let wall = try #require(WallTime(hour: 0, minute: 2))
+        let slot = ChecklistSchedule.Slot(id: UUID(), time: wall)
+        var template = try list(automatic: false)
+        var draft = template.current.schema
+        draft.schedule = ChecklistSchedule(zone: "UTC", first: day, rhythm: .every(days: 1), slots: [slot])
+        try template.publish(draft, basedOn: template.current.id)
+        let atStart = rule(.checklist(template.id), .afterStart(seconds: 0))
+        let daily = rule(atStart.destination, .daily(wall))
+        let form = try form()
+        let source = try snapshot(forms: [form], lists: [template],
+            rules: [atStart, daily, rule(.form(form.id), atStart.timing)])
+        let earlier = try shift(at: clock(25.125))
+        let first = try shift(at: clock(120))
+        let second = try shift(at: clock(120))
+        let later = try shift(at: clock(120.125))
+        func live(_ shift: ActualShift, after prior: ActualShift) throws -> [ModuleReminderRequest] {
+            try ModuleReminders.project(state: state(), tracking: tracking(shift.created, [prior, shift]),
+                workspaces: [owner: source], books: [:], options: [owner: all], until: clock(3600),
+                purpose: .scheduling, startedShift: shift.id).requests
+        }
+        let old = try #require(project(source, [earlier], now: clock(26)).requests.first { $0.fire == clock(120) })
+        let pending = ModuleReminderDelta.Pending(id: old.id, fire: old.fire, sound: old.sound)
+        let incoming = try live(first, after: earlier)
+        let immediate = try #require(incoming.first { $0.immediate && $0.kind == .checklist })
+        #expect(immediate.deliverySlot == old.deliverySlot)
+        let keep = try ModuleReminderDelta(tracking: [], modules: incoming, pending: [pending],
+                                           allowed: true, now: clock(120.25))
+        #expect(keep.remove.isEmpty && keep.replace.count == 1)
+        #expect(keep.replace.allSatisfy { $0.id.contains(form.id.uuidString) })
+        var stale = pending
+        stale.contentCurrent = false
+        let replace = try ModuleReminderDelta(tracking: [], modules: incoming, pending: [stale],
+                                              allowed: true, now: clock(120.25))
+        #expect(replace.remove == [old.id] && replace.replace.contains { $0.id == immediate.id })
+        let shared = try live(second, after: first)
+        let existing = try #require(replace.replace.first { $0.id == immediate.id })
+        for inventory in [[], [existing.pending]] {
+            let again = try ModuleReminderDelta(tracking: [], modules: shared, pending: inventory,
+                                                allowed: true, now: clock(120.5))
+            #expect(again.remove.isEmpty && again.replace.count == 1)
+            #expect(again.replace.first?.id.contains(form.id.uuidString) == true)
+        }
+        let separate = try live(later, after: first).filter(\.immediate)
+        #expect(separate.count == 2 && separate.contains { $0.kind == .checklist && $0.deliverySlot != old.deliverySlot })
     }
 
     @Test func exactSlotsUseScheduleZoneAndDoNotShareShiftCompletion() throws {

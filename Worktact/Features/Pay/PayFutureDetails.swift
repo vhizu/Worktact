@@ -4,28 +4,31 @@ struct PayFutureSummary: View {
     let version: PayTimeline.Version
 
     var body: some View {
+        let draft = PayVersionDraft(zone: version.zone, currencyCode: nil, source: version,
+                                    now: version.effective, replacingFuture: true)
+        let labels = draft.componentLabels
         DisclosureGroup {
-            let draft = PayVersionDraft(zone: version.zone, currencyCode: nil, source: version,
-                                        now: version.effective, replacingFuture: true)
-            components("Основная оплата", draft.bases, draft)
-            components("Надбавки", draft.additions, draft)
-            components("Удержания", draft.deductions, draft)
+            components("Основная оплата", draft.bases, labels)
+            components("Надбавки", draft.additions, labels)
+            components("Удержания", draft.deductions, labels)
         } label: {
             VStack(alignment: .leading, spacing: Mono.Space.tight) {
                 PayEventText(instant: version.effective, zone: TimeZone(identifier: version.zone) ?? .gmt)
                     .font(Mono.action)
                 Text(verbatim: version.zone + " · " + version.rules.currency.code)
                     .font(Mono.detail).foregroundStyle(Mono.muted)
-                Text(verbatim: version.labels.map(\.text).joined(separator: " · "))
+                Text(verbatim: version.labels.map { labels.titles[$0.component] ?? $0.text }.joined(separator: " · "))
             }.fixedSize(horizontal: false, vertical: true)
         }
     }
 
     @ViewBuilder private func components(_ title: LocalizedStringKey, _ rows: [PayComponentDraft],
-                                         _ draft: PayVersionDraft) -> some View {
+                                         _ labels: PayComponentLabels) -> some View {
         if !rows.isEmpty {
             Text(title).font(Mono.action)
-            ForEach(rows) { row in PayComponentSummary(row: row, currency: draft.currency, hours: draft.hours) }
+            ForEach(rows) { row in
+                PayComponentSummary(row: row, currency: version.rules.currency.code, labels: labels)
+            }
         }
     }
 }
@@ -109,7 +112,7 @@ struct PayFuturePeriod: View {
             amounts("После изменения", impact.after, impact.earnedAfter)
             PayAmountRow("Выплачено за период", impact.earnedBefore.paid)
             if impact.adjustments > 0 {
-                LabeledContent("Разовые корректировки", value: String(impact.adjustments))
+                MonoValueLine("Разовые корректировки", value: String(impact.adjustments))
             }
             fields("Данные отменяемой версии", impact.retiredInputs)
             fields("Данные предыдущей версии", impact.predecessorInputs)

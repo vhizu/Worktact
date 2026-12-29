@@ -1,6 +1,91 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Смена началась": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смена началась"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shift started"
+          }
+        }
+      }
+    },
+    "Некоторые напоминания о начале смены могли не сработать. Пропущенные напоминания не будут отправлены позже.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некоторые напоминания о начале смены могли не сработать. Пропущенные напоминания не будут отправлены позже."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some shift start reminders may have been missed. They won't be sent later."
+          }
+        }
+      }
+    },
+    "В прогнозе удержания превысили начисления. Процент от отрицательного остатка не рассчитывается.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В прогнозе удержания превысили начисления. Процент от отрицательного остатка не рассчитывается."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the forecast, deductions exceed gross pay. A percentage cannot be applied to a negative balance."
+          }
+        }
+      }
+    },
+    "Номера правил сохраняются при смене приоритета. Первой применяется верхняя подходящая надбавка.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Номера правил сохраняются при смене приоритета. Первой применяется верхняя подходящая надбавка."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rule numbers stay the same when you change priority. The first matching premium in the list takes precedence."
+          }
+        }
+      }
+    },
+    "Считайте части одной оплачиваемой смены один раз. Одинаковые названия единиц используют общее количество.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Считайте части одной оплачиваемой смены один раз. Одинаковые названия единиц используют общее количество."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Count the parts of a single paid shift only once. Units with the same name share one count."
+          }
+        }
+      }
+    },
     "Удалить из черновика": {
       "extractionState": "manual",
       "localizations": {
@@ -953,36 +1038,36 @@
         }
       }
     },
-    "В прежних правилах пересекались несовместимые надбавки. Неопределённые суммы оставлены без значения.": {
+    "Из-за прежних правил часть сумм не удалось рассчитать. Неизвестные суммы оставлены без значения.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В прежних правилах пересекались несовместимые надбавки. Неопределённые суммы оставлены без значения."
+            "value": "Из-за прежних правил часть сумм не удалось рассчитать. Неизвестные суммы оставлены без значения."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The previous rules had incompatible overlapping premiums. Unavailable amounts are left blank."
+            "value": "The previous rules prevented some amounts from being calculated. Unknown amounts are left blank."
           }
         }
       }
     },
-    "Проверены периоды с конфликтом надбавок": {
+    "Проверены периоды с ошибками расчёта": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверены периоды с конфликтом надбавок"
+            "value": "Проверены периоды с ошибками расчёта"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "I reviewed the periods with conflicting premiums"
+            "value": "I reviewed the periods with calculation issues"
           }
         }
       }
@@ -1004,53 +1089,53 @@
         }
       }
     },
-    "Разобрать конфликты прежних надбавок": {
+    "Проверить ошибки прежних надбавок и удержаний": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Разобрать конфликты прежних надбавок"
+            "value": "Проверить ошибки прежних надбавок и удержаний"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Review conflicts in previous premiums"
+            "value": "Review issues with previous premiums and deductions"
           }
         }
       }
     },
-    "Если сумма раньше не определялась из-за пересечения доплат, вы увидите названия надбавок и новый расчёт. Другие ошибки блокируют исправление.": {
+    "Можно исправить пересечение надбавок или процент от отрицательного остатка. Сравните прежние и новые суммы по каждому периоду.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Если сумма раньше не определялась из-за пересечения доплат, вы увидите названия надбавок и новый расчёт. Другие ошибки блокируют исправление."
+            "value": "Можно исправить пересечение надбавок или процент от отрицательного остатка. Сравните прежние и новые суммы по каждому периоду."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If overlapping premiums prevented a calculation, you will see their names and the new calculation. Other errors block the correction."
+            "value": "You can fix overlapping premiums or a percentage applied to a negative balance. Compare the old and new amounts for each period."
           }
         }
       }
     },
-    "Конфликт надбавок": {
+    "Проверьте правила оплаты": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Конфликт надбавок"
+            "value": "Проверьте правила оплаты"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conflicting premiums"
+            "value": "Review pay rules"
           }
         }
       }
@@ -1072,19 +1157,19 @@
         }
       }
     },
-    "Проверьте условия доплат. Чтобы изменить порядок совмещения, откройте исправление прошлых правил или измените будущую версию.": {
+    "Проверьте надбавки и удержания. Исправьте прошлые правила или измените будущую версию.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверьте условия доплат. Чтобы изменить порядок совмещения, откройте исправление прошлых правил или измените будущую версию."
+            "value": "Проверьте надбавки и удержания. Исправьте прошлые правила или измените будущую версию."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check the premium conditions. To change how they combine, open historical corrections or edit the future version."
+            "value": "Check premiums and deductions. Correct earlier rules or edit the future version."
           }
         }
       }
@@ -24549,19 +24634,70 @@
         }
       }
     },
-    "Пустое поле означает отсутствие данных. Для сравнения могут потребоваться единицы прежней версии.": {
+    "Код валюты": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пустое поле означает отсутствие данных. Для сравнения могут потребоваться единицы прежней версии."
+            "value": "Код валюты"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blank fields mean missing data. The comparison may also need units from the previous version."
+            "value": "Currency code"
+          }
+        }
+      }
+    },
+    "Только для сравнения с исходными правилами": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только для сравнения с исходными правилами"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only for comparison with the original rules"
+          }
+        }
+      }
+    },
+    "Пустое поле означает отсутствие данных.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустое поле означает отсутствие данных."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A blank field means data is missing."
+          }
+        }
+      }
+    },
+    "Совпадающие единицы используются в обоих расчётах.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Совпадающие единицы используются в обоих расчётах."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching units are used in both calculations."
           }
         }
       }
@@ -25246,19 +25382,19 @@
         }
       }
     },
-    "Части смены с одинаковым идентификатором оплачиваются один раз. Для отдельной оплаты нужны разные единицы.": {
+    "Укажите количество вручную. Если смена оплачивается целиком, посчитайте все её части как одну единицу. Приложение не объединяет части автоматически.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Части смены с одинаковым идентификатором оплачиваются один раз. Для отдельной оплаты нужны разные единицы."
+            "value": "Укажите количество вручную. Если смена оплачивается целиком, посчитайте все её части как одну единицу. Приложение не объединяет части автоматически."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shift parts with the same ID are paid once. Use distinct units to pay them separately."
+            "value": "Enter the count manually. If the shift is paid as a whole, count all its parts as one unit. The app does not group parts automatically."
           }
         }
       }

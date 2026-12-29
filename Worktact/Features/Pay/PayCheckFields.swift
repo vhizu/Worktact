@@ -2,10 +2,15 @@ import SwiftUI
 
 private struct PayWindowFields: View {
     @Binding var window: PayCheckWindow
+    var context: Text?
+
+    private func spoken(_ title: LocalizedStringKey) -> Text {
+        context.map { Text("\(Text(title)) — \($0)") } ?? Text(title)
+    }
 
     var body: some View {
-        DatePicker("Начало", selection: $window.start)
-        DatePicker("Окончание", selection: $window.end)
+        DatePicker("Начало", selection: $window.start).accessibilityLabel(spoken("Начало"))
+        DatePicker("Окончание", selection: $window.end).accessibilityLabel(spoken("Окончание"))
         if window.interval == nil { MonoWarning("Окончание должно быть позже начала.") }
     }
 }
@@ -13,7 +18,6 @@ private struct PayWindowFields: View {
 struct PayCheckFields: View {
     @Environment(\.timeZone) private var zone
     @Binding var sample: PayCheckSample
-    let keys: [PayCheckField]
     @State private var expanded = false
 
     private var overnight: PayCheckWindow? {
@@ -110,8 +114,48 @@ struct PayCheckFields: View {
                 Text("Период примера совпадает с интервалом работы.").font(Mono.detail)
             }
         }
+    }
+}
+
+struct PayCheckEntries: View {
+    @Binding var sample: PayCheckSample
+    let keys: [PayCheckField]
+    let original: Bool
+
+    private func context(_ key: PayCheckField) -> Text? {
+        let name: Text
+        switch key {
+        case .units(let code):
+            guard original || keys.contains(where: {
+                if case .units = $0 { return $0 != key }
+                return false
+            }) else { return nil }
+            name = Text(verbatim: code)
+        case .quantity(let code):
+            guard original || keys.contains(where: {
+                if case .quantity = $0 { return $0 != key }
+                return false
+            }) else { return nil }
+            name = Text(verbatim: code)
+        case .share(.custom(let code)):
+            name = Text("\(Text("Своя доля периода")) — \(Text(verbatim: code))")
+        case .eligibility(.custom(let code)):
+            name = Text("Код условия — \(code)")
+        case .share(let basis):
+            name = Text(PayDraftBasis(.proportion(basis)).editorTitle)
+        case .eligibility:
+            name = Text("Сверхурочные")
+        }
+        if original {
+            let scope = Text("Только для сравнения с исходными правилами")
+            return Text("\(scope) — \(name)")
+        }
+        return name
+    }
+
+    var body: some View {
         ForEach(keys, id: \.self) { key in
-            PayCheckValueFields(key: key, value: Binding(
+            PayCheckValueFields(key: key, context: context(key), value: Binding(
                 get: { sample.values[key] ?? PayCheckValue(window: sample.work) },
                 set: { sample.values[key] = $0 }
             ))
@@ -121,6 +165,7 @@ struct PayCheckFields: View {
 
 private struct PayCheckValueFields: View {
     let key: PayCheckField
+    let context: Text?
     @Binding var value: PayCheckValue
 
     var body: some View {
@@ -128,19 +173,20 @@ private struct PayCheckValueFields: View {
             switch key {
             case .units(let name):
                 Text(verbatim: name).font(Mono.action)
-                PayEditorField("Число разных оплачиваемых единиц", text: $value.first).keyboardType(.numberPad)
+                PayEditorField("Число разных оплачиваемых единиц", text: $value.first, context: context).keyboardType(.numberPad)
+                Text("Считайте части одной оплачиваемой смены один раз. Одинаковые названия единиц используют общее количество.").font(Mono.detail)
             case .quantity(let name):
                 Text(verbatim: name).font(Mono.action)
-                PayEditorField("Выработка", text: $value.first).keyboardType(.decimalPad)
+                PayEditorField("Выработка", text: $value.first, context: context).keyboardType(.decimalPad)
             case .share(let measure):
                 Text(PayDraftBasis(.proportion(measure)).editorTitle).font(Mono.action)
                 if case let .custom(name) = measure { Text(verbatim: name) }
-                PayEditorField(key.isHours ? "Часть периода в часах" : "Часть периода", text: $value.first)
+                PayEditorField(key.isHours ? "Часть периода в часах" : "Часть периода", text: $value.first, context: context)
                     .keyboardType(.decimalPad)
-                PayEditorField(key.isHours ? "Норма часов" : "Норма за период", text: $value.second)
+                PayEditorField(key.isHours ? "Норма часов" : "Норма за период", text: $value.second, context: context)
                     .keyboardType(.decimalPad)
             case .eligibility(let mark):
-                if case let .custom(code) = mark { Text(verbatim: code).font(Mono.action) }
+                if case let .custom(code) = mark { Text("Код условия — \(code)").font(Mono.action) }
                 if mark == .overtime { Text("Сверхурочные").font(Mono.action) }
                 Picker("Подходящее время", selection: $value.extent) {
                     Text("Выберите").tag(PayCheckValue.Extent?.none)
@@ -148,7 +194,8 @@ private struct PayCheckValueFields: View {
                     Text("Весь интервал").tag(Optional(PayCheckValue.Extent.entire))
                     Text("Часть интервала").tag(Optional(PayCheckValue.Extent.part))
                 }
-                if value.extent == .part { PayWindowFields(window: $value.window) }
+                .accessibilityLabel(context.map { Text("\(Text("Подходящее время")) — \($0)") } ?? Text("Подходящее время"))
+                if value.extent == .part { PayWindowFields(window: $value.window, context: context) }
             }
         }
     }

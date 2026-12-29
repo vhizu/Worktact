@@ -131,10 +131,10 @@ struct BuilderSample: View {
             let spans = sample.map(\.interval)
             let total = IntervalSet(spans).seconds
             VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                LabeledContent("Рабочее время") {
+                MonoValueLine("Рабочее время") {
                     BuilderHours(seconds: total).font(Mono.figure)
                 }
-                LabeledContent("Пример на дату") { BuilderDateLabel(day: day) }
+                MonoValueLine("Пример на дату") { BuilderDateLabel(day: day) }
                     .font(Mono.detail)
                     .foregroundStyle(Mono.muted)
                 if spans.reduce(0, { $0 + $1.seconds }) > total {

@@ -8,6 +8,7 @@ final class Session {
     private(set) var storeIdentity = UUID()
     private(set) var tracking: TrackingSnapshot?
     private(set) var reminderIssue = false
+    var startReminderNotice = false
     private let reminders = LocalReminders()
     private(set) var state: FoundationState
     private(set) var loaded = false
@@ -93,7 +94,8 @@ final class Session {
         }
     }
 
-    private func adopt(_ result: TrackingResult) {
+    @discardableResult
+    private func adopt(_ result: TrackingResult) -> Task<Void, Never> {
         state = result.state
         tracking = result.snapshot
         let version = UUID()
@@ -102,19 +104,30 @@ final class Session {
         checklistRefresh = result.checklistDeadline
         checklistIssue = result.checklistIssue
         checklistClockWarning = result.checklistClockWarning
-        Task {
+        return Task {
             do {
                 let plan = try await repository.reminderPlan(result, respondingTo: nil)
                 guard version == reminderVersion, state.revision == result.state.revision else { return }
                 let requests = plan.batch.requests
                 reminderWarnings = plan.batch.warnings
                 let upcoming = result.snapshot.reminders.map(\.fire).min()
-                moduleRefresh = [requests.first?.tap.fire, upcoming].compactMap { $0 }.min()
+                let next = requests.first { !$0.immediate }?.tap.fire
+                moduleRefresh = [next, upcoming].compactMap { $0 }.min()
                 let issue = await reminders.apply(result.snapshot.reminders, modules: requests)
-                if version == reminderVersion { reminderIssue = issue }
+                if version == reminderVersion {
+                    reminderIssue = issue.retry
+                    if plan.batch.startOverflow || issue.missedStart { startReminderNotice = true }
+                }
             } catch {
                 guard version == reminderVersion, state.revision == result.state.revision else { return }
                 reminderIssue = true
+                if result.state.preferences.modules.contains(.workspace),
+                   let shift = result.startedShift,
+                   let owner = result.snapshot.shifts.first(where: { $0.id == shift })?.profile,
+                   let options = result.snapshot.policies[owner]?.reminders.modules,
+                   options.tasks || options.checklists {
+                    startReminderNotice = true
+                }
                 await reminders.revokeDisabled(in: state)
             }
         }
@@ -137,8 +150,11 @@ final class Session {
         defer { busy = false }
         let command = TrackingCommand(policy: policy, operation: operation, conflictsAccepted: acceptingConflicts)
         do {
-            adopt(try await tracker.perform(command, revision: state.revision))
+            let result = try await tracker.perform(command, revision: state.revision)
+            let delivery = adopt(result)
             successfulWrites += 1
+            // A newer projection must not replace the one-time start alert.
+            if result.startedShift != nil { await delivery.value }
         } catch {
             if let latest = try? await tracker.refreshTracking() { adopt(latest) }
             throw error

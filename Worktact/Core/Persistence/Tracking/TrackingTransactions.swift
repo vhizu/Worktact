@@ -75,7 +75,15 @@ extension TrackingWriter {
             try result.validate()
             try db.execute(sql: "UPDATE configuration SET revision=? WHERE id=1", arguments: [result.revision])
         }
-        return try TrackingResult(state: result, snapshot: snapshot())
+        var output = try TrackingResult(state: result, snapshot: snapshot())
+        if performed, let command, case .start(_, nil, _) = command.operation,
+           state.preferences.modules.contains(.workspace) {
+            guard let event = try TrackingJournal.prior(command.id, in: db),
+                  event.profile == command.profile, event.category == .actual, event.reason == .manual,
+                  let id = UUID(uuidString: event.target) else { throw StoreFailure.damaged }
+            output.startedShift = id
+        }
+        return output
     }
 
     func proposal(_ edit: ScheduleEdit, policy expected: TrackingPolicy) throws -> ScheduleProposal {

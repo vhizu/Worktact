@@ -87,7 +87,7 @@ struct BuilderTypeEditor: View {
                         BuilderPeriodLabel(period: value)
                             .accessibilityIdentifier("builder.type.range.\(index)")
                         if let end = sample?.adding(days: value.endDayOffset) {
-                            LabeledContent("Дата окончания") { BuilderDateLabel(day: end) }
+                            MonoValueLine("Дата окончания") { BuilderDateLabel(day: end) }
                         } else {
                             MonoNotice(.error, "Дата окончания за пределами календаря.")
                         }

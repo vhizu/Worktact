@@ -83,6 +83,7 @@ struct PayBreakdownCSV {
             case .base: type = "base"; unit = .text(rules.currency.code)
             case .gross: type = "gross"; unit = .text(rules.currency.code)
             case .remaining: type = "remaining"; unit = .text(rules.currency.code)
+            case .negativeBasis: type = "negative_basis"; unit = .text(rules.currency.code)
             }
             return [.text(type), .empty, .empty, unit]
         }

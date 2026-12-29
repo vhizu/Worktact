@@ -124,6 +124,67 @@ struct PayReviewLine<Content: View>: View {
     }
 }
 
+struct PayCurrencyLink: View {
+    @Binding var currency: String
+
+    private var value: Text {
+        currency.isEmpty ? Text("Не выбрана") : Text(verbatim: currency)
+    }
+
+    var body: some View {
+        NavigationLink {
+            PayCurrencyList(currency: $currency)
+        } label: {
+            LabeledContent("Валюта") {
+                value.foregroundStyle(Mono.ink)
+            }
+            .frame(minHeight: Mono.minimumTarget)
+        }
+        .accessibilityLabel("Валюта")
+        .accessibilityValue(value)
+        .accessibilityIdentifier("pay.currency")
+    }
+}
+
+private struct PayCurrencyList: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var currency: String
+    @State private var query = ""
+
+    private var codes: [String] {
+        let search = query.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        return Set(Locale.commonISOCurrencyCodes + [currency, ""]).filter {
+            search.isEmpty || $0.contains(search)
+        }.sorted()
+    }
+
+    var body: some View {
+        List(codes, id: \.self) { code in
+            Button {
+                currency = code
+                dismiss()
+            } label: {
+                HStack {
+                    if code.isEmpty { Text("Не выбрана") }
+                    else { Text(verbatim: code) }
+                    Spacer()
+                    if currency == code { Image(systemName: "checkmark").accessibilityHidden(true) }
+                }
+                .foregroundStyle(Mono.ink)
+                .frame(minHeight: Mono.minimumTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(currency == code ? .isSelected : [])
+        }
+        .overlay {
+            if codes.isEmpty { ContentUnavailableView.search(text: query) }
+        }
+        .navigationTitle("Валюта")
+        .searchable(text: $query, prompt: "Код валюты")
+    }
+}
+
 enum PayEntryCopy {
     static var conflict: LocalizedStringKey {
         "Профиль или параметры расчёта изменились. Черновик сохранён на экране. Сверьте данные перед повторным открытием."

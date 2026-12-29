@@ -23,8 +23,13 @@ final class ModuleReminderDelegate: NSObject, UNUserNotificationCenterDelegate {
                                 didReceive response: UNNotificationResponse) async {
         let request = response.notification.request
         guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              ModuleReminderRequest.owns(request.identifier),
-              let trigger = request.trigger as? UNCalendarNotificationTrigger, !trigger.repeats else { return }
+              ModuleReminderRequest.owns(request.identifier) else { return }
+        if request.trigger == nil, request.identifier.hasPrefix(ModuleReminderRequest.workPrefix) {
+            let tap = ModuleReminderTap(id: request.identifier, fire: response.notification.date, immediate: true)
+            await receive(tap)
+            return
+        }
+        guard let trigger = request.trigger as? UNCalendarNotificationTrigger, !trigger.repeats else { return }
         var components = trigger.dateComponents
         components.calendar = Calendar(identifier: .gregorian)
         components.timeZone = .gmt

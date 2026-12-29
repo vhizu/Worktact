@@ -4,7 +4,10 @@ private extension View {
     // Keep the native tab strip in the same appearance as the selected
     // tint even when an inverse card scrolls under the glass.
     func tabSurface(_ scheme: ColorScheme) -> some View {
-        toolbarBackground(Mono.background, for: .tabBar)
+        // Resolve the backing color together with the bar appearance.
+        // A dynamic UIKit background can still be using the previous trait
+        // collection when the system updates the selected tab foreground.
+        toolbarBackground(scheme == .dark ? Color.black : Color.white, for: .tabBar)
             .toolbarBackground(.visible, for: .tabBar)
             .toolbarColorScheme(scheme, for: .tabBar)
     }

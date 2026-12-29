@@ -196,7 +196,7 @@ struct PayPage: Sendable {
             try sample.append(item)
         }
         return try PayProjection(book: sample, bucket: bucket, source: work, asOf: now,
-                                 diagnoseOverlaps: diagnoseOverlaps)
+                                 diagnoseOverlaps: diagnoseOverlaps, reportingNegativeBasis: item == nil)
     }
 
     func report() throws -> PayStatement {

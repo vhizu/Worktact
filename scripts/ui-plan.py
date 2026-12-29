@@ -25,7 +25,7 @@ CLASSES = {
 SCREENS = {
     'foundation': (
         'welcome editor today settings english cards'
-        ' schedule earnings workspace modules dark light'
+        ' schedule earnings workspace modules dark darkRestored light'
         ' system discard exitInvalid exitRestored exitTrial active break finish finishRest finishAgain completed'
         ' summary builder review calendar multiple targetA actionA numberedLiteral numberedChoice numberedRest numberedResumed numberedEntryFirst numberedEntrySecond'
         ' restTarget readyB afterB selected returnedA history'
@@ -65,7 +65,7 @@ SCREENS = {
     ).split(),
     'fixed': (
         'financeFixed financeFixedRestored financeRoundingRestored financeFixedRetained financePieceSelected'
-        ' financePiece financeHoursSelected financeDeductionPaused financeCombined financeDeduction'
+        ' financePiece financeComparison financeHoursSelected financeDeductionPaused financeCombined financeDeduction'
         ' financeVersions'
     ).split(),
     'mixed': (

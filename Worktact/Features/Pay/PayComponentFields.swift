@@ -32,14 +32,16 @@ struct PayEditorField: View {
     @Binding private var text: String
     private let issue: LocalizedStringKey?
     private let inputID: String?
+    private let context: Text?
     @State private var edited = false
 
     init(_ label: LocalizedStringKey, text: Binding<String>, issue: LocalizedStringKey? = nil,
-         inputID: String? = nil) {
+         inputID: String? = nil, context: Text? = nil) {
         self.label = label
         _text = text
         self.issue = issue
         self.inputID = inputID
+        self.context = context
     }
 
     var body: some View {
@@ -61,7 +63,7 @@ struct PayEditorField: View {
                     let field = TextEditor(text: $text)
                         .font(.body)
                         .scrollContentBackground(.hidden)
-                        .accessibilityLabel(Text(label))
+                        .accessibilityLabel(context.map { Text("\(Text(label)) — \($0)") } ?? Text(label))
                     if let inputID { field.accessibilityIdentifier(inputID) }
                     else { field }
                 }
@@ -87,6 +89,7 @@ struct PayComponentFields: View {
     let group: PayLine.Group
     let currency: String
     let hours: [PayComponentDraft]
+    let labels: PayComponentLabels
     let scroll: ScrollViewProxy
 
     static func nameAnchor(_ id: UUID) -> String { "name." + id.uuidString }
@@ -145,7 +148,7 @@ struct PayComponentFields: View {
                         Text("Ставка удалена").tag(Optional(source))
                     }
                     ForEach(hours) { hour in
-                        Text(verbatim: hour.name + " · " + hour.amount + " " + currency).tag(Optional(hour.id))
+                        Text(verbatim: labels.rates[hour.id] ?? hour.name).tag(Optional(hour.id))
                     }
                 }
                     .accessibilityIdentifier("pay.component.source")
@@ -197,7 +200,7 @@ struct PayComponentFields: View {
                 Text("Количество вводится отдельно. Одинаковые названия используют одно количество.")
             }
             if row.basis == .perUnit {
-                Text("Части смены с одинаковым идентификатором оплачиваются один раз. Для отдельной оплаты нужны разные единицы.")
+                Text("Укажите количество вручную. Если смена оплачивается целиком, посчитайте все её части как одну единицу. Приложение не объединяет части автоматически.")
             } else if row.basis == .full {
                 Text("Сумма начисляется один раз за расчётный период, независимо от числа смен.")
             } else if let basis = row.basis, PayDraftBasis.period.contains(basis) {
@@ -214,11 +217,11 @@ struct PayComponentFields: View {
 struct PayComponentSummary: View {
     let row: PayComponentDraft
     let currency: String
-    let hours: [PayComponentDraft]
+    let labels: PayComponentLabels
 
     var body: some View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
-            if row.name.hasPayLabel { Text(verbatim: row.name).font(Mono.action) }
+            if row.name.hasPayLabel { Text(verbatim: labels.names[row.id] ?? row.name).font(Mono.action) }
             Text(row.kind.editorTitle)
             if !row.amount.isEmpty {
                 Text(verbatim: row.amount + (row.kind.isPercent ? "%" : " " + currency)).monospacedDigit()
@@ -231,12 +234,15 @@ struct PayComponentSummary: View {
                     if row.night { Text("Ночные часы") }
                     if row.overtime { Text("Сверхурочные") }
                     if row.special { Text("Особые дни") }
-                    ForEach(row.codes) { code in Text(verbatim: code.text) }
+                    ForEach(row.codes) { code in Text("Код условия — \(code.text)") }
                 }
-                if let hour = hours.first(where: { $0.id == row.source }) { Text(verbatim: hour.name) }
+                if let rate = labels.hourlySources[row.id] {
+                    Text("Часовая ставка")
+                    Text(verbatim: rate).monospacedDigit()
+                }
             }
             if !row.enabled { Label("Выключено", systemImage: "pause.circle") }
-            else if (try? row.validate(hourly: Set(hours.map(\.id)))) == nil {
+            else if (try? row.validate(hourly: labels.hourlyIDs)) == nil {
                 Label("Заполните правило", systemImage: "exclamationmark.circle")
             } else {
                 Label("Включено", systemImage: "checkmark.circle")

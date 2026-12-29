@@ -14,7 +14,7 @@ base = Path('out') / (name + '-attachments')
 out = Path('out/evidence')
 out.mkdir(exist_ok=True)
 screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings',
-           'workspace', 'modules', 'dark', 'light', 'system', 'discard',
+           'workspace', 'modules', 'dark', 'darkRestored', 'light', 'system', 'discard',
            'exitInvalid', 'exitRestored', 'exitTrial', 'active', 'break', 'finish', 'finishRest', 'finishAgain', 'completed', 'summary', 'builder', 'review', 'calendar',
            'multiple', 'targetA', 'actionA', 'numberedLiteral', 'numberedChoice', 'numberedRest', 'numberedResumed', 'numberedEntryFirst', 'numberedEntrySecond', 'restTarget', 'readyB', 'afterB', 'selected', 'returnedA', 'history', 'correction',
            'custom', 'split', 'splitRemove', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
@@ -23,7 +23,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'todayHourlyShift', 'todayShiftScope', 'todayIncomeShown', 'todayIncomeHidden', 'todayIncomePrivateRestart', 'todayIncomeRestored',
            'backupWarningEN', 'backupWarningRU',
            'payUnavailableEN', 'payUnavailableRU', 'financeOrderGuidance', 'financePeriodGuidance',
-           'financeNight', 'financeUnpaid', 'financeDiscard', 'financeFixed', 'financePiece', 'financeCombined',
+           'financeNight', 'financeUnpaid', 'financeDiscard', 'financeFixed', 'financePiece', 'financeComparison', 'financeCombined',
            'financeDeduction', 'financeVersions', 'financeConflict', 'financeResolved', 'financePeriod',
            'financeConflictNames', 'financeConflictReason', 'financeDeductionPaused',
            'financeConflictConfirmed', 'financeRuleBefore', 'financeRulePaused', 'financeRuleResumed',

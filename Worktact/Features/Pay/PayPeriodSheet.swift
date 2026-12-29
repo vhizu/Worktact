@@ -71,8 +71,8 @@ struct PayPeriodSheet: View {
                 if !TimeZone.supportsWorkIdentifier(draft.zone) { MonoWarning(PayPostingIssue.zone.message) }
                 if let old = initialSource, old.zone != initialProfileZone {
                     MonoWarning("Часовой пояс работы изменился. Проверьте новые даты и время напоминаний.")
-                    LabeledContent("Предыдущий часовой пояс", value: old.zone)
-                    LabeledContent("Часовой пояс профиля", value: initialProfileZone)
+                    MonoValueLine("Предыдущий часовой пояс", value: old.zone)
+                    MonoValueLine("Часовой пояс профиля", value: initialProfileZone)
                     Toggle("Создать новую версию в часовом поясе профиля", isOn: Binding(
                         get: { draft.zone == initialProfileZone },
                         set: { draft.zone = $0 ? initialProfileZone : old.zone }
@@ -253,14 +253,14 @@ struct PayScheduleHistory: View {
                                         switch rule.date {
                                         case let .relative(edge, days):
                                             anchor(edge)
-                                            LabeledContent("Смещение в днях", value: String(days))
+                                            MonoValueLine("Смещение в днях", value: String(days))
                                         case let .month(edge, offset, day):
                                             anchor(edge)
-                                            LabeledContent("Смещение в месяцах", value: String(offset))
-                                            LabeledContent("Число месяца", value: String(day))
+                                            MonoValueLine("Смещение в месяцах", value: String(offset))
+                                            MonoValueLine("Число месяца", value: String(day))
                                         }
                                         if let time = rule.reminder {
-                                            LabeledContent("Время напоминания", value: PayVersionDraft.text(time))
+                                            MonoValueLine("Время напоминания", value: PayVersionDraft.text(time))
                                         } else { Text("Без напоминания") }
                                     }
                                 }.font(Mono.detail)

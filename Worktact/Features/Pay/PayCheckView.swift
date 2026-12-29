@@ -12,15 +12,9 @@ struct PayCheckOutcome {
             let result = try await request.result()
             return Self(request: request, result: result, warning: nil, conflicts: [], blocksSave: false)
         } catch {
-            let conflicts: [UUID]
-            let blocks: Bool
-            switch error {
-            case PayError.overlappingPremiums(let ids): conflicts = ids; blocks = true
-            case PayError.negativeBasis, PayError.precisionLimit: conflicts = []; blocks = true
-            default: conflicts = []; blocks = false
-            }
+            let failure = request.failure(error)
             return Self(request: request, result: nil, warning: PayEditorCopy.issue(error),
-                        conflicts: conflicts, blocksSave: blocks)
+                        conflicts: failure.components, blocksSave: failure.blocksSave)
         }
     }
 }
@@ -33,17 +27,18 @@ struct PayCheckView: View {
     @State private var old: PayCheckOutcome?
 
     private var request: PayCheckRequest { PayCheckRequest(version: version, sample: sample) }
-    private var previous: PayCheckRequest? { source.map { PayCheckRequest(version: $0, sample: sample) } }
+    private var previous: PayCheckRequest? {
+        source.map { PayCheckRequest(version: $0, sample: sample, isOriginal: true) }
+    }
 
-    private var keys: [PayCheckField] {
-        let keys = PayCheckField.fields(version.rules)
-        guard let source else { return keys }
-        return keys + PayCheckField.fields(source.rules).filter { !keys.contains($0) }
+    private var inputs: PayCheckInputs {
+        PayCheckInputs(proposed: version.rules, original: source?.rules)
     }
 
     var body: some View {
         let current = request
         let prior = previous
+        let fields = inputs
         Section("Проверочный расчёт") {
             Text("Только пример. Каждая версия применяется ко всему примеру без учёта даты вступления в силу. Записи не создаются.")
                 .font(Mono.detail)
@@ -57,10 +52,13 @@ struct PayCheckView: View {
                     .foregroundStyle(Mono.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            PayCheckFields(sample: $sample, keys: keys)
-            if !keys.isEmpty {
-                Text("Пустое поле означает отсутствие данных. Для сравнения могут потребоваться единицы прежней версии.")
-                    .font(Mono.detail)
+            PayCheckFields(sample: $sample)
+            PayCheckEntries(sample: $sample, keys: fields.current, original: false)
+            if !fields.current.isEmpty {
+                Text("Пустое поле означает отсутствие данных.").font(Mono.detail)
+                if let source, !Set(fields.current).isDisjoint(with: PayCheckField.fields(source.rules)) {
+                    Text("Совпадающие единицы используются в обоих расчётах.").font(Mono.detail)
+                }
             }
             if let outcome, outcome.request == current {
                 PayCheckSummary(outcome: outcome)
@@ -69,6 +67,12 @@ struct PayCheckView: View {
             }
             if let prior {
                 DisclosureGroup("Тот же пример по исходным правилам") {
+                    if !fields.comparison.isEmpty {
+                        Text("Только для сравнения с исходными правилами")
+                            .font(Mono.action)
+                            .accessibilityAddTraits(.isHeader)
+                        PayCheckEntries(sample: $sample, keys: fields.comparison, original: true)
+                    }
                     if let old, old.request == prior { PayCheckSummary(outcome: old) }
                     else { ProgressView("Проверяем расчёт") }
                 }
@@ -86,20 +90,19 @@ private struct PayCheckSummary: View {
     let outcome: PayCheckOutcome
 
     private var version: PayTimeline.Version { outcome.request.version }
-
-    private func label(_ id: UUID) -> String {
-        version.labels.first(where: { $0.component == id })?.text ?? ""
-    }
+    private var prefix: String { outcome.request.isOriginal ? "pay.original." : "pay.estimate." }
 
     private func money(_ value: PayMoney) -> String {
         PayEditorCopy.money(value, scale: version.rules.rounding.scale)
     }
 
     var body: some View {
+        let labels = version.componentLabels
         if let warning = outcome.warning {
             MonoWarning(warning)
             ForEach(outcome.conflicts, id: \.self) { id in
-                Text(verbatim: label(id)).font(Mono.action)
+                Text(verbatim: labels.titles[id] ?? "").font(Mono.action)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("pay.conflict.component." + id.uuidString)
             }
             if outcome.blocksSave { MonoWarning("Устраните конфликт в примере перед сохранением.") }
@@ -114,17 +117,23 @@ private struct PayCheckSummary: View {
                     MonoWarning("Неполные данные")
                 }
             }.accessibilityElement(children: .combine)
-                .accessibilityIdentifier("pay.estimate.net")
+                .accessibilityIdentifier(prefix + "net")
             LabeledContent("Оплачиваемое время") { duration(result.paidMilliseconds).foregroundStyle(Mono.ink) }
             total("Основная оплата", estimate.base)
-                .accessibilityIdentifier("pay.estimate.base")
-            ForEach(estimate.lines.filter { $0.group == .base }, id: \.id) { line in detail(line) }
-            ForEach(estimate.lines.filter { $0.group == .addition }, id: \.id) { line in detail(line) }
+                .accessibilityIdentifier(prefix + "base")
+            ForEach(estimate.lines.filter { $0.group == .base }, id: \.id) { line in
+                PayLineDetail(version: version, line: line, labels: labels)
+            }
+            ForEach(estimate.lines.filter { $0.group == .addition }, id: \.id) { line in
+                PayLineDetail(version: version, line: line, labels: labels)
+            }
             total("Начислено до удержаний", estimate.gross)
-                .accessibilityIdentifier("pay.estimate.gross")
-            ForEach(estimate.lines.filter { $0.group == .deduction }, id: \.id) { line in detail(line) }
+                .accessibilityIdentifier(prefix + "gross")
+            ForEach(estimate.lines.filter { $0.group == .deduction }, id: \.id) { line in
+                PayLineDetail(version: version, line: line, labels: labels)
+            }
             total("Удержано", estimate.deducted)
-                .accessibilityIdentifier("pay.estimate.deducted")
+                .accessibilityIdentifier(prefix + "deducted")
             Text("Это оценка по вашим правилам. Фактическая выплата может отличаться.")
                 .font(Mono.detail).foregroundStyle(Mono.muted)
         }
@@ -143,10 +152,6 @@ private struct PayCheckSummary: View {
         }.font(Mono.action)
     }
 
-    private func detail(_ line: PayLine) -> some View {
-        PayLineDetail(version: version, line: line)
-    }
-
     private func duration(_ ms: Int64) -> some View {
         Text(Duration.milliseconds(ms), format: .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
     }
@@ -155,10 +160,7 @@ private struct PayCheckSummary: View {
 struct PayLineDetail: View {
     let version: PayTimeline.Version
     let line: PayLine
-
-    private func label(_ id: UUID) -> String {
-        version.labels.first(where: { $0.component == id })?.text ?? ""
-    }
+    let labels: PayComponentLabels
 
     private func money(_ value: PayMoney) -> String {
         PayEditorCopy.money(value, scale: version.rules.rounding.scale)
@@ -171,18 +173,28 @@ struct PayLineDetail: View {
             case .addition: Text("Надбавка")
             case .deduction: Text("Удержание")
             }
-            Text(verbatim: label(line.id)).font(Mono.action)
-            if let row = component(line.id) {
+            Text(verbatim: labels.names[line.id] ?? "").font(Mono.action)
+            if let row = labels.rows[line.id] {
                 Text(row.kind.editorTitle)
+                if row.kind.isPercent {
+                    Text(verbatim: row.amount + " %").monospacedDigit()
+                    if let rate = labels.hourlySources[line.id] {
+                        Text("Часовая ставка")
+                        Text(verbatim: rate).monospacedDigit()
+                    }
+                } else {
+                    Text(row.kind.valueTitle)
+                    Text(verbatim: row.amount + " " + version.rules.currency.code).monospacedDigit()
+                }
                 if let basis = row.basis { Text(basis.editorTitle) }
-                if row.needsUnit { LabeledContent("Единица измерения", value: row.unit) }
+                if row.needsUnit { MonoValueLine("Единица измерения", value: row.unit) }
             }
             switch line.result {
             case .incomplete(let missing):
                 missingText(missing)
             case .calculated(let amount, let factor):
-                Text(verbatim: money(amount)).monospacedDigit()
                 factorText(factor, id: line.id)
+                Text(verbatim: money(amount)).font(Mono.action).monospacedDigit()
             }
         }
         .font(Mono.detail)
@@ -194,16 +206,8 @@ struct PayLineDetail: View {
         Text(Duration.milliseconds(ms), format: .units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
     }
 
-    private func component(_ id: UUID) -> PayComponentDraft? {
-        let rules = version.rules
-        if let base = rules.bases.first(where: { $0.id == id }) { return PayComponentDraft(base) }
-        if let addition = rules.additions.first(where: { $0.id == id }) { return PayComponentDraft(addition) }
-        if let deduction = rules.deductions.first(where: { $0.id == id }) { return PayComponentDraft(deduction) }
-        return nil
-    }
-
     private func shareText(_ share: PayShare, id: UUID) -> String {
-        let row = component(id)
+        let row = labels.rows[id]
         let divisor: Decimal = row?.basis == .actualTime || row?.basis == .plannedTime ? 3_600_000 : 1
         return (share.earned.decimal / divisor).description + " / " + (share.target.decimal / divisor).description
     }
@@ -211,12 +215,12 @@ struct PayLineDetail: View {
     @ViewBuilder private func factorText(_ factor: PayFactor, id: UUID) -> some View {
         switch factor {
         case .milliseconds(let ms): duration(ms)
-        case .units(let count): LabeledContent("Единицы", value: String(count))
+        case .units(let count): MonoValueLine("Единицы", value: String(count))
         case .fullPeriod: Text("Один раз за период")
         case .outsideCredit: Text("Вне даты начисления")
         case .proportion(let share):
-            LabeledContent("Доля", value: shareText(share, id: id))
-        case .quantity(let value): LabeledContent("Выработка", value: value.decimal.description)
+            MonoValueLine("Доля", value: shareText(share, id: id))
+        case .quantity(let value): MonoValueLine("Выработка", value: value.decimal.description)
         case .subtotal(let amount):
             LabeledContent("База расчёта") {
                 Text(verbatim: money(amount)).monospacedDigit().foregroundStyle(Mono.ink)
@@ -228,13 +232,16 @@ struct PayLineDetail: View {
         switch reason {
         case .archiveHistory: Text("Дата архивирования неизвестна")
         case .segments: Text("Не задано рабочее время")
-        case .units(let name): LabeledContent("Не указано количество", value: name)
-        case .quantity(let name): LabeledContent("Не указана выработка", value: name)
+        case .units(let name): MonoValueLine("Не указано количество", value: name)
+        case .quantity(let name): MonoValueLine("Не указана выработка", value: name)
         case .share(let measure):
-            LabeledContent("Не указана доля") { Text(PayDraftBasis(.proportion(measure)).editorTitle) }
+            LabeledContent("Не указана доля") {
+                Text(PayDraftBasis(.proportion(measure)).editorTitle).foregroundStyle(Mono.ink)
+            }
         case .base: Text("Не хватает данных об основной оплате")
         case .gross: Text("Не хватает данных о начислениях")
         case .remaining: Text("Не хватает данных об остатке")
+        case .negativeBasis: Text("Удержания превысили начисления. Процент от отрицательного остатка не рассчитывается.")
         }
     }
 }

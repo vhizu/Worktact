@@ -133,10 +133,10 @@ struct PayCorrectionEditor: View {
     private var verification: some View {
         Section("Проверка последствий") {
             if draft.target != nil {
-                Toggle("Разобрать конфликты прежних надбавок", isOn: $draft.reviewConflicts)
+                Toggle("Проверить ошибки прежних надбавок и удержаний", isOn: $draft.reviewConflicts)
                     .accessibilityIdentifier("pay.correction.diagnose")
                 if draft.reviewConflicts {
-                    Text("Если сумма раньше не определялась из-за пересечения доплат, вы увидите названия надбавок и новый расчёт. Другие ошибки блокируют исправление.")
+                    Text("Можно исправить пересечение надбавок или процент от отрицательного остатка. Сравните прежние и новые суммы по каждому периоду.")
                         .font(Mono.detail)
                 }
             }

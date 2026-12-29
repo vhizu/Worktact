@@ -13,18 +13,20 @@ An ordinary commit or a local invocation runs all tests for each configured size
 
 | Remainder | Group | UI on each size | PNG on each size |
 | --- | --- | ---: | ---: |
-| 0 | foundation | 12 | 64 |
+| 0 | foundation | 12 | 65 |
 | 1 | settlement | 1 | 15 |
 | 2 | rates | 1 | 15 |
 | 3 | journal | 1 | 27 |
 | 4 | fields | 4 | 24 |
 | 5 | future | 1 | 2 |
 | 6 | production | 2 | 12 |
-| 7 | fixed | 1 | 11 |
+| 7 | fixed | 1 | 12 |
 | 8 | mixed | 3 | 25 |
 
-Run 76 on SE finished the payment calendar and future rule scenarios, then reached the 85-minute limit during the production scenario. The three now have separate assignments. The fixed-rate editor and the long journal journey also run separately. The mixed group checks conflicting premiums, entry transfer and inventory. Keep the original device settings, checks, evidence and timeout on each runner.
+Run 76 on SE finished the payment calendar and future rule scenarios, then reached the 85-minute limit during the production scenario. The three now have separate assignments. The fixed-rate editor and the long journal journey also run separately. The mixed group checks conflicting premiums, entry transfer and inventory.
 
-Each Pro group also runs all ordinary and integration methods. These overlap and are counted once for the full batch. Require 604 distinct ordinary methods, all 26 UI methods on each size, zero skips and all 195 named images per size. The foundation group also verifies navigation titles, the warning before exporting a full backup and the unavailable net forecast in Russian and English. Pro uses the light appearance and SE uses the dark appearance at accessibility-large. If more tests or views are added, update the partition checks and this count together.
+In run 107, SE reported all three mixed tests passed before the 85-minute job deadline interrupted Xcode and prevented evidence collection. The deadline remains 85 minutes. A cancellation is incomplete even if every test has logged success. Require every assertion, in-test wait, simulator configuration and attachment on the same candidate. Track build, test and evidence export times separately when diagnosing cancellations.
+
+Each Pro group also runs all ordinary and integration methods. These overlap and are counted once for the full batch. Require 615 distinct ordinary methods, all 26 UI methods on each size, zero skips and all 197 named images per size. The foundation group also verifies the dark appearance immediately after selection and after a cold launch, navigation titles, the warning before exporting a full backup and the unavailable net forecast in Russian and English. Pro uses the light appearance and SE uses the dark appearance at accessibility-large. If more tests or views are added, update the partition checks and this count together.
 
 The program in `scripts/ui-plan.py` maps every class and every expected screenshot to exactly one group. `scripts/test-summary-check.py` and `scripts/evidence-check.py` exercise positive and negative synthetic manifests. Any recorded assertion failure remains a failure. The single retry for a simulator accessibility initialization failure repeats the entire assigned set.

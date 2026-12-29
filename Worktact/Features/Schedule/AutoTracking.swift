@@ -115,8 +115,8 @@ struct AutoTracking: View {
             }
             Text(review.starts.start, format: .dateTime.year().month().day().hour().minute())
             Text(review.starts.end, format: .dateTime.year().month().day().hour().minute())
-            LabeledContent("Пропущено", value: String(review.candidates.count))
-            LabeledContent("По плану", value: workDuration(review.candidates.reduce(0) { $0 + $1.span.seconds }))
+            MonoValueLine("Пропущено", value: String(review.candidates.count))
+            MonoValueLine("По плану", value: workDuration(review.candidates.reduce(0) { $0 + $1.span.seconds }))
             if !review.warnings.isEmpty {
                 MonoWarning("Есть особенности местного времени или изменения без исходной смены. Проверьте график.")
             }
@@ -145,8 +145,8 @@ struct AutoTracking: View {
                 pages(review, selection: selection)
                 Text("Итого за все части").font(.headline)
             }
-            LabeledContent("Выбрано", value: String(selection.count))
-            LabeledContent("Сумма интервалов", value: workDuration(selection.seconds))
+            MonoValueLine("Выбрано", value: String(selection.count))
+            MonoValueLine("Сумма интервалов", value: workDuration(selection.seconds))
         }
     }
 

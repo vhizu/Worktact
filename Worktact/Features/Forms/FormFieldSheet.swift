@@ -10,26 +10,31 @@ struct FormFieldSheet: View {
     @State private var failure: LocalizedStringKey?
     @State private var showingInitial: Bool
     @State private var original: FormFieldDraft
-    private let isNew: Bool
+    private let originalTitle: String?
     private let zone: TimeZone
     private let photos: FormPhotoAccess?
     private let apply: @MainActor (FormField?) -> LocalizedStringKey?
 
     init(
-        field: FormField, isNew: Bool, locale: Locale, zone: TimeZone, photos: FormPhotoAccess?,
+        field: FormField, originalTitle: String?, locale: Locale, zone: TimeZone, photos: FormPhotoAccess?,
         apply: @escaping @MainActor (FormField?) -> LocalizedStringKey?
     ) {
         let initial = FormFieldDraft(field: field, locale: locale)
         _original = State(initialValue: initial)
         _draft = State(initialValue: initial)
         _showingInitial = State(initialValue: field.initial != nil)
-        self.isNew = isNew
+        self.originalTitle = originalTitle
         self.zone = zone
         self.photos = photos
         self.apply = apply
     }
 
-    private var title: LocalizedStringKey { isNew ? "Новое поле" : "Редактор поля" }
+    private var title: LocalizedStringKey { originalTitle == nil ? "Новое поле" : "Редактор поля" }
+
+    private var removalMessage: String {
+        let note = String(localized: "Старые записи сохранят поле. Изменение вступит в силу после сохранения шаблона.")
+        return (originalTitle ?? original.label) + "\n" + note
+    }
 
     var body: some View {
         let issue = draft.issue
@@ -41,6 +46,12 @@ struct FormFieldSheet: View {
             return apply(proposed)
         } content: {
             Section {
+                if let originalTitle {
+                    Text(verbatim: originalTitle).font(Mono.action)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("forms.field.original")
+                }
                 MonoField("Название поля", text: $draft.label, issue: draft != original && issue == .title ? issue?.message : nil,
                           inputID: "forms.field.name")
                 Picker("Тип поля", selection: $draft.control) {
@@ -53,7 +64,7 @@ struct FormFieldSheet: View {
                 .accessibilityIdentifier("forms.field.type")
                 .onChange(of: draft.control) { _, _ in ordering = .inactive }
                 MonoSwitchRow(title: Text("Обязательное поле"), id: "forms.field.required", isOn: $draft.required)
-                if !isNew && draft.control != original.control {
+                if originalTitle != nil && draft.control != original.control {
                     MonoWarning("Тип изменится в новой версии. Прежние записи сохранят исходный тип.")
                 }
             }
@@ -70,24 +81,25 @@ struct FormFieldSheet: View {
                     if let issue, ![.title, .hint].contains(issue) { MonoNotice(.error, issue.message) }
                 }
             }
-            if !isNew {
+            if let originalTitle {
                 Section {
                     Button("Удалить поле", role: .destructive) { deleting = true }
                         .frame(minHeight: Mono.minimumTarget)
+                        .accessibilityValue(Text(verbatim: originalTitle))
                     if let failure { MonoNotice(.error, failure) }
                 }
             }
         }
         .disabled(choosingPhoto != nil)
         .interactiveDismissDisabled(choosingPhoto != nil || draft != original)
-        .confirmationDialog("Удалить поле из черновика?", isPresented: $deleting, titleVisibility: .visible) {
+        .alert("Удалить поле из черновика?", isPresented: $deleting) {
             Button("Удалить из черновика", role: .destructive) {
                 failure = apply(nil)
                 if failure == nil { dismiss() }
             }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Старые записи сохранят поле. Изменение вступит в силу после сохранения шаблона.")
+            Text(verbatim: removalMessage)
         }
         .confirmationDialog(choiceRemovalTitle, isPresented: Binding(
             get: { deletingChoice != nil }, set: { if !$0 { deletingChoice = nil } }

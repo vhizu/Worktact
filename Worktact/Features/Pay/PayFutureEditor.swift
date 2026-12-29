@@ -66,7 +66,10 @@ struct PayFutureContext {
     }
 
     static func message(_ error: any Error) -> LocalizedStringKey {
-        if error is PayFutureReview.PremiumConflict {
+        if let conflict = error as? PayFutureReview.PremiumConflict {
+            if conflict.issues.contains(where: \.negativeBasis) {
+                return "В прогнозе удержания превысили начисления. Процент от отрицательного остатка не рассчитывается."
+            }
             return "Измените условия или порядок совмещения доплат перед сохранением."
         }
         if let issue = error as? PayFutureIssue { return issue.message }
@@ -141,7 +144,9 @@ struct PayFutureVerification: View {
                 .disabled(!ready)
                 .accessibilityIdentifier("pay.future.review")
             }
-            if let failure = check.failure { MonoWarning(failure) }
+            if let failure = check.failure, !check.conflicts.contains(where: \.negativeBasis) {
+                MonoWarning(failure)
+            }
             ForEach(Array(check.conflicts.enumerated()), id: \.offset) { _, conflict in
                 PayOverlapNotice(conflict: conflict)
             }

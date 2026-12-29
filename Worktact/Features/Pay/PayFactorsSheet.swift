@@ -148,7 +148,13 @@ struct PayFactorsSheet: View {
             } catch PayError.overlappingPremiums(let ids) {
                 if draft == current {
                     self.error = "На одни часы претендуют несколько надбавок. Измените условия или порядок совмещения."
-                    conflicts = draft.version.labels.filter { ids.contains($0.component) }.map(\.text)
+                    let titles = draft.version.componentTitles
+                    conflicts = ids.compactMap { titles[$0] }
+                }
+            } catch PayError.negativeBasis(let id) {
+                if draft == current {
+                    self.error = "Удержания превысили начисления. Процент от отрицательного остатка не рассчитывается."
+                    conflicts = [draft.version.componentTitles[id]].compactMap { $0 }
                 }
             } catch {
                 if draft == current { self.error = "Проверьте числа, доли и границы интервалов. Начисления не изменены." }

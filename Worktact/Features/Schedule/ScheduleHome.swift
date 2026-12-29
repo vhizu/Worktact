@@ -330,12 +330,13 @@ struct ScheduleHome: View {
                 if let summary = try? slice.page.summary(profile: item.id, coverage: slice.coverage) {
                     VStack(alignment: .leading, spacing: Mono.Space.small) {
                         Text(verbatim: owner(item.id)).font(.headline)
-                        LabeledContent("Начало смен по плану", value: String(summary.plan.starts))
-                        LabeledContent("По плану", value: workDuration(summary.plan.seconds))
-                        LabeledContent("Отработано", value: summary.displayedWorkSeconds.map(workDuration) ?? "—")
+                        MonoValueLine("Начало смен по плану", value: String(summary.plan.starts))
+                        MonoValueLine("По плану", value: workDuration(summary.plan.seconds))
+                        MonoValueLine("Отработано", value: summary.displayedWorkSeconds.map(workDuration) ?? "—")
                         if !summary.needsCorrection.isEmpty { MonoWarning("Уточните время перерывов") }
                     }
                     NavigationLink("Статистика за период") { WorkStatistics(profile: item) }
+                        .accessibilityValue(Text(verbatim: owner(item.id)))
                 } else { MonoWarning("Проверьте системное время и обновите данные.") }
             }
         }
@@ -355,22 +356,23 @@ private struct CancelVersion: View {
 
     var body: some View {
         MonoEditorSheet("Отменить версию", hasChanges: confirm, isValid: confirm && (!needsReview || accept), save: save) {
-            if let title = profileLabels[source.policy.profile] {
+            if let title = profileLabels[source.policy.profile]
+                ?? session.state.profiles.first(where: { $0.id == source.policy.profile })?.name {
                 MonoRow(title: Text(verbatim: title), symbol: "briefcase", detail: Text(verbatim: source.policy.zone))
             }
             Text(proposal.previewRange.start, format: .dateTime.year().month().day())
                 .environment(\.timeZone, TimeZone(identifier: source.policy.zone) ?? .gmt)
-            LabeledContent("Убрано из плана", value: String(proposal.replaced.count))
-            LabeledContent("Возвращено в план", value: String(proposal.added.count))
-            LabeledContent("Пересечения", value: String(proposal.conflicts.count))
-            LabeledContent("Непрерывная проверка пересечений до",
+            MonoValueLine("Убрано из плана", value: String(proposal.replaced.count))
+            MonoValueLine("Возвращено в план", value: String(proposal.added.count))
+            MonoValueLine("Пересечения", value: String(proposal.conflicts.count))
+            MonoValueLine("Непрерывная проверка пересечений до",
                            value: ShiftDisplay.stamp(proposal.checkedUntil, zone: source.policy.zone))
             Text("У повторяющегося графика за пределами проверки могут быть другие пересечения.")
             if let conflict = proposal.outsideConflict {
                 MonoWarning("Пересечение за пределами предпросмотра")
                 Text(verbatim: ShiftDisplay.interval(conflict, zone: source.policy.zone))
             }
-            LabeledContent("Изменения без исходной смены", value: String(proposal.unresolved.count))
+            MonoValueLine("Изменения без исходной смены", value: String(proposal.unresolved.count))
             Text("Количество изменений плана показано за первые 14 дней. Фактические смены сохранятся.")
             if needsReview { Toggle("Сохранить с предупреждениями", isOn: $accept) }
             Toggle("Подтвердить отмену версии", isOn: $confirm)

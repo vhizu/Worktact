@@ -2,6 +2,27 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to simulator runs 108 and 109
+
+- Run 108 Pro on d23653d finished the Russian forecast and then failed to find the English tab. Use separate launch proxies and verify the shell and localized tab independently. Require both forecasts and both images.
+- Run 109 Pro on d23653d reached the CSV picker but found no matching cancel action. Check the native sheet dismissal gesture only on a unique navigation bar with the known Save command when a named cancel action is absent. Never press Save, use arbitrary coordinates, read document names or capture picker images. Verify dismissal, the active export menu, no error and unchanged history after CSV and PDF.
+- The comparison uses one field per shared unit. Only the original disclosure includes inputs exclusive to previous rules. Check 125 and 1050 separately, then return to 125. Distinguish custom conditions and their historical captions from built-in overtime even when the names match.
+- For an unavailable start reminder the shift remains saved. A one-time notice explains missed alerts. Only a separate recoverable scheduling failure calls for a retry.
+
+## Independent local review of pay rules and reminders
+
+- Local review reproduced and rechecked F5-NEG-01, FLOW-01 through FLOW-05 and RG-01. The original example may explain which deduction fails without blocking the corrected proposal. Recheck the proposed version and the original on both simulators.
+- RG-02. With two overlapping shifts in one profile, retain an existing request when a live start coincides with a scheduled checklist. Compare a shared whole-second slot, a fractional start with a separate target, and a stale system request. Check independent form alerts and re-open each action.
+- RG-03. Compare 60 and 61 distinct start actions with overlapping rules. A one-time warning should explain lost actions without implying the shift failed or that a retry will send elapsed reminders.
+- Simulator regression remains open. Run 107 on SE logged all three mixed UI scenarios as passed, then timed out before evidence upload. Require the complete matrix on a single candidate and independent review of the resulting screens.
+
+## Independent review on 14df73f
+
+- F5-NEG-01. Review a day with a fixed deduction followed by a percentage of the remaining balance. Check a day without hours, diagnostic lines, report completeness, strict calculation, a rejected replacement and an explicit historical repair after restart.
+- FLOW-01 through FLOW-04. Test identical premium names with different values and priorities, two matching hourly source names, the percentage and its basis in the calculation, and manual units for split shifts. In the form editor verify a second identical field by its position. Rename it without saving, cancel removal and then confirm removal of just the original field.
+- RG-01. Verify an immediate workspace task on a new live manual start at whole and fractional seconds. Check a repeated command, reopening, revoked permissions, inactive profiles and unrelated future requests. Verify real notification delivery separately.
+- Check profile announcements through the monthly statistics links and the confirmation for cancelling a future schedule version.
+
 ## Independent review on d23653d
 
 - F5-ADJ-01. Two individually valid adjustments could make a period unreadable even after a balancing entry. Check exact historical totals, restoration, actual hours, negative corrections, the neighboring period and rollback. See [settlement policy](ARITHMETIC.md).

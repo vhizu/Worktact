@@ -48,6 +48,19 @@ enum PayCheckField: Hashable, Sendable {
     }
 }
 
+/// Shared inputs stay beside the proposed version. A field used only by
+/// the old rules belongs inside the optional comparison.
+struct PayCheckInputs {
+    let current: [PayCheckField]
+    let comparison: [PayCheckField]
+
+    init(proposed: PayRules, original: PayRules?) {
+        let fields = PayCheckField.fields(proposed)
+        current = fields
+        comparison = original.map { PayCheckField.fields($0).filter { !fields.contains($0) } } ?? []
+    }
+}
+
 struct PayCheckWindow: Equatable, Sendable {
     var start: Date
     var end: Date
@@ -167,6 +180,35 @@ struct PayCheckResult: Equatable, Sendable {
 struct PayCheckRequest: Equatable, Sendable {
     let version: PayTimeline.Version
     let sample: PayCheckSample
+
+    // The original is displayed for comparison only. Keep it distinct
+    // even if the edited version still equals the original.
+    let isOriginal: Bool
+
+    init(version: PayTimeline.Version, sample: PayCheckSample, isOriginal: Bool = false) {
+        self.version = version
+        self.isOriginal = isOriginal
+        var relevant = sample
+        let fields = Set(PayCheckField.fields(version.rules))
+        relevant.values = sample.values.filter { fields.contains($0.key) }
+        self.sample = relevant
+    }
+
+    struct Failure {
+        let components: [UUID]
+        let blocksSave: Bool
+    }
+
+    func failure(_ error: any Error) -> Failure {
+        let components: [UUID]
+        switch error {
+        case PayError.overlappingPremiums(let ids): components = ids
+        case PayError.negativeBasis(let id): components = [id]
+        case PayError.precisionLimit: components = []
+        default: return Failure(components: [], blocksSave: false)
+        }
+        return Failure(components: components, blocksSave: !isOriginal)
+    }
 
     @concurrent func result() async throws -> PayCheckResult {
         try Task.checkCancellation()

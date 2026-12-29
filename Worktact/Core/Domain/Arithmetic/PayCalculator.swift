@@ -20,6 +20,12 @@ struct PayCalculator: Sendable {
     }
 
     func calculate(_ facts: PayFacts) throws -> PayEstimate {
+        try calculate(facts, reportingNegativeBasis: false)
+    }
+
+    /// Existing periods can have a fixed deduction but no earned hours.
+    /// Keep the known lines for review. Never charge a negative percentage.
+    func calculate(_ facts: PayFacts, reportingNegativeBasis: Bool) throws -> PayEstimate {
         try facts.validate()
         let coverage = try facts.segments.map(index.coverage)
         var lines: [PayLine] = []
@@ -94,7 +100,13 @@ struct PayCalculator: Sendable {
                 switch of {
                 case .base: result = try percentage(row.id, percent, base, missing: .base)
                 case .gross: result = try percentage(row.id, percent, gross, missing: .gross)
-                case .remaining: result = try percentage(row.id, percent, remaining(), missing: .remaining)
+                case .remaining:
+                    let balance = try remaining()
+                    if reportingNegativeBasis, let balance, balance.decimal < 0 {
+                        result = .incomplete(.negativeBasis)
+                    } else {
+                        result = try percentage(row.id, percent, balance, missing: .remaining)
+                    }
                 }
             }
             try record(row.id, .deduction, result, into: &deducted)

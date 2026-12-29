@@ -57,9 +57,11 @@ struct FormMoveMenu<Item: Identifiable>: View where Item.ID == UUID {
 struct FormTemplateSheet: View {
     @Environment(\.locale) private var locale
     private struct Target: Identifiable {
+        // Opening the same field twice creates two distinct editing sessions.
+        let id = UUID()
         let field: FormField
-        let isNew: Bool
-        var id: UUID { field.id }
+        let source: [FormField]
+        let originalTitle: String?
     }
 
     @State private var base: FormVersion?
@@ -96,6 +98,7 @@ struct FormTemplateSheet: View {
 
     var body: some View {
         let valid = (try? draft.validate()) != nil && nextVersion != nil
+        let titles = draft.responseTitles(locale: locale)
         MonoEditorSheet("Редактор шаблона", hasChanges: changed, isValid: valid, previewOnly: save == nil,
                         ordering: $ordering, keyboardDone: { workspaceDismissKeyboard() }, save: commit) {
             Section {
@@ -112,7 +115,7 @@ struct FormTemplateSheet: View {
             Section {
                 Button {
                     ordering = .inactive
-                    target = Target(field: FormField(label: "", kind: .line), isNew: true)
+                    target = Target(field: FormField(label: "", kind: .line), source: draft.fields, originalTitle: nil)
                 } label: {
                     Label("Добавить поле", systemImage: "plus")
                         .labelStyle(MonoActionLabelStyle())
@@ -157,8 +160,10 @@ struct FormTemplateSheet: View {
                 Section {
                     LabeledContent("Количество полей") { Text(draft.fields.count, format: .number).foregroundStyle(Mono.muted) }
                     if draft.fields.count > 1 { FormReorderButton(mode: $ordering) }
-                    ForEach(draft.fields) { field in fieldRow(field) }
-                        .onMove { from, to in draft.fields.move(fromOffsets: from, toOffset: to) }
+                    ForEach(draft.fields) { field in
+                        fieldRow(field, title: titles[field.id] ?? field.label)
+                    }
+                    .onMove { from, to in draft.fields.move(fromOffsets: from, toOffset: to) }
                 }
             }
         }
@@ -166,7 +171,7 @@ struct FormTemplateSheet: View {
             let unused = photoEdits.finish(keeping: draft.defaultPhotoIDs)
             photos?.discard?(unused)
         }) { selected in
-            FormFieldSheet(field: selected.field, isNew: selected.isNew, locale: locale, zone: zone,
+            FormFieldSheet(field: selected.field, originalTitle: selected.originalTitle, locale: locale, zone: zone,
                            photos: photos?.tracking(photoEdits)) { proposed in
                 apply(proposed, to: selected)
             }
@@ -176,14 +181,15 @@ struct FormTemplateSheet: View {
         }
     }
 
-    private func fieldRow(_ field: FormField) -> some View {
+    private func fieldRow(_ field: FormField, title: String) -> some View {
         let type = FormControlKind(field.kind)
         return HStack(alignment: .firstTextBaseline) {
             Button {
-                target = Target(field: field, isNew: false)
+                guard let index = draft.fields.firstIndex(of: field) else { return }
+                target = Target(field: field, source: draft.fields, originalTitle: "\(index + 1). \(field.label)")
             } label: {
                 VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                    Label { Text(verbatim: field.label).font(Mono.action) } icon: { Image(systemName: type.symbol) }
+                    Label { Text(verbatim: title).font(Mono.action) } icon: { Image(systemName: type.symbol) }
                     Text(type.title).font(Mono.detail).foregroundStyle(Mono.muted)
                     if case .number(let rule) = field.kind { FormNumericDetails(rule: rule, compact: true) }
                     if field.required { Text("Обязательное поле").font(Mono.detail.weight(.semibold)) }
@@ -196,18 +202,23 @@ struct FormTemplateSheet: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("forms.template.field.\(field.id)")
             if draft.fields.count > 1 && !ordering.isEditing {
-                FormMoveMenu(id: field.id, title: field.label, items: $draft.fields)
+                FormMoveMenu(id: field.id, title: title, items: $draft.fields)
                     .accessibilityIdentifier("forms.template.move.\(field.id)")
             }
         }
     }
 
-    private func apply(_ proposed: FormField?, to target: Target) -> LocalizedStringKey? {
-        if target.isNew, let proposed, proposed.id == target.id, !draft.fields.contains(where: { $0.id == target.id }) {
+    private func apply(_ proposed: FormField?, to selected: Target) -> LocalizedStringKey? {
+        // A confirmation names a specific field at its original position.
+        guard target?.id == selected.id, draft.fields == selected.source else {
+            return "Поле изменилось. Черновик остаётся открытым."
+        }
+        let id = selected.field.id
+        if selected.originalTitle == nil, let proposed, proposed.id == id, !draft.fields.contains(where: { $0.id == id }) {
             draft.fields.append(proposed)
-        } else if !target.isNew, let index = draft.fields.firstIndex(of: target.field) {
+        } else if selected.originalTitle != nil, let index = draft.fields.firstIndex(of: selected.field) {
             if let proposed {
-                guard proposed.id == target.id else { return "Поле изменилось. Черновик остаётся открытым." }
+                guard proposed.id == id else { return "Поле изменилось. Черновик остаётся открытым." }
                 draft.fields[index] = proposed
             } else {
                 draft.fields.remove(at: index)

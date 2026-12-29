@@ -247,7 +247,7 @@ struct PayHome: View {
     }
 
     @ViewBuilder private func conflictDetails(_ screen: PayScreen, diagnosis: PayProjection) -> some View {
-        Section("Конфликт надбавок") {
+        Section("Проверьте правила оплаты") {
             ForEach(Array(diagnosis.conflicts.enumerated()), id: \.offset) { _, conflict in
                 PayOverlapNotice(conflict: conflict)
             }
@@ -255,8 +255,9 @@ struct PayHome: View {
                 PayAmountRow("Выплачено за период", diagnosis.actual.settlement.paid)
             }
             if !profile.archived {
+                let affected = Set(diagnosis.conflicts.map(\.version))
                 let parts = diagnosis.combined?.components ?? diagnosis.actual.components
-                ForEach(parts.filter { $0.conflict != nil }, id: \.version.id) { part in
+                ForEach(parts.filter { affected.contains($0.version.id) }, id: \.version.id) { part in
                     if let zone = TimeZone(identifier: part.version.zone) {
                         PayReviewLine("Начало действия") { PayEventText(instant: part.version.effective, zone: zone) }
                     }
@@ -267,7 +268,7 @@ struct PayHome: View {
                         .accessibilityIdentifier("pay.conflict.inputs")
                     }
                 }
-                Text("Проверьте условия доплат. Чтобы изменить порядок совмещения, откройте исправление прошлых правил или измените будущую версию.")
+                Text("Проверьте надбавки и удержания. Исправьте прошлые правила или измените будущую версию.")
                     .font(Mono.detail)
             }
         }
@@ -337,7 +338,9 @@ struct PayScreen: Sendable {
     @concurrent static func prepare(_ page: PayPage) async throws -> PayScreen {
         let value: PayProjection? = page.window.bucket == nil ? nil : (try? page.projection())
         let diagnosis: PayProjection?
-        if page.window.bucket != nil, value == nil || value?.forecastIssue != nil,
+        if let value, value.forecastIssue == nil, !value.conflicts.isEmpty {
+            diagnosis = value
+        } else if page.window.bucket != nil, value == nil || value?.forecastIssue != nil,
            let check = try? page.projection(diagnoseOverlaps: true), !check.conflicts.isEmpty {
             diagnosis = check
         } else { diagnosis = nil }

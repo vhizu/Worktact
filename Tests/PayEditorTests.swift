@@ -120,6 +120,66 @@ import Testing
         #expect(throws: PayClock.Issue.conflictingRest) { try example.evaluate(version) }
     }
 
+    @Test func theComparisonOwnsOnlyItsExtraInputsAndCannotInvalidateTheCurrentSample() throws {
+        var draft = control()
+        draft.additions = []
+        draft.combined = true
+        draft.bases = [row(.piece, "50", unit: "Box"), row(.fixed, "350", .perUnit, unit: "Shift")]
+        let old = try draft.version()
+        draft.bases[0].unit = "Pack"
+        let edited = try draft.version()
+        let fields = PayCheckInputs(proposed: edited.rules, original: old.rules)
+        #expect(fields.current == [.quantity("Pack"), .units("Shift")])
+        #expect(fields.comparison == [.quantity("Box")])
+        #expect(PayCheckInputs(proposed: edited.rules, original: nil).comparison.isEmpty)
+        #expect(PayCheckInputs(proposed: edited.rules, original: edited.rules).comparison.isEmpty)
+        var sample = PayCheckSample(start: start)
+        func set(_ key: PayCheckField, _ value: String) {
+            var input = PayCheckValue(window: sample.work)
+            input.first = value
+            sample.values[key] = input
+        }
+        set(.units("Shift"), "1")
+        set(.quantity("Pack"), "2,5")
+        let current = PayCheckRequest(version: edited, sample: sample)
+        set(.quantity("Box"), "invalid")
+        #expect(current == PayCheckRequest(version: edited, sample: sample))
+        #expect(try sample.evaluate(edited).estimate.net?.amount == PayNumber("475"))
+        #expect(throws: PayDraftIssue.number) { try sample.evaluate(old) }
+        set(.quantity("Box"), "3")
+        let prior = PayCheckRequest(version: old, sample: sample, isOriginal: true)
+        #expect(try prior.sample.evaluate(old).estimate.net?.amount == PayNumber("500"))
+        set(.quantity("Pack"), "7")
+        #expect(prior == PayCheckRequest(version: old, sample: sample, isOriginal: true))
+        set(.units("Shift"), "2")
+        #expect(prior != PayCheckRequest(version: old, sample: sample, isOriginal: true))
+        #expect(try sample.evaluate(edited).estimate.net?.amount == PayNumber("1050"))
+    }
+
+    @Test func originalSampleNamesTheFailedDeductionWithoutBlockingItsRepair() throws {
+        var draft = control()
+        let percent = row(.percent, "10", .remaining)
+        draft.deductions = [row(.fixed, "5000", .full), percent]
+        let sample = PayCheckSample(start: start)
+        let version = try draft.version()
+        let original = PayCheckRequest(version: version, sample: sample, isOriginal: true)
+        let candidate = PayCheckRequest(version: version, sample: sample)
+        #expect(original != candidate)
+        do {
+            _ = try sample.evaluate(version)
+            Issue.record("Expected an invalid basis for the second deduction")
+        } catch {
+            #expect(original.failure(error).components == [percent.id])
+            #expect(!original.failure(error).blocksSave)
+            #expect(candidate.failure(error).components == [percent.id])
+            #expect(candidate.failure(error).blocksSave)
+        }
+        draft.deductions[0].amount = "50"
+        #expect(try sample.evaluate(draft.version()).estimate.net?.amount == PayNumber("4239"))
+        #expect(!original.failure(PayError.overlappingPremiums([percent.id])).blocksSave)
+        #expect(candidate.failure(PayError.precisionLimit).blocksSave)
+    }
+
     @Test func allRecipesRoundTripWithoutRewritingTheSource() throws {
         var draft = control()
         draft.combined = true
@@ -181,6 +241,94 @@ import Testing
         #expect(throws: PayDraftIssue.basis) { try draft.version() }
         draft.bases[1] = row(.piece, "2")
         #expect(throws: PayDraftIssue.unit) { try draft.version() }
+    }
+
+    @Test func priorityKeepsTheOriginalPremiumReferencesThroughSwapAndReopen() throws {
+        var draft = control()
+        var first = row(.premiumRate, "2")
+        var second = row(.premiumRate, "10")
+        first.name = "Bonus"
+        second.name = "Bonus"
+        first.everySegment = true
+        second.everySegment = true
+        draft.additions = [first, second]
+        draft.overlap = .priority
+        let sample = PayCheckSample(start: start)
+        let original = try draft.version()
+        let titles = draft.componentTitles
+        #expect(titles[first.id] == "№ 2 · Bonus · 2 RUB")
+        #expect(titles[second.id] == "№ 3 · Bonus · 10 RUB")
+        #expect(try sample.evaluate(original).estimate.gross?.amount == PayNumber("4224"))
+        draft.priority = [second.id, first.id]
+        let updated = try draft.version()
+        #expect(try sample.evaluate(updated).estimate.gross?.amount == PayNumber("4320"))
+        #expect(updated.componentTitles == original.componentTitles && updated.componentTitles == titles)
+        #expect(updated.labels == original.labels)
+        #expect(updated.labels.map(\.text) == ["hourly", "Bonus", "Bonus"])
+        var copy = PayVersionDraft(zone: "UTC", currencyCode: nil, source: updated, now: start)
+        #expect(copy.orderedPremiums == [second.id, first.id])
+        #expect(copy.componentTitles == titles)
+        copy.overlap = .reject
+        #expect(throws: PayError.overlappingPremiums([first.id, second.id])) { try sample.evaluate(copy.version()) }
+        #expect(try copy.version().componentTitles == titles)
+    }
+
+    @Test func equalRatesAndLiteralNumbersCannotMaskAConditionOrAnHourlySource() throws {
+        var draft = control()
+        draft.combined = true
+        draft.bases.append(row(.hourly, "350"))
+        draft.bases[0].name = "Hours"
+        draft.bases[1].name = "ＨＯＵＲＳ"
+        draft.additions[0].name = "Bonus"
+        var second = row(.premiumPercent, "20")
+        second.name = "bonus"
+        second.source = draft.bases[1].id
+        second.everySegment = true
+        var literal = row(.fixed, "0", .full)
+        literal.name = "№ 3 · Bonus"
+        var inactive = row(.premiumRate, "20")
+        inactive.name = "Bonus"
+        inactive.enabled = false
+        draft.additions = [inactive, draft.additions[0], second, literal]
+        draft.overlap = .stack
+        let snapshot = try draft.version()
+        let labels = snapshot.componentLabels
+        #expect(labels.numbered)
+        #expect(Set(labels.titles.values).count == 5)
+        #expect(labels.names[literal.id] == "№ 5 · № 3 · Bonus")
+        #expect(labels.hourlySources[draft.additions[1].id] == "№ 1 · Hours · 350 RUB")
+        #expect(labels.hourlySources[second.id] == "№ 2 · ＨＯＵＲＳ · 350 RUB")
+        #expect(labels.titles[inactive.id] == nil)
+        let editor = draft.componentLabels
+        #expect(Set(editor.titles.values).count == 6)
+        for (id, title) in labels.titles { #expect(editor.titles[id] == title) }
+        draft.bases.removeLast()
+        draft.combined = false
+        #expect(draft.componentLabels.hourlySources[second.id] == nil)
+        #expect(throws: PayDraftIssue.source) { try draft.version() }
+    }
+
+    @Test func percentDetailUsesTheAppliedVersionEvenWhenInputsAreMissingOrTheDraftChanges() throws {
+        var draft = control()
+        draft.bases[0].name = "Rate"
+        draft.deductions = [row(.percent, "10", .gross)]
+        let version = try draft.version()
+        let line = draft.additions[0].id
+        let calculation = try PayCheckSample(start: start).evaluate(version).estimate
+        func money(_ text: String) throws -> PayMoney {
+            try PayMoney(amount: PayNumber(text), currency: version.rules.currency)
+        }
+        #expect(try calculation.lines[1].result == .calculated(money("560"), using: .milliseconds(28_800_000)))
+        #expect(try calculation.lines[2].result == .calculated(money("476"), using: .subtotal(money("4760"))))
+        let labels = version.componentLabels
+        #expect(labels.rows[line]?.amount == "20")
+        #expect(labels.rows[calculation.lines[2].id]?.amount == "10")
+        draft.bases[0].amount = "400"
+        #expect(draft.componentLabels.hourlySources[line] == "Rate · 400 RUB")
+        let incomplete = try PayCalculator(snapshot: version).calculate(PayFacts())
+        #expect(incomplete.lines[1].result == .incomplete(.segments))
+        #expect(incomplete.appliedVersion?.componentLabels.hourlySources[line] == "Rate · 350 RUB")
+        #expect(version.componentTitles[line] == "premiumPercent")
     }
 
     @Test func eligiblePortionsAndExplicitPriority() throws {

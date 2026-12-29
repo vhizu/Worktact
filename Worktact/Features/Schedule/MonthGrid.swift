@@ -126,7 +126,7 @@ struct MonthGrid: View {
                 .accessibilityIdentifier("calendar.day.\(day.id.day)")
                 .accessibilityAddTraits(day.id == selected ? .isSelected : [])
         } else {
-            LabeledContent("Дата пропущена в этом часовом поясе", value: String(day.id.day))
+            MonoValueLine("Дата пропущена в этом часовом поясе", value: String(day.id.day))
         }
     }
 

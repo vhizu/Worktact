@@ -52,6 +52,12 @@ func selectFieldKind(_ title: String, in app: XCUIApplication,
     }
     app.launch()
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "check-foreground")
+    // The process enters the foreground before the asynchronous store
+    // open, migrations and fixture writes finish. Wait for the actual shell,
+    // then independently require the tab in the requested language.
+    print("Worktact step ModuleScenarios.swift:\(#line)")
+    XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 25), "check-module-shell")
+    print("Worktact step ModuleScenarios.swift:\(#line)")
     let englishPay = app.launchArguments.contains("en_GB")
     let tab = app.tabBars.buttons[work ? "Работа" : (englishPay ? "Earnings" : "Заработок")].firstMatch
     XCTAssertTrue(tab.waitForExistence(timeout: 25), "check-profile")

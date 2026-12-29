@@ -74,6 +74,87 @@ struct ModuleStoreTests {
         _ = try await opened.savePay(balanced, expected: later.revision)
     }
 
+    @Test func deductionFromANegativeBalanceCanBeReviewedAndRepairedAfterRestart() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, _) = try await store()
+        let initial = try await source.payPage(owner.id, request: .init())
+        let day = try #require(LocalDay(year: 2001, month: 1, day: 1))
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC",
+                                             scheme: .repeatingDays(anchor: day, length: 1), payments: [])
+        let start = PayEvent(id: calendar.id, profile: owner.id, recorded: initial.now,
+                             entry: .calendar(calendar, credit: .beginning))
+        _ = try await source.savePay(start, expected: initial.revision)
+        let page = try await source.payPage(owner.id, request: .init())
+        let read: PayCorrectionRead = { try await source.payPage($0, request: $1) }
+        var draft = PayVersionDraft(zone: "UTC", currencyCode: "RUB", source: nil, now: page.now)
+        var rate = PayComponentDraft(.hourly)
+        rate.name = "Rate"
+        rate.amount = "350"
+        var fixed = PayComponentDraft(.fixed)
+        fixed.name = "Fixed"
+        fixed.amount = "50"
+        fixed.basis = .full
+        var percent = PayComponentDraft(.percent)
+        percent.name = "Percent"
+        percent.amount = "10"
+        percent.basis = .remaining
+        draft.bases = [rate]
+        draft.deductions = [fixed, percent]
+        draft.rounding = .nearestEven
+        draft.scale = 2
+        draft.confirmed = true
+        let version = try draft.version(forSaveAt: page.now)
+        let preview = try PayCheckSample(start: version.effective).evaluate(version)
+        #expect(preview.estimate.net?.amount.decimal == 3735)
+        let proposed = try await PayFutureReview.adding(version, to: page, read: read)
+        let event = try await proposed.checkedEvent(page: page, current: version, read: read)
+        _ = try await source.savePay(event, expected: page.revision)
+
+        let next = LocalRepository(root: root, clock: Fixed(hour: 25))
+        _ = try await next.open()
+        let later = try await next.payPage(owner.id, request: .init())
+        let issue = PayError.negativeBasis(percent.id)
+        let value = try later.projection()
+        #expect(value.conflicts.map(\.error) == [issue])
+        #expect(value.conflicts.first?.labels == ["Percent"])
+        #expect(throws: issue) { try value.checkInputs(for: version.id) }
+        #expect(value.actual.settlement.gross?.amount == .zero)
+        #expect(value.actual.settlement.deductions == nil && value.actual.settlement.balance == nil)
+        #expect(value.actual.settlement.net == nil && value.combined?.settlement.net == nil)
+        let rows = try later.report().rows.filter { $0.stage == .actual }
+        #expect(rows.contains { $0.kind == .deduction && $0.amount?.decimal == 50 && !$0.incomplete })
+        #expect(rows.contains { $0.kind == .deduction && $0.amount == nil && $0.incomplete })
+        #expect(rows.contains { $0.kind == .net && $0.amount == nil && $0.incomplete })
+        let reader: PayCorrectionRead = { try await next.payPage($0, request: $1) }
+        var repair = PayCorrectionDraft(page: later, target: version)
+        repair.reason = "Replace invalid basis"
+        repair.recipe.deductions[1].amount = "5"
+        await #expect(throws: PayCorrectionIssue.invalidBefore) {
+            try await PayCorrectionReview.prepare(page: later, draft: repair, read: reader)
+        }
+        repair.reviewConflicts = true
+        await #expect(throws: PayCorrectionIssue.invalidAfter) {
+            try await PayCorrectionReview.prepare(page: later, draft: repair, read: reader)
+        }
+        repair.recipe.deductions = []
+        let review = try await PayCorrectionReview.prepare(page: later, draft: repair, read: reader)
+        #expect(review.hasConflicts)
+        var consent = PayCorrectionConsent(reviewID: review.id, changeHistory: true, previousAmounts: true)
+        #expect(!consent.authorizes(review))
+        consent.unavailableTotals = true
+        let correction = try await review.event(page: later, current: repair, consent: consent,
+                                                recorded: later.now, read: reader)
+        _ = try await next.savePay(correction, expected: later.revision)
+        let restored = LocalRepository(root: root, clock: Fixed(hour: 26))
+        _ = try await restored.open()
+        let final = try await restored.payPage(owner.id, request: .init())
+        let corrected = try final.projection()
+        #expect(corrected.conflicts.isEmpty)
+        #expect(corrected.actual.settlement.net?.amount == .zero)
+        #expect(final.book.decisionCount == later.book.decisionCount + 1)
+        #expect(final.work.facts.isEmpty)
+    }
+
     @Test func correctionLimitIncludesActualWorkAtCommit() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let (source, owner, _) = try await store()

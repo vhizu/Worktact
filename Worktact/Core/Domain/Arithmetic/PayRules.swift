@@ -95,7 +95,7 @@ struct PayRules: Sendable, Codable, Equatable {
 enum PayMissing: Equatable, Sendable {
     case archiveHistory
     case segments, units(String), share(PayMeasure), quantity(String)
-    case base, gross, remaining
+    case base, gross, remaining, negativeBasis
 }
 
 enum PayFactor: Equatable, Sendable {

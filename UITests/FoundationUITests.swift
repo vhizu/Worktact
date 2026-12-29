@@ -175,6 +175,27 @@ final class FoundationUITests: XCTestCase {
             option.tap()
             XCTAssertTrue(option.wait(for: \.isSelected, toEqual: true, timeout: 5))
             capture(app, key)
+            if key == "dark" {
+                // Preserve the transition frame. Also inspect an independent
+                // cold launch into the same store with the saved appearance.
+                app.terminate()
+                XCTAssertTrue(app.wait(for: .notRunning, timeout: 20), "check-terminated")
+                app.launch()
+                XCTAssertTrue(create.waitForExistence(timeout: 25))
+                XCTAssertFalse(app.buttons["profiles.menu"].exists)
+                let more = app.tabBars.buttons["Ещё"].firstMatch
+                XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 12))
+                more.tap()
+                XCTAssertTrue(more.wait(for: \.isSelected, toEqual: true, timeout: 12))
+                reveal(appearance, in: app)
+                XCTAssertTrue(appearance.wait(for: \.isHittable, toEqual: true, timeout: 8))
+                appearance.tap()
+                let restored = app.buttons["theme.dark"].firstMatch
+                XCTAssertTrue(restored.waitForExistence(timeout: 10))
+                XCTAssertTrue(restored.wait(for: \.isSelected, toEqual: true, timeout: 8))
+                XCTAssertTrue(more.isSelected)
+                capture(app, "darkRestored")
+            }
         }
     }
 

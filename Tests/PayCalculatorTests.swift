@@ -279,6 +279,23 @@ private let hour: Int64 = 3_600_000
             row(3, .percent(PayNumber("5"), of: .remaining))
         ])
         #expect(throws: PayError.negativeBasis(key(3))) { try pay.calculate(PayFacts()) }
+        let report = try pay.calculate(PayFacts(), reportingNegativeBasis: true)
+        #expect(try report.gross == money("100"))
+        #expect(report.deducted == nil && report.net == nil)
+        #expect(report.lines.last?.result == .incomplete(.negativeBasis))
+        let multiple = try calculator([row(1, .salary(money("100"), basis: .full))], deductions: [
+            row(2, .fixed(money("101"), basis: .period(.full))),
+            row(3, .percent(PayNumber("5"), of: .remaining)),
+            row(4, .percent(PayNumber("10"), of: .gross)),
+            row(5, .percent(PayNumber("3"), of: .remaining))
+        ])
+        let details = try multiple.calculate(PayFacts(), reportingNegativeBasis: true)
+        #expect(details.lines.count == 5)
+        #expect(details.lines[2].result == .incomplete(.negativeBasis))
+        #expect(try details.lines[3].result == .calculated(money("10"), using: .subtotal(money("100"))))
+        #expect(details.lines[4].result == .incomplete(.remaining))
+        #expect(details.deducted == nil && details.net == nil)
+        #expect(throws: PayError.negativeBasis(key(3))) { try multiple.calculate(PayFacts()) }
     }
 
     @Test func aggregateOverflowIsReported() throws {

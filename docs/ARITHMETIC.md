@@ -10,6 +10,14 @@
 - Premiums match all required marks. An empty set matches all paid segments. Choose stacking, rejection with conflicting IDs, or a complete highest-first order. The winner replaces lower premiums only on matching segments. An hourly percentage uses the named original hourly rate and eligible milliseconds.
 - Additions run in listed order using either the rounded base total or gross so far. Deductions follow in listed order using base, gross or the remaining amount. A percentage of 20 means 20%. A negative net is preserved. A negative percentage basis raises an error.
 
+The editor asks for the number of distinct paid units. The user counts a split shift once if it represents one unit and assigns a unit to just one version across a rate change. The editor generates one identifier per counted unit. It cannot infer that parts of a shift belong together.
+
+## Reviewing a negative deduction basis
+
+A fixed deduction may already be due on a day with no paid hours. The strict calculator rejects a subsequent percentage of the negative remainder. A paid example alone cannot authorize a new conflict in a forecast under review.
+
+When displaying an existing period, retain gross pay, the known lines and recorded payments. Flag the affected percentage and keep the deduction total, net and balance unknown. Continue calculating later independent lines. Amounts depending on that remainder stay unknown. Exports mark incomplete lines and totals. An explicit review of previous rules can repair the affected version. The replacement must resolve that conflict, preserve recorded payments and introduce no new conflict. Require confirmation before recording the historical decision.
+
 ## Precision and missing data
 
 Money encodes a three-letter uppercase currency and plain decimal text with up to 18 whole and 8 fractional digits. One calculation rejects mixed currencies and negative rates. Products use Decimal with a conservative 38-digit precision guard. Exact unsigned 128-bit quotient and remainder determine rounding. Exceeding the numeric bounds raises an error.

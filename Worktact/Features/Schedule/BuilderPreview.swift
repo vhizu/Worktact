@@ -10,9 +10,9 @@ struct BuilderPreview: View {
                 .accessibilityIdentifier("builder.preview.heading")
             BuilderHours(seconds: summary.seconds).font(Mono.display)
                 .accessibilityIdentifier("builder.preview.hours")
-            LabeledContent("Начало смен в периоде") { Text(summary.starts, format: .number) }
+            MonoValueLine("Начало смен в периоде") { Text(summary.starts, format: .number) }
             if summary.starts < summary.count {
-                LabeledContent("Переходящие смены") { Text(summary.count - summary.starts, format: .number) }
+                MonoValueLine("Переходящие смены") { Text(summary.count - summary.starts, format: .number) }
             }
         }
         BuilderWarnings(projection: projection)
@@ -76,16 +76,16 @@ private struct BuilderPeriodDetail: View {
             if period.source != .rule {
                 Label("Разовое изменение", systemImage: "calendar.badge.plus")
             }
-            LabeledContent("Начало") {
+            MonoValueLine("Начало") {
                 Text(period.span.start, format: .dateTime.day().month(.abbreviated).hour().minute())
             }
-            LabeledContent("Окончание") {
+            MonoValueLine("Окончание") {
                 Text(period.span.end, format: .dateTime.day().month(.abbreviated).hour().minute())
             }
-            LabeledContent("Вся смена") { BuilderHours(seconds: period.span.seconds) }
+            MonoValueLine("Вся смена") { BuilderHours(seconds: period.span.seconds) }
             let clip = day.coverage.clipped(to: period.span)
             if clip.spans != [period.span] {
-                LabeledContent("В этот день") { BuilderHours(seconds: clip.seconds) }
+                MonoValueLine("В этот день") { BuilderHours(seconds: clip.seconds) }
             }
             if conflict { MonoWarning("Есть пересечение с другой сменой.") }
             if period.repeatedStart != nil || period.repeatedEnd != nil {
@@ -103,7 +103,7 @@ struct BuilderWarnings: View {
         if !projection.conflicts.isEmpty {
             MonoWarning("Есть пересечения с планом или фактом. Проверены и другие активные профили.")
                 .accessibilityIdentifier("builder.conflict")
-            LabeledContent("Затронуто плановых интервалов") {
+            MonoValueLine("Затронуто плановых интервалов") {
                 Text(projection.conflicts.count, format: .number)
             }
         }
@@ -172,18 +172,18 @@ struct BuilderReview: View {
                 }
                 Section {
                     Text(verbatim: profile).font(Mono.heading)
-                    LabeledContent("Часовой пояс", value: source.policy.zone)
-                    LabeledContent("Применить с") { BuilderDateLabel(day: projection.query.draft.effective) }
+                    MonoValueLine("Часовой пояс", value: source.policy.zone)
+                    MonoValueLine("Применить с") { BuilderDateLabel(day: projection.query.draft.effective) }
                     if let end = projection.untilExclusive {
-                        LabeledContent("До даты, не включая её") { BuilderDateLabel(day: end) }
+                        MonoValueLine("До даты, не включая её") { BuilderDateLabel(day: end) }
                     } else {
                         Text("До следующего изменения графика")
                     }
                     if proposal.affectedSince != projection.query.draft.effective {
-                        LabeledContent("Планы изменятся с") { BuilderDateLabel(day: proposal.affectedSince) }
+                        MonoValueLine("Планы изменятся с") { BuilderDateLabel(day: proposal.affectedSince) }
                     }
                     if let next = proposal.untilExclusive, next != projection.untilExclusive {
-                        LabeledContent("За пределами новой версии изменения возможны до") {
+                        MonoValueLine("За пределами новой версии изменения возможны до") {
                             BuilderDateLabel(day: next)
                         }
                     }
@@ -193,15 +193,15 @@ struct BuilderReview: View {
                 Section {
                     span(proposal.previewRange)
                     if let additional = proposal.additionalRange { span(additional) }
-                    LabeledContent("Непрерывная проверка пересечений до",
+                    MonoValueLine("Непрерывная проверка пересечений до",
                                    value: ShiftDisplay.stamp(proposal.checkedUntil, zone: source.policy.zone))
-                    LabeledContent("Добавлено интервалов") { Text(proposal.added.count, format: .number) }
-                    LabeledContent("Заменено или убрано") { Text(proposal.replaced.count, format: .number) }
+                    MonoValueLine("Добавлено интервалов") { Text(proposal.added.count, format: .number) }
+                    MonoValueLine("Заменено или убрано") { Text(proposal.replaced.count, format: .number) }
                     if proposal.interveningStartsAdded > 0 || proposal.interveningStartsRemoved > 0 {
-                        LabeledContent("Новых начал между периодами") {
+                        MonoValueLine("Новых начал между периодами") {
                             Text(proposal.interveningStartsAdded, format: .number)
                         }
-                        LabeledContent("Убранных начал между периодами") {
+                        MonoValueLine("Убранных начал между периодами") {
                             Text(proposal.interveningStartsRemoved, format: .number)
                         }
                     }
@@ -281,7 +281,7 @@ struct BuilderReview: View {
     private func span(_ range: WorkInterval) -> some View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
             Text(range.start, format: .dateTime.day().month(.wide).year())
-            LabeledContent("До даты, не включая её") {
+            MonoValueLine("До даты, не включая её") {
                 Text(range.end, format: .dateTime.day().month(.wide).year())
             }
         }

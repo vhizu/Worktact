@@ -96,7 +96,7 @@ struct PlanExceptionEditor: View {
                     MonoField("Название", text: $name)
                     DatePicker("Начало", selection: $start)
                     DatePicker("Окончание", selection: $end)
-                    if let range { LabeledContent("Длительность", value: workDuration(range.seconds)) }
+                    if let range { MonoValueLine("Длительность", value: workDuration(range.seconds)) }
                     else { MonoWarning("Проверьте время") }
                     Picker("Цвет", selection: $color) {
                         ForEach(palette, id: \.self) { rgb in

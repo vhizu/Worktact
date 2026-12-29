@@ -5,6 +5,7 @@ struct PayComponentList: View {
     let group: PayLine.Group
     let currency: String
     let hours: [PayComponentDraft]
+    let labels: PayComponentLabels
     let scroll: ScrollViewProxy
     @State private var expanded: UUID?
     @State private var adding = false
@@ -28,6 +29,7 @@ struct PayComponentList: View {
     var body: some View {
         ForEach($rows) { $row in
             let id = row.id
+            let target = labels.rates[id] ?? row.name
             DisclosureGroup(isExpanded: Binding(
                 get: { expanded == id },
                 set: { open in
@@ -35,9 +37,9 @@ struct PayComponentList: View {
                     else if expanded == id { expanded = nil }
                 }
             )) {
-                PayComponentFields(row: $row, group: group, currency: currency, hours: hours, scroll: scroll)
+                PayComponentFields(row: $row, group: group, currency: currency, hours: hours, labels: labels, scroll: scroll)
                 HStack {
-                    PayMoveButtons(first: rows.first?.id == id, last: rows.last?.id == id) { step in
+                    PayMoveButtons(target: target, first: rows.first?.id == id, last: rows.last?.id == id) { step in
                         if let index = rows.firstIndex(where: { $0.id == id }), rows.indices.contains(index + step) {
                             rows.swapAt(index, index + step)
                         }
@@ -50,9 +52,10 @@ struct PayComponentList: View {
                         Label("Удалить правило", systemImage: "trash").labelStyle(.iconOnly)
                             .frame(minWidth: 44, minHeight: 44)
                     }.buttonStyle(.borderless)
+                        .accessibilityValue(Text(verbatim: target))
                 }
             } label: {
-                PayComponentSummary(row: row, currency: currency, hours: hours)
+                PayComponentSummary(row: row, currency: currency, labels: labels)
             }
         }
         .onMove { rows.move(fromOffsets: $0, toOffset: $1) }
@@ -85,6 +88,7 @@ struct PayComponentList: View {
 }
 
 struct PayMoveButtons: View {
+    let target: String
     let first: Bool
     let last: Bool
     let move: (Int) -> Void
@@ -94,15 +98,18 @@ struct PayMoveButtons: View {
             Label("Выше", systemImage: "arrow.up").labelStyle(.iconOnly)
                 .frame(minWidth: 44, minHeight: 44)
         }.buttonStyle(.borderless).disabled(first)
+            .accessibilityValue(Text(verbatim: target))
         Button { move(1) } label: {
             Label("Ниже", systemImage: "arrow.down").labelStyle(.iconOnly)
                 .frame(minWidth: 44, minHeight: 44)
         }.buttonStyle(.borderless).disabled(last)
+            .accessibilityValue(Text(verbatim: target))
     }
 }
 
 struct PayOverlapFields: View {
     @Binding var draft: PayVersionDraft
+    let labels: PayComponentLabels
 
     var body: some View {
         Section("Совмещение надбавок") {
@@ -118,15 +125,23 @@ struct PayOverlapFields: View {
                 Text("В пересечении действует только первая подходящая надбавка. Порядок расчёта остальных сумм не меняется.")
                     .font(Mono.detail)
                 let ids = draft.orderedPremiums
+                if labels.numbered {
+                    Text("Номера правил сохраняются при смене приоритета. Первой применяется верхняя подходящая надбавка.")
+                        .font(Mono.detail)
+                }
                 ForEach(ids, id: \.self) { id in
-                    HStack {
-                        Text(verbatim: draft.premiums.first(where: { $0.id == id })?.name ?? "")
-                        Spacer()
-                        PayMoveButtons(first: ids.first == id, last: ids.last == id) { step in
-                            guard let i = ids.firstIndex(of: id), ids.indices.contains(i + step) else { return }
-                            var next = ids
-                            next.swapAt(i, i + step)
-                            draft.priority = next
+                    if let row = labels.rows[id] {
+                        VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                            PayComponentSummary(row: row, currency: draft.currency, labels: labels)
+                            HStack {
+                                PayMoveButtons(target: labels.rates[id] ?? row.name,
+                                               first: ids.first == id, last: ids.last == id) { step in
+                                    guard let i = ids.firstIndex(of: id), ids.indices.contains(i + step) else { return }
+                                    var next = ids
+                                    next.swapAt(i, i + step)
+                                    draft.priority = next
+                                }
+                            }
                         }
                     }
                 }

@@ -22,7 +22,7 @@ struct PayOverview: View {
                     LabeledContent("В среднем за час") {
                         Text(rate, format: .currency(code: value.bucket.currency.code).precision(.fractionLength(2...8)))
                     }.font(Mono.detail)
-                } else { LabeledContent("В среднем за час", value: "—") }
+                } else { MonoValueLine("В среднем за час", value: "—") }
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
@@ -139,8 +139,9 @@ struct PayComponents: View {
     private func lines(_ component: PayProjection.Component, title: LocalizedStringKey,
                        projection: PayProjection, scope: PayShiftSources.Scope) -> some View {
         DisclosureGroup(title) {
+            let labels = component.version.componentLabels
             ForEach(component.estimate.lines, id: \.id) { line in
-                PayLineDetail(version: component.version, line: line)
+                PayLineDetail(version: component.version, line: line, labels: labels)
             }
             PayAmountRow("Начислено до удержаний", component.estimate.gross)
             if !component.paid.spans.isEmpty {
@@ -250,7 +251,10 @@ struct PayHistory: View {
                                 if let zone = TimeZone(identifier: version.zone) {
                                     PayEventText(instant: version.effective, zone: zone)
                                 }
-                                ForEach(version.labels, id: \.component) { label in Text(verbatim: label.text) }
+                                let titles = version.componentTitles
+                                ForEach(version.labels, id: \.component) { label in
+                                    Text(verbatim: titles[label.component] ?? label.text)
+                                }
                             }
                             if let reason = change.historicalReason { Text(verbatim: reason) }
                         }
