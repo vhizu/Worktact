@@ -42,6 +42,8 @@ Night eligibility follows the local clock at each actual instant. Both occurrenc
 
 `CSVRows` emits comma-separated UTF-8 with CRLF record boundaries. Text and headers are quoted, internal quotes doubled, NUL replaced with the replacement character and a leading apostrophe added for formula-like text. Numeric cells require validated numbers. Use a CSV reader configured for comma delimiters and double quotes. This format is for reports. Use the native archive to preserve original strings exactly.
 
+A local date can begin twice across a clock rollback. For a disconnected pay period, the two ordinary period boundary cells are empty and `period_fragments_utc` contains its exact UTC intervals. Likewise a summary or rule covering multiple intervals uses `row_fragments_utc` with empty row boundaries. Each interval uses ISO UTC start and exclusive end separated by a slash. A vertical bar separates intervals. A continuous range keeps the two original boundaries and an empty fragments cell. A point event has a start only. Money and quantities appear once per row, regardless of the number of fragments. PDF headings and component details use the same intervals with local offsets.
+
 ## Period reconciliation
 
 PayBook is an append-only stream for one profile. A period is identified by calendar version, local start and currency. Assign one persistent bucket ID when posting the first receipt allocation, adjustment or input for this period. Replay the original ordered events including retired versions. Retrying an identical live event is safe. Repeating an event in an archive, changing its owner or attaching two IDs to the same period fails validation.

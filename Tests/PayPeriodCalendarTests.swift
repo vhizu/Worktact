@@ -2,7 +2,78 @@ import Foundation
 import Testing
 @testable import Worktact
 
+enum SplitPeriodFixture {
+    /// Midnight occurs twice. The minute between the two starts belongs
+    /// to November, followed by 59 minutes belonging to October.
+    static func report(month: Int) throws -> PayStatement {
+        let zone = "America/St_Johns"
+        let day = try #require(LocalDay(year: 2009, month: month, day: 1))
+        let boundary = try #require(LocalDay(year: 2009, month: 11, day: 1))
+        let anchor = try WorkCalendar(timeZone: .gmt).dayInterval(on: boundary).start.addingTimeInterval(9000)
+        let span = try #require(WorkInterval(start: anchor.addingTimeInterval(-60), end: anchor.addingTimeInterval(120)))
+        let owner = UUID()
+        let currency = try PayCurrency("USD")
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: zone, scheme: .monthly(startDay: 1), payments: [])
+        let bucket = PayBucket(id: UUID(), calendar: calendar.id, first: day, currency: currency)
+        let rate = try PayMoney(amount: PayNumber("60"), currency: currency)
+        let component = UUID()
+        let rules = try PayRules(currency: currency, rounding: PayRounding(scale: 2, mode: .nearestEven),
+                                 overlap: .reject, bases: [.init(id: component, formula: .hourly(rate))],
+                                 additions: [], deductions: [])
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        let version = PayTimeline.Version(id: UUID(), effective: start, rules: rules, zone: zone,
+                                          night: nil, specialDays: [], labels: [.init(component: component, text: "Rate")])
+        let change = PayTimeline.Change(id: UUID(), recorded: start, retiring: nil, replacement: version,
+                                        historicalReason: nil)
+        var book = PayBook(profile: owner)
+        try book.append(.init(id: calendar.id, profile: owner, recorded: start, entry: .calendar(calendar, credit: .end)))
+        try book.append(.init(id: change.id, profile: owner, recorded: start, entry: .change(change)))
+        let fact = PayWorkSource.Fact(id: UUID(), link: nil, stage: .closed(.init(interval: span, breaks: [])))
+        let source = PayWorkSource(profile: owner, plans: [], facts: [fact])
+        return try PayStatement(book: book, bucket: bucket, name: "Example", source: source, labels: [:],
+                                asOf: anchor.addingTimeInterval(36 * 86400))
+    }
+}
+
 struct PayPeriodCalendarTests {
+    @Test func disconnectedStatementIntervalsNeverRepeatMoneyOrIncludeTheAdjacentMonth() throws {
+        let october = try SplitPeriodFixture.report(month: 10)
+        let november = try SplitPeriodFixture.report(month: 11)
+        for a in october.period.coverage.spans {
+            for b in november.period.coverage.spans { #expect(a.intersection(b) == nil) }
+        }
+        for (report, expected) in [(october, 2), (november, 1)] {
+            let spans = report.period.coverage.spans
+            #expect(spans.count == 2)
+            let exact = try spans.map { try CSVRows.timestamp($0.start) + "/" + CSVRows.timestamp($0.end) }
+                .joined(separator: "|")
+            var data = Data()
+            try report.csv { data.append($0) }
+            let records = String(decoding: data, as: UTF8.self).components(separatedBy: "\r\n")
+            let header = try #require(records.first)
+            #expect(header.hasSuffix("\"period_fragments_utc\",\"row_fragments_utc\",\"amount\",\"status\""))
+            for kind in [PayStatement.Kind.gross, .base] {
+                let selected = report.rows.filter { $0.kind == kind && $0.stage == .actual }
+                #expect(selected.count == 1)
+                let row = try #require(selected.first)
+                #expect(row.amount?.decimal == Decimal(expected))
+                #expect(row.timing.spans == spans && row.timing.start == nil && row.timing.end == nil)
+                let csv = records.filter { $0.contains("\"actual\",\"\(kind.rawValue)\"") }
+                #expect(csv.count == 1)
+                let line = try #require(csv.first)
+                let columns = line.split(separator: ",", omittingEmptySubsequences: false)
+                try #require(columns.count == 24)
+                #expect(columns[4].isEmpty && columns[5].isEmpty)
+                #expect(columns[11].isEmpty && columns[12].isEmpty)
+                #expect(columns[22] == String(expected) && columns[23] == "\"known\"")
+                #expect(columns[20] == "\"\(exact)\"" && columns[21] == "\"\(exact)\"")
+            }
+            let shifts = report.rows.filter { $0.kind == .shift && $0.stage == .actual }
+            #expect(shifts.count == expected)
+            #expect(shifts.allSatisfy { $0.timing.start != nil && $0.timing.end != nil })
+        }
+    }
+
     private let utc = WorkCalendar(timeZone: .gmt)
     private func day(_ year: Int, _ month: Int, _ day: Int) throws -> LocalDay {
         try #require(LocalDay(year: year, month: month, day: day))

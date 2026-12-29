@@ -216,7 +216,7 @@ private final class PayPrintLayout {
     private var currency = ""
     private var period = ""
     private var estimate = ""
-    private var singleSpan: WorkInterval?
+    private var periodSpans = [WorkInterval]()
     private var page = 0
     private var cursor: CGFloat = 0
     private var section: PayPrintSection?
@@ -236,7 +236,7 @@ private final class PayPrintLayout {
             context.closePDF()
         }
         currency = report.currency.code
-        if report.period.coverage.spans.count == 1 { singleSpan = report.period.coverage.spans.first }
+        periodSpans = report.period.coverage.spans
         period = PayPrintText.day(report.period.first) + " — " + PayPrintText.day(report.period.last)
             + "    ·    " + report.zone + "    ·    " + currency
         estimate = try String(localized: "Оценка на") + " " + PayPrintText.stamp(report.asOf, in: clock)
@@ -266,7 +266,7 @@ private final class PayPrintLayout {
 
     private func printRow(_ row: PayStatement.Row, number: Int) throws {
         let group = PayPrintSection(row.kind)
-        let showDates = group != .summary || row.start != singleSpan?.start || row.end != singleSpan?.end
+        let showDates = group != .summary || row.timing.spans != periodSpans
         let factor = PayPrintText.factor(row)
         // Reserve the heading and one line per field before starting a row.
         // Very long descriptions continue under a repeated section heading.
@@ -291,7 +291,13 @@ private final class PayPrintLayout {
         try fixed(amount, face: strong, x: margin + width - 192, y: cursor, available: 192 - inset, right: true)
         try flow(heading, face: strong, inset: inset, reserve: 198)
         if showDates {
-            try flow(range(start: row.start, end: row.end), face: detail, inset: inset)
+            if case .instant(let date) = row.timing {
+                try flow(range(start: date, end: nil), face: detail, inset: inset)
+            } else {
+                for span in row.timing.spans {
+                    try flow(range(start: span.start, end: span.end), face: detail, inset: inset)
+                }
+            }
         }
         if row.incomplete {
             try flow(String(localized: "Неполные данные"), face: strong, inset: inset)

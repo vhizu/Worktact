@@ -4,6 +4,25 @@ import Testing
 @testable import Worktact
 
 struct PayPDFTests {
+    @Test @MainActor func splitMonthPrintsTheRealOffsetChangesForEachComponent() throws {
+        for month in [10, 11] {
+            let report = try SplitPeriodFixture.report(month: month)
+            let data = try PayPDF.render(report)
+            let pdf = try #require(PDFDocument(data: data))
+            let text = try #require(pdf.string)
+            let fields = text.split(whereSeparator: { $0.isWhitespace })
+            // The interior boundary is printed in the header, every rate
+            // component and the actual shift fragment touching the rollback.
+            // Neither the first nor last instant of the whole period is 23:01.
+            let rates = report.rows.filter { $0.kind == .base }.count
+            #expect(rates > 0)
+            #expect(fields.filter { $0 == "23:01:00.000" }.count == 2 + rates)
+            #expect(text.contains("-02:30"))
+            #expect(text.contains("-03:30"))
+            #expect(text.contains("Rate"))
+        }
+    }
+
     @Test @MainActor func revisedScheduleMatchesVisibleEarningsAndReceiptInPDF() async throws {
         let source = try PayScheduleFixture()
         var ledger = source.book
