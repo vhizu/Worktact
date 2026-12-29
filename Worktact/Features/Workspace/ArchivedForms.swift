@@ -63,6 +63,7 @@ private struct ArchivedFormSchema: View {
 /// nil answers means schema inspection. An entry may have zero answers.
 /// Never substitute a field's default for a value absent from the stored entry.
 struct ArchivedFormContent: View {
+    @Environment(\.locale) private var locale
     private let version: FormVersion
     private let titles: WorkspaceTemplateTitles
     private let answers: [UUID: FormValue]?
@@ -96,17 +97,19 @@ struct ArchivedFormContent: View {
             }
         }
         Section("Поля") {
+            let labels = version.schema.responseTitles(locale: locale)
             ForEach(version.schema.fields) { field in
+                let title = labels[field.id] ?? field.label
                 VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                    Text(verbatim: field.label).font(Mono.action)
+                    Text(verbatim: title).font(Mono.action)
                     if let answers {
                         if let value = answers[field.id] {
-                            WorkspaceStoredValue(field: field, value: value, reader: reader)
+                            WorkspaceStoredValue(field: field, title: title, value: value, reader: reader)
                         } else {
                             Text("Не указано").foregroundStyle(Mono.muted)
                         }
                     } else {
-                        parameters(field)
+                        parameters(field, title: title)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -115,7 +118,7 @@ struct ArchivedFormContent: View {
         }
     }
 
-    @ViewBuilder private func parameters(_ field: FormField) -> some View {
+    @ViewBuilder private func parameters(_ field: FormField, title: String) -> some View {
         let kind = FormControlKind(field.kind)
         Label(kind.title, systemImage: kind.symbol).font(Mono.detail).foregroundStyle(Mono.muted)
         if field.required { Text("Обязательное поле").font(Mono.detail) }
@@ -130,7 +133,7 @@ struct ArchivedFormContent: View {
         }
         if let value = field.initial {
             Text("Значение по умолчанию").font(Mono.detail).foregroundStyle(Mono.muted)
-            WorkspaceStoredValue(field: field, value: value, reader: reader)
+            WorkspaceStoredValue(field: field, title: title, value: value, reader: reader)
         }
     }
 }
@@ -138,6 +141,7 @@ struct ArchivedFormContent: View {
 struct WorkspaceStoredValue: View {
     @Environment(\.locale) private var locale
     let field: FormField
+    let title: String
     let value: FormValue
     let reader: ArchivedWorkspaceReader?
     var photos: FormPhotoAccess? = nil
@@ -169,9 +173,13 @@ struct WorkspaceStoredValue: View {
                 Text(verbatim: "\(seconds) s (Unix) [\(zone)]")
             }
         case .photo(let id):
-            if let reader { ArchivedPhotoLink(id: id, reader: reader) }
-            else {
-                FormPhotoPreview(id: id, preview: photos?.preview, thumbnail: photos?.thumbnail, height: 160)
+            let context = Text(verbatim: title)
+            if let reader {
+                ArchivedPhotoLink(id: id, reader: reader)
+                    .accessibilityLabel(Text("Прикреплённая фотография — \(context)"))
+            } else {
+                FormPhotoPreview(id: id, preview: photos?.preview, thumbnail: photos?.thumbnail,
+                                 height: 160, context: context)
             }
         }
     }

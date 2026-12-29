@@ -42,10 +42,12 @@ struct WorkspaceTransferSheet: View {
                     MonoWarning("Эти значения нельзя перенести без потерь. Проверьте типы полей, единицы измерения и ограничения новой версии.")
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("workspace.transfer.incompatible")
+                    let sourceTitles = draft.source.version.schema.responseTitles(locale: locale)
                     ForEach(draft.incompatible) { field in
-                        Text(verbatim: field.label).font(Mono.action)
+                        let title = sourceTitles[field.id] ?? field.label
+                        Text(verbatim: title).font(Mono.action)
                         if let value = draft.retained[field.id] {
-                            WorkspaceStoredValue(field: field, value: value, reader: nil, photos: photos)
+                            WorkspaceStoredValue(field: field, title: title, value: value, reader: nil, photos: photos)
                         }
                     }
                 }
@@ -75,7 +77,7 @@ struct WorkspaceTransferSheet: View {
                        before.label != options.first(where: { $0.id == selected })?.label {
                         LabeledContent("Прежний вариант") { Text(verbatim: before.label).foregroundStyle(Mono.muted) }
                     }
-                    WorkspaceStoredValue(field: field, value: value, reader: nil, photos: photos)
+                    WorkspaceStoredValue(field: field, title: title, value: value, reader: nil, photos: photos)
                 } else {
                     if field.required { Text("Обязательное поле").font(Mono.detail.weight(.semibold)) }
                     if !field.hint.isEmpty { Text(verbatim: field.hint).font(Mono.detail) }
