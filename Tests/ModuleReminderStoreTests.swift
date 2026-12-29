@@ -8,6 +8,69 @@ struct ModuleReminderStoreTests {
         func now() -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
     }
 
+    @Test func refreshDuringTheLastFractionOfASecondKeepsOnlyTheOriginalSystemTrigger() async throws {
+        for end in [true, false] {
+            let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: root) }
+            let owner = WorkProfile(name: "Example", zone: "UTC")
+            let template = try FormTemplate(profileID: owner.id, schema: .init(
+                title: "Example", fields: [.init(label: "Text", kind: .line)]))
+            let rule = WorkspaceReminder.Rule(id: UUID(), profile: owner.id, enabled: true,
+                destination: .form(template.id), timing: end ? .beforeEnd(seconds: 0) : .afterStart(seconds: 60))
+            let early = Fixed(seconds: 0.25)
+            let raw = Fixed(seconds: 60.25).now()
+            let fire = Fixed(seconds: 61)
+            let store = LocalRepository(root: root, clock: early)
+            _ = try await store.open()
+            var state = try await store.commit(.save(owner), revision: 0)
+            state = try await store.commit(.configure(Preferences(modules: [.workspace])), revision: state.revision)
+            for change in [WorkspaceChange.form(previous: nil, value: template), .reminder(previous: nil, value: rule)] {
+                state = try await store.saveWorkspace(change, owner: owner.id, generation: state.revision, staged: [:]).state
+            }
+            let ready = try await store.refreshTracking()
+            let policy = try #require(ready.snapshot.policies[owner.id])
+            var reminders = policy.reminders
+            reminders.modules = .init(tasks: true)
+            let enabled = try await store.perform(.init(policy: policy, operation: .settings(policy.breaks, reminders)),
+                                                  revision: ready.state.revision)
+            let current = try #require(enabled.snapshot.policies[owner.id])
+            let deadline = end ? raw : Fixed(seconds: 300).now()
+            let operation = TrackingOperation.start(plan: nil, at: nil, until: deadline)
+            let active = try await store.perform(.init(policy: current, operation: operation), revision: enabled.state.revision)
+            let shift = try #require(active.snapshot.shifts.first)
+            let original = try await store.reminderPlan(active, respondingTo: nil).batch.requests
+            let request = try #require(original.first)
+            #expect(original.count == 1 && request.fire == raw && request.tap.fire == fire.now())
+            let queued = try ModuleReminderDelta(tracking: [], modules: original, pending: [], allowed: true, now: early.now())
+            let pending = queued.replace.map(\.pending)
+            #expect(pending.count == 1 && pending.first?.fire == fire.now())
+
+            for seconds in [60.25, 60.50, 60.999] {
+                let mid = Fixed(seconds: seconds)
+                let again = LocalRepository(root: root, clock: mid)
+                _ = try await again.open()
+                let refreshed = try await again.refreshTracking()
+                let desired = try await again.reminderPlan(refreshed, respondingTo: nil).batch.requests
+                for rows in [original, desired] {
+                    let delta = try ModuleReminderDelta(tracking: [], modules: rows, pending: pending, allowed: true, now: mid.now())
+                    #expect(delta.remove.isEmpty && delta.replace.isEmpty)
+                    let absent = try ModuleReminderDelta(tracking: [], modules: rows, pending: [], allowed: true, now: mid.now())
+                    #expect(absent.replace.isEmpty)
+                    let off = try ModuleReminderDelta(tracking: [], modules: rows, pending: pending, allowed: false, now: mid.now())
+                    #expect(off.remove == [request.id] && off.replace.isEmpty)
+                }
+                let stale = try ModuleReminderDelta(tracking: [], modules: [], pending: pending, allowed: true, now: mid.now())
+                #expect(stale.remove == [request.id] && stale.replace.isEmpty)
+            }
+            let later = LocalRepository(root: root, clock: fire)
+            _ = try await later.open()
+            let delivered = try await later.refreshTracking()
+            let response = try await later.reminderPlan(delivered, respondingTo: request.tap)
+            #expect(response.route == .form(profile: owner.id, template: template.id, shift: shift.id))
+            #expect(response.batch.requests.isEmpty)
+        }
+    }
+
     @Test func publishingDuringRecoveryFinishesAllEarlierRunsWithTheirOriginalVersion() async throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let copy = URL.temporaryDirectory.appending(path: UUID().uuidString)

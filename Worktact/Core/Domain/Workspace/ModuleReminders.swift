@@ -37,6 +37,8 @@ struct ModuleReminderRequest: Equatable, Identifiable, Sendable {
 
     let id: String
     let kind: Kind
+    /// Never exported to the OS. Groups rules for the same action and second.
+    let deliverySlot: String
     let fire: Date
     let sound: Bool
 
@@ -45,9 +47,10 @@ struct ModuleReminderRequest: Equatable, Identifiable, Sendable {
         ModuleReminderTap(id: id, fire: Date(timeIntervalSinceReferenceDate: fire.timeIntervalSinceReferenceDate.rounded(.up)))
     }
 
-    fileprivate init(id: String, kind: Kind, fire: Date, sound: Bool) {
+    fileprivate init(id: String, kind: Kind, fire: Date, sound: Bool, slot: String? = nil) {
         self.id = id
         self.kind = kind
+        deliverySlot = slot ?? id
         self.fire = fire
         self.sound = sound
     }
@@ -76,20 +79,28 @@ enum ModuleReminders {
         let warnings: [Warning]
     }
 
+    /// The inventory includes already elapsed fractional instants only to
+    /// validate matching requests that are still pending on the device.
+    enum Purpose { case upcoming, scheduling }
+
     static func project(
         state: FoundationState, tracking: TrackingSnapshot,
         workspaces: [UUID: WorkspaceSnapshot], books: [UUID: PayBook],
         options: [UUID: ModuleReminderOptions] = [:], until: Date, capacity: Int = 60,
-        scheduledRun: (ChecklistKey) throws -> ChecklistRun? = { _ in nil }
+        purpose: Purpose = .upcoming, scheduledRun: (ChecklistKey) throws -> ChecklistRun? = { _ in nil }
     ) throws -> Batch {
         guard capacity >= 0, let window = WorkInterval(start: tracking.asOf, end: until),
               window.seconds <= 366 * 86_400 else { throw TrackingError.invalidWindow }
         try state.validate()
-        var result = Projection(limit: min(capacity, 60), window: window, tap: nil)
+        let second = Date(timeIntervalSinceReferenceDate: tracking.asOf.timeIntervalSinceReferenceDate.rounded(.down))
+        let includePending = purpose == .scheduling && second < tracking.asOf
+        let search = includePending ? WorkInterval(start: second, end: until) ?? window : window
+        var result = Projection(limit: min(capacity, 60), window: search, tap: nil)
+        if includePending { result.retainThrough = tracking.asOf }
         if capacity > 0 {
             try result.collect(state, tracking, workspaces, books, options, scheduledRun: scheduledRun)
         }
-        return Batch(requests: result.nearest, warnings: result.warnings)
+        return Batch(requests: result.requests, warnings: result.warnings)
     }
 
     /// Re-project just the original trigger second. A changed destination, disabled rule,
@@ -233,8 +244,17 @@ enum ModuleReminders {
         var warnings = [Warning]()
         var candidates = [String: ModuleReminderRequest]()
 
-        var nearest: [ModuleReminderRequest] {
-            Array(candidates.values.sorted {
+        // Keep the inventory separate so a burst of older requests cannot
+        // crowd out the next full set of strictly future alerts.
+        var pending = [String: ModuleReminderRequest]()
+        var retainThrough: Date?
+
+        var requests: [ModuleReminderRequest] {
+            Self.nearest(pending, limit: limit) + Self.nearest(candidates, limit: limit)
+        }
+
+        private static func nearest(_ values: [String: ModuleReminderRequest], limit: Int) -> [ModuleReminderRequest] {
+            Array(values.values.sorted {
                 $0.fire == $1.fire ? $0.id < $1.id : $0.fire < $1.fire
             }.prefix(limit))
         }
@@ -245,12 +265,22 @@ enum ModuleReminders {
                 if request.tap == tap { destination = route }
                 return
             }
-            if let prior = candidates[key],
+            if let retainThrough, request.fire <= retainThrough {
+                guard request.tap.fire > retainThrough else { return }
+                Self.record(request, key: key, in: &pending, limit: limit)
+            } else {
+                Self.record(request, key: key, in: &candidates, limit: limit)
+            }
+        }
+
+        private static func record(_ request: ModuleReminderRequest, key: String,
+                                   in rows: inout [String: ModuleReminderRequest], limit: Int) {
+            if let prior = rows[key],
                prior.fire < request.fire || (prior.fire == request.fire && prior.id <= request.id) { return }
-            candidates[key] = request
-            if candidates.count > limit * 2 {
-                let keep = Set(nearest.map(\.id))
-                candidates = candidates.filter { keep.contains($0.value.id) }
+            rows[key] = request
+            if rows.count > limit * 2 {
+                let keep = Set(nearest(rows, limit: limit).map(\.id))
+                rows = rows.filter { keep.contains($0.value.id) }
             }
         }
 
@@ -270,7 +300,7 @@ enum ModuleReminders {
                     guard book.profile == id else { throw TrackingError.wrongProfile }
                     if let calendar = book.calendars.last {
                         // Only the live calendar schedules alerts. The old ones remain in history.
-                        let batch = try PayReminder.project(calendar, profile: id, now: window.start,
+                        let batch = try PayReminder.project(calendar, profile: id, now: retainThrough ?? window.start,
                                                             until: window.end, capacity: tap == nil ? limit : .max)
                         warnings += batch.warnings.map { .pay(profile: id, calendar: calendar.id, $0) }
                         for row in batch.requests {
@@ -315,7 +345,7 @@ enum ModuleReminders {
                 case .working(let first, let last):
                     start = first
                     stop = last
-                case .finished(let span) where tap != nil:
+                case .finished(let span) where tap != nil || (retainThrough != nil && span.end <= tracking.asOf):
                     start = span.start
                     stop = span.end
                 default: continue
@@ -413,10 +443,10 @@ enum ModuleReminders {
                         route = fallback
                         slot = prefix + target + "." + String(row.fire.timeIntervalSinceReferenceDate.rounded(.up))
                     }
-                    let request = ModuleReminderRequest(id: identifier, kind: kind, fire: row.fire, sound: sound)
+                    let request = ModuleReminderRequest(id: identifier, kind: kind, fire: row.fire, sound: sound, slot: slot)
                     // Two explicit rules can point to one action in the same OS second.
                     add(request, key: slot, route: route)
-                    accepted += 1
+                    if row.fire > (retainThrough ?? window.start) { accepted += 1 }
                     return accepted >= limit
                 }
                 if shiftComplete, case .every = rule.timing, let schedule {

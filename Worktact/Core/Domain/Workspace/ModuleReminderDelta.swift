@@ -91,11 +91,22 @@ struct ModuleReminderDelta: Equatable, Sendable {
             Request(id: $0.id, fire: $0.fire, sound: $0.sound, message: .tracking($0.kind))
         }
         var other = [String: Request]()
-        for item in modules where item.fire > now {
+        var retained = Set<String>()
+        for item in modules where item.fire <= now && item.tap.fire > now {
+            guard let queued = old[item.id], queued.fire == item.tap.fire, queued.sound == item.sound,
+                  queued.contentCurrent else { continue }
+            retained.insert(item.deliverySlot)
+        }
+        for item in modules where item.tap.fire > now {
             guard let message = Message(id: item.id), ModuleReminderRequest.owns(item.id) else {
                 throw TrackingError.invalid
             }
             let row = Request(id: item.id, fire: item.tap.fire, sound: item.sound, message: message)
+            // No catch-up alerts. A valid queued action also covers another
+            // rule resolving to the same target in the same system second.
+            if item.fire <= now {
+                guard old[item.id] == row.pending else { continue }
+            } else if retained.contains(item.deliverySlot) { continue }
             if let former = other.updateValue(row, forKey: row.id), former != row { throw TrackingError.duplicate }
         }
         let selected = (clocks + Array(other.values)).sorted {

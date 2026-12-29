@@ -63,7 +63,7 @@ extension LocalRepository: ModuleReminderStorage {
             }
             let batch = try ModuleReminders.project(state: state, tracking: tracking, workspaces: workspaces,
                 books: books, options: options, until: tracking.asOf.addingTimeInterval(35 * 86_400),
-                scheduledRun: scheduledRun)
+                purpose: .scheduling, scheduledRun: scheduledRun)
             let route = try tap.flatMap {
                 try ModuleReminders.resolve($0, state: state, tracking: replay, workspaces: workspaces,
                                             books: books, options: options) { key in

@@ -104,6 +104,43 @@ struct ModuleReminderTests {
                                     options: enabled ? [owner: all] : [:])
     }
 
+    @Test func retainedRequestAndNewRuleForOneSecondShareOneDeliveryWithoutConsumingFutureSlots() throws {
+        let template = try form()
+        let target = WorkspaceReminder.Destination.form(template.id)
+        let interval = rule(target, .every(seconds: 60))
+        let fixed = try rule(target, .daily(#require(WallTime(hour: 0, minute: 2))))
+        let start = clock(59.25)
+        let now = clock(119.5)
+        let active = try shift(at: start)
+        for rules in [[interval, fixed], [fixed, interval]] {
+            let source = try snapshot(forms: [template], rules: rules)
+            let first = try project(source, [active], now: start, capacity: 1)
+            let queued = try ModuleReminderDelta(tracking: [], modules: first.requests, pending: [],
+                                                  allowed: true, now: start)
+            let original = try #require(queued.replace.first?.pending)
+            #expect(original.fire == clock(120))
+            let batch = try ModuleReminders.project(state: state(), tracking: tracking(now, [active]),
+                workspaces: [owner: source], books: [:], options: [owner: all],
+                until: clock(500), capacity: 2, purpose: .scheduling)
+            #expect(batch.requests.map(\.fire) == [119.25, 120, 179.25].map(clock))
+            let daily = try #require(batch.requests.first { $0.fire == clock(120) })
+            #expect(daily.id != original.id)
+            func compare(_ old: [ModuleReminderDelta.Pending]) throws -> ModuleReminderDelta {
+                try ModuleReminderDelta(tracking: [], modules: batch.requests, pending: old,
+                                        allowed: true, now: now, capacity: 2)
+            }
+            let kept = try compare([original])
+            #expect(kept.remove.isEmpty && kept.replace.map(\.fire) == [clock(180)])
+            let empty = try compare([])
+            #expect(empty.replace.map(\.fire) == [120, 180].map(clock))
+            #expect(empty.replace.first?.id == daily.id)
+            var stale = original
+            stale.contentCurrent = false
+            let changed = try compare([stale])
+            #expect(changed.remove == [original.id] && changed.replace == empty.replace)
+        }
+    }
+
     @Test func manualStartRestoresFutureOffsetsFromTheOriginalAnchorWithoutCatchUpSpam() throws {
         let template = try form()
         let start = clock(0.25)
