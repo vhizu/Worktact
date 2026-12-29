@@ -91,8 +91,8 @@ final class WorkspaceClockFieldUITests: XCTestCase {
     @MainActor
     func testWorkspaceWallClockAndInstantControls() throws {
         let ui = try newFieldTemplate()
-        let date = "Указать сегодняшнюю дату"
-        let time = "Указать текущее время"
+        let date = "Указать сегодняшнюю дату — Day"
+        let time = "Указать текущее время — Clock"
         ui.add("Day", type: "Дата", required: true)
         ui.clock(date, day: true, time: false, screen: "wsFieldDate")
         ui.clearDefault(date)
@@ -103,7 +103,7 @@ final class WorkspaceClockFieldUITests: XCTestCase {
         ui.clearDefault(time)
         ui.saveField()
         ui.add("Stamp", type: "Дата и время", required: true)
-        let stamp = try XCTUnwrap(ui.clock("Указать текущую дату и время", day: true, time: true,
+        let stamp = try XCTUnwrap(ui.clock("Указать текущую дату и время — Stamp", day: true, time: true,
                                            screen: "wsFieldInstant"))
         ui.saveField()
 

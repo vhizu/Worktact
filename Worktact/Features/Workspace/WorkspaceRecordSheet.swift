@@ -107,7 +107,8 @@ struct WorkspaceRecordSheet: View {
             LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
             WorkspaceShiftPicker(presentation: presentation, selection: $draft.value.shift,
                                  filtering: false, original: draft.original?.draft.shift, recordModel: model)
-            WorkspaceInstantControl(date: $draft.value.occurred, invalid: $draft.invalidDate, zone: draft.zone)
+            WorkspaceInstantControl(date: $draft.value.occurred, invalid: $draft.invalidDate,
+                                    zone: draft.zone, context: "Запись")
         }
     }
 
@@ -204,10 +205,12 @@ struct WorkspaceRecordSheet: View {
             }
             if draft.downtimeMode != .none {
                 Text("Начало простоя").font(Mono.action)
-                WorkspaceInstantControl(date: $draft.start, invalid: $draft.invalidStart, zone: draft.zone)
+                WorkspaceInstantControl(date: $draft.start, invalid: $draft.invalidStart,
+                                        zone: draft.zone, context: "Начало простоя")
                 if draft.downtimeMode == .end {
                     Text("Конец простоя").font(Mono.action)
-                    WorkspaceInstantControl(date: $draft.end, invalid: $draft.invalidEnd, zone: draft.zone)
+                    WorkspaceInstantControl(date: $draft.end, invalid: $draft.invalidEnd,
+                                            zone: draft.zone, context: "Конец простоя")
                     if draft.end <= draft.start { MonoWarning("Конец простоя должен быть позже начала.") }
                 } else {
                     MonoField("Минуты или ЧЧ:ММ:СС", text: $draft.duration)
@@ -285,6 +288,7 @@ private struct WorkspaceInstantControl: View {
     @Binding var date: Date
     @Binding var invalid: Bool
     let zone: TimeZone
+    let context: LocalizedStringKey
     @State private var field = FormField(label: "◷", kind: .dateTime, required: true)
 
     var body: some View {
@@ -298,7 +302,7 @@ private struct WorkspaceInstantControl: View {
                 date = value
                 invalid = false
             }
-        ), zone: zone)
+        ), zone: zone, context: Text(context))
         if invalid { MonoWarning(FormInputIssue.clock.message) }
     }
 }

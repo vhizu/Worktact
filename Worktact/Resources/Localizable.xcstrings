@@ -21744,6 +21744,23 @@
         }
       }
     },
+    "%@ — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@"
+          }
+        }
+      }
+    },
     "Указать сегодняшнюю дату": {
       "extractionState": "manual",
       "localizations": {

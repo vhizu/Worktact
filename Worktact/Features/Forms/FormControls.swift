@@ -301,7 +301,7 @@ struct FormValueControl: View {
                 FormSelectionSheet(field: field, title: accessibleLabel, value: $input.selection)
             }
         case .date, .time, .dateTime:
-            FormTemporalControl(field: field, input: $input, zone: zone)
+            FormTemporalControl(field: field, input: $input, zone: zone, context: accessibleLabel)
         case .photo:
             photoControl
         }

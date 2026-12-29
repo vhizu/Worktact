@@ -4,6 +4,11 @@ struct FormTemporalControl: View {
     let field: FormField
     @Binding var input: FormInputValue
     let zone: TimeZone
+    let context: Text
+
+    private func spoken(_ label: LocalizedStringKey) -> Text {
+        Text("\(Text(label)) — \(context)")
+    }
 
     var body: some View {
         if let value = input.selection, let clock = FormClockInput(value), clock.supportsPicker {
@@ -26,11 +31,13 @@ struct FormTemporalControl: View {
             } label: {
                 Label(addTitle, systemImage: FormControlKind(field.kind).symbol)
             }
+            .accessibilityLabel(spoken(addTitle))
             .buttonStyle(.borderless)
             .frame(minHeight: Mono.minimumTarget)
         }
         if case .invalidClock(let previous) = input {
             Button("Вернуться к прежнему значению") { input.selection = previous }
+                .accessibilityLabel(spoken("Вернуться к прежнему значению"))
                 .buttonStyle(.borderless)
                 .frame(minHeight: Mono.minimumTarget)
         }
@@ -50,6 +57,7 @@ struct FormTemporalControl: View {
                 accept(clock.replacing(.date, with: $0))
             }), displayedComponents: [.date])
                 .datePickerStyle(.compact)
+                .accessibilityLabel(spoken("Дата"))
                 .accessibilityIdentifier("forms.clock.date.\(field.id)")
         }
         if case .dateTime(_, let identifier) = clock.value {
@@ -68,6 +76,7 @@ struct FormTemporalControl: View {
                 accept(clock.replacing(.time, with: $0))
             }), displayedComponents: [.hourAndMinute])
                 .datePickerStyle(.compact)
+                .accessibilityLabel(spoken("Время"))
                 .accessibilityIdentifier("forms.clock.time.\(field.id)")
             Stepper(value: Binding(
                 get: { clock.seconds },
@@ -75,11 +84,14 @@ struct FormTemporalControl: View {
             ), in: 0...59) {
                 LabeledContent("Секунды") { Text(clock.seconds, format: .number).foregroundStyle(Mono.muted) }
             }
+            .accessibilityLabel(spoken("Секунды"))
+            .accessibilityValue(Text(clock.seconds, format: .number))
             .accessibilityIdentifier("forms.clock.seconds.\(field.id)")
         }
         if case .dateTime = clock.value, let alternate = clock.alternate {
             MonoWarning("Это местное время встречается дважды. Проверьте смещение от UTC.")
             Button("Выбрать другое вхождение") { accept(alternate) }
+                .accessibilityLabel(spoken("Выбрать другое вхождение"))
                 .buttonStyle(.borderless)
                 .frame(minHeight: Mono.minimumTarget)
         }
