@@ -11,6 +11,33 @@ struct PayRequest: Equatable, Sendable {
     var inventory: Inventory = .adjacent
 }
 
+/// A report is deliverable once, for the exact read that started it.
+/// Reopening even the same profile and period creates a new read ID.
+struct PayExportPreparation: Sendable {
+    enum Format: Equatable, Sendable { case csv, pdf }
+
+    struct Request: Equatable, Sendable {
+        let id = UUID()
+        let readID: UUID
+        let format: Format
+    }
+
+    private(set) var pending: Request?
+
+    mutating func start(_ format: Format, page: PayPage) {
+        pending = Request(readID: page.readID, format: format)
+    }
+
+    mutating func cancel() { pending = nil }
+
+    /// A late completion must never clear a newer request.
+    mutating func finish(_ request: Request, currentRead: UUID?) -> Bool {
+        guard pending == request else { return false }
+        pending = nil
+        return currentRead == request.readID
+    }
+}
+
 /// Resolve the period before fetching work. Nothing in this selection creates
 /// a period in the ledger. A successful posting is what binds a bucket ID.
 struct PayWindow: Sendable {

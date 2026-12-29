@@ -8,6 +8,7 @@ struct PayHome: View {
     var showProfiles = true
     @State private var request = PayRequest()
     @State private var screen: PayScreen?
+    @State private var loadedQuery: Query?
     @State private var loading = false
     @State private var failed = false
     @State private var modal: PayModal?
@@ -20,8 +21,24 @@ struct PayHome: View {
         let retry: UUID
     }
 
+    private var query: Query {
+        Query(profile: profile, generation: generation, request: request, retry: retry)
+    }
+
+    private var exportRead: UUID? {
+        guard loadedQuery == query, !loading, modal == nil, let screen,
+              screen.value != nil, screen.page.profile == profile else { return nil }
+        return screen.page.readID
+    }
+
+    @ViewBuilder private func export(_ page: PayPage) -> some View {
+        if exportRead == page.readID {
+            PayExport(page: page, currentRead: { exportRead }).id(page.readID)
+        }
+    }
+
     var body: some View {
-        let query = Query(profile: profile, generation: generation, request: request, retry: retry)
+        let query = self.query
         List {
             if profile.archived {
                 Section {
@@ -70,7 +87,7 @@ struct PayHome: View {
                                   withdraw: { modal = PayModal(screen, .withdrawFuture($0)) })
                         .disabled(loading)
                 } else if screen.value != nil {
-                    Section { PayExport(page: page) }
+                    Section { export(page) }
                 }
                 PayHistory(page: page).id(page.readID)
                 PayScheduleHistory(page: page)
@@ -121,6 +138,7 @@ struct PayHome: View {
 
     private func load(_ query: Query) async {
         failed = false
+        loadedQuery = nil
         loading = true
         defer { if !Task.isCancelled { loading = false } }
         do {
@@ -129,6 +147,7 @@ struct PayHome: View {
             guard !Task.isCancelled else { return }
             guard page.profile == query.profile else { throw PayBook.Issue.stale }
             screen = next
+            loadedQuery = query
         } catch {
             guard !Task.isCancelled else { return }
             screen = nil
@@ -253,7 +272,7 @@ struct PayHome: View {
             if page.window.calendar != nil {
                 action("Исправление прошлых правил", "clock.arrow.circlepath", "pay.history.edit", screen, .correction)
             }
-            if screen.value != nil { PayExport(page: page) }
+            export(page)
             LabeledContent("Событий в истории профиля") {
                 Text(page.book.decisionCount, format: .number).monospacedDigit()
             }

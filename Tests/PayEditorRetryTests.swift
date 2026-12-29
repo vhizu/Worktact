@@ -53,6 +53,63 @@ private struct EditorFixture: Sendable {
 }
 
 struct PayEditorRetryTests {
+    @Test func payExportMustStillBelongToTheVisibleReadIncludingArchiveAndReload() throws {
+        var fixture = try EditorFixture()
+        let original = try fixture.page()
+        let reload = try fixture.page()
+        let nextDay = try fixture.page(.init(day: LocalDay(year: 2001, month: 1, day: 2)))
+        #expect(original.window.period != nextDay.window.period)
+        fixture.profile.currency = "USD"
+        let dollars = try fixture.page()
+        #expect(original.window.currency != dollars.window.currency)
+        fixture.profile.archived = true
+        let archived = try fixture.page()
+        let other = try EditorFixture().page()
+        #expect(other.profile.id != original.profile.id)
+
+        for page in [original, archived] {
+            for format in [PayExportPreparation.Format.csv, .pdf] {
+                var preparation = PayExportPreparation()
+                for read in [nil, reload.readID, nextDay.readID, dollars.readID, other.readID] {
+                    preparation.start(format, page: page)
+                    let request = try #require(preparation.pending)
+                    let result = preparation.finish(request, currentRead: read)
+                    #expect(!result)
+                    #expect(preparation.pending == nil)
+                }
+                preparation.start(format, page: page)
+                let live = try #require(preparation.pending)
+                let delivered = preparation.finish(live, currentRead: page.readID)
+                let repeated = preparation.finish(live, currentRead: page.readID)
+                #expect(delivered && !repeated)
+            }
+        }
+    }
+
+    @Test func canceledAndSupersededExportsCannotDismissTheNextReport() throws {
+        let page = try EditorFixture().page()
+        var preparation = PayExportPreparation()
+        preparation.start(.pdf, page: page)
+        let canceled = try #require(preparation.pending)
+        preparation.cancel()
+        let late = preparation.finish(canceled, currentRead: page.readID)
+        #expect(!late)
+        preparation.start(.pdf, page: page)
+        let retry = try #require(preparation.pending)
+        #expect(canceled.id != retry.id)
+        let duplicate = preparation.finish(canceled, currentRead: page.readID)
+        #expect(!duplicate)
+        #expect(preparation.pending == retry)
+        preparation.start(.csv, page: page)
+        let csv = try #require(preparation.pending)
+        let fromPDF = preparation.finish(retry, currentRead: page.readID)
+        #expect(!fromPDF)
+        #expect(preparation.pending == csv)
+        #expect(csv.format == .csv)
+        let delivered = preparation.finish(csv, currentRead: page.readID)
+        #expect(delivered)
+    }
+
     @Test func aNewPremiumInvalidatesFirstRemovedAndUnchangedThresholdReviews() throws {
         let hourly = try PayComponent<PayBase>(id: UUID(), formula: .hourly(cash("100")))
         let units = try PayComponent<PayBase>(id: UUID(), formula: .piece(cash("5"), unit: "Q"))
