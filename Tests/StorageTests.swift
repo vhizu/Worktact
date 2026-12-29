@@ -235,10 +235,16 @@ struct StorageTests {
         _ = try await store.open()
         let state = try await store.commit(.save(WorkProfile(name: "Sample")), revision: 0)
         let original = try await store.export()
-        var source = try WorkArchive(data: original)
+        // A fresh profile can have no persisted tracking rows. Explicitly
+        // supply its policy to an archive that has no corresponding owner.
+        let projection = try await store.refreshTracking()
+        let policy = try #require(projection.snapshot.policies.values.first)
         let mismatched = try WorkArchive.encode(FoundationState()) { append in
-            while let record = try source.next() { try append(record) }
+            try append(.policy(policy))
         }
+        var reader = try WorkArchive(data: mismatched)
+        let firstRecord = try reader.next()
+        try #require(firstRecord == .policy(policy))
         let directory = root.appending(path: "Snapshots")
         let files = SnapshotFiles(directory: directory)
         try files.protect(mismatched, kind: .automatic)
@@ -252,6 +258,15 @@ struct StorageTests {
         #expect(try files.read(copy) == mismatched)
         #expect(session.state == state)
         let path = directory.appending(path: "Automatic-\(copy.id.uuidString).worktact")
+        try original.write(to: path)
+        session.failure = nil
+        await session.inspect(copy)
+        #expect(session.incoming?.report.state == state && session.failure == nil)
+        #expect(!session.backupIssue && session.rejectedCopies.isEmpty)
+        session.incoming = nil
+        try mismatched.write(to: path)
+        await session.inspect(copy)
+        #expect(session.incoming == nil && session.backupIssue)
         try original.write(to: path)
         await session.refreshCopies()
         #expect(!session.backupIssue && session.rejectedCopies.isEmpty)

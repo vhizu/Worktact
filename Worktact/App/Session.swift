@@ -25,7 +25,8 @@ final class Session {
     }
     var incoming: IncomingSnapshot?
     private(set) var localCopies: [LocalSnapshot] = []
-    private(set) var backupIssue = false
+    private var maintenanceIssue = false
+    var backupIssue: Bool { maintenanceIssue || backupListUnavailable || !rejectedCopies.isEmpty }
     private(set) var backupListUnavailable = false
     private(set) var refreshingCopies = false
     private var refreshRequested = false
@@ -282,16 +283,16 @@ final class Session {
         defer { refreshingCopies = false }
         repeat {
             refreshRequested = false
-            var issue = false
-            do { try await repository.maintainBackups() }
-            catch { issue = true }
+            do {
+                try await repository.maintainBackups()
+                maintenanceIssue = false
+            } catch { maintenanceIssue = true }
             do {
                 localCopies = try await repository.snapshots()
                 backupListUnavailable = false
             } catch {
                 localCopies = []
                 backupListUnavailable = true
-                issue = true
             }
             if !backupListUnavailable {
                 // A valid digest alone cannot clear a failed full preview.
@@ -301,10 +302,13 @@ final class Session {
                         let bytes = try await repository.data(for: copy)
                         _ = try await repository.report(bytes)
                         rejectedCopies.remove(copy.id)
-                    } catch { issue = true }
+                    } catch {
+                        // A direct successful preview can clear this flag
+                        // without hiding a separate maintenance failure.
+                        rejectedCopies.insert(copy.id)
+                    }
                 }
             }
-            backupIssue = issue || !rejectedCopies.isEmpty
         } while refreshRequested
     }
 
@@ -319,7 +323,6 @@ final class Session {
             incoming = IncomingSnapshot(data: data, report: report, revision: state.revision)
         } catch {
             rejectedCopies.insert(local.id)
-            backupIssue = true
             failure = "Не удалось проверить копию. Данные не изменены."
         }
     }
