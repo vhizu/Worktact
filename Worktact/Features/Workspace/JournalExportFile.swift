@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct WorkspaceExport: ViewModifier {
+    @Environment(\.workspaceExportRead) private var exportRead
     let model: WorkspaceModel
     let owner: UUID
     let gateway: any WorkspaceGateway
@@ -22,6 +23,7 @@ struct WorkspaceExport: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: owner) { _, _ in cancelPreparation(); document = nil }
+            .onChange(of: exportRead()) { _, source in model.refreshExport(source) }
             .onChange(of: model.profileActive) { _, active in
                 if !active { cancelPreparation(); document = nil }
             }
@@ -34,19 +36,19 @@ struct WorkspaceExport: ViewModifier {
             }
             .onDisappear { cancelPreparation() }
             .task(id: model.preparingExport) { [request = model.preparingExport] in
-                guard let request, model.preparingExport == request, !Task.isCancelled else { return }
-                defer { if !Task.isCancelled { model.cancelExport(.preparing(request)) } }
+                guard let request, model.preparingExport == request else { return }
+                defer { model.cancelExport(.preparing(request)) }
                 let pages = model.pages
-                guard model.canExportJournal, owner == pages.query.profile else { return }
+                guard !Task.isCancelled, model.canExportJournal(exportRead()), owner == pages.query.profile else { return }
                 do {
                     let file = try await JournalExportFile.make(query: pages.query, generation: pages.generation,
                                                               gateway: gateway)
                     try Task.checkCancellation()
-                    if model.reviewExport(request, owner: owner) {
+                    if model.reviewExport(request, source: exportRead()) {
                         candidate = Candidate(request: request, file: file)
                     }
                 } catch {
-                    if !Task.isCancelled && model.preparingExport == request && model.canExportJournal {
+                    if !Task.isCancelled && model.preparingExport == request && model.canExportJournal(exportRead()) {
                         if case StoreFailure.tooLarge = error { tooWide = true }
                         else { model.notice = WorkspaceProblem.explain(error) }
                     }
@@ -61,7 +63,7 @@ struct WorkspaceExport: ViewModifier {
                 get: { candidate != nil }, set: { if !$0 { candidate = nil } }
             ), presenting: candidate) { review in
                 Button("Сохранить CSV") {
-                    if model.approveExport(review.request, owner: owner) { document = review.file }
+                    if model.approveExport(review.request, source: exportRead()) { document = review.file }
                 }
                 .accessibilityIdentifier("workspace.export.ready")
                 Button("Отмена", role: .cancel) { model.cancelExport(.reviewing(review.request)) }

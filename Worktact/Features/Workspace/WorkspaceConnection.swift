@@ -43,7 +43,12 @@ import SwiftUI
     }
 }
 
+extension EnvironmentValues {
+    @Entry var workspaceExportRead: @MainActor @Sendable () -> WorkspaceRead? = { nil }
+}
+
 struct WorkspaceSurface: View {
+    @Environment(Session.self) private var session
     let owner: UUID
     let generation: Int
     let launch: WorkspaceLaunch
@@ -54,6 +59,7 @@ struct WorkspaceSurface: View {
     @State private var snapshot: WorkspaceSnapshot?
     @State private var failed = false
     @State private var retry = UUID()
+    @State private var loaded: WorkspaceRead?
 
     init(owner: UUID, generation: Int, storage: any WorkspaceStorage,
          launch: WorkspaceLaunch = .journal, showProfiles: Bool = true,
@@ -67,13 +73,8 @@ struct WorkspaceSurface: View {
         _connection = State(initialValue: WorkspaceConnection(owner: owner, storage: storage, commit: commit))
     }
 
-    private struct Request: Hashable {
-        let generation: Int
-        let retry: UUID
-        let profile: UUID
-    }
-
     var body: some View {
+        let request = WorkspaceRead(generation: generation, retry: retry, profile: owner, store: session.storeIdentity)
         Group {
             if let snapshot, snapshot.profile == owner, connection.photos.profile == owner {
                 Group {
@@ -105,7 +106,15 @@ struct WorkspaceSurface: View {
             }
         }
         .environment(\.workspaceHistory, storage as? any WorkspaceHistory)
-        .task(id: Request(generation: generation, retry: retry, profile: owner)) {
+        .environment(\.workspaceExportRead, { [session] in
+            // An alert can keep a closure from an earlier render. Read the
+            // live session and refresh state again at the point of approval.
+            guard loaded == request, session.loaded, !session.busy else { return nil }
+            return request.current(revision: session.state.revision, store: session.storeIdentity,
+                                   retry: retry, failed: failed)
+        })
+        .task(id: request) {
+            loaded = nil
             if owner != connection.photos.profile {
                 connection.photos.clear()
                 snapshot = nil
@@ -122,6 +131,7 @@ struct WorkspaceSurface: View {
                 }
                 failed = false
                 snapshot = value
+                if value.generation == request.generation { loaded = request }
             } catch {
                 if !Task.isCancelled {
                     failed = true

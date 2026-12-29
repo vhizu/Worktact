@@ -87,31 +87,30 @@ struct WorkspaceModelTests {
 
     @Test @MainActor func exportRetryCannotAdoptAStaleFileOrReuseApproval() async throws {
         let model = try WorkspaceModel(snapshot: snapshot(1), gateway: WorkspaceTestGateway(profile: profile), clock: clock)
-        model.beginExport()
+        let read = WorkspaceRead(generation: 1, retry: UUID(), profile: profile, store: UUID())
+        model.beginExport(read)
         #expect(model.journalExport == nil)
         model.search = "Sample"
         model.submit(locale: locale)
         await model.load()
-        model.beginExport()
+        model.beginExport(read)
         let first = try #require(model.preparingExport)
-        #expect(!model.approveExport(first, owner: profile))
+        #expect(!model.approveExport(first, source: read))
         model.cancelExport(.preparing(first))
-        model.beginExport()
+        model.beginExport(read)
         let second = try #require(model.preparingExport)
         #expect(first != second)
         model.cancelExport(.preparing(first))
-        #expect(!model.reviewExport(first, owner: profile))
-        #expect(!model.reviewExport(second, owner: UUID()))
-        #expect(model.reviewExport(second, owner: profile))
+        #expect(!model.reviewExport(first, source: read))
+        #expect(model.reviewExport(second, source: read))
         model.cancelExport(.reviewing(second))
-        model.beginExport()
+        model.beginExport(read)
         let third = try #require(model.preparingExport)
-        #expect(model.reviewExport(third, owner: profile))
+        #expect(model.reviewExport(third, source: read))
         model.cancelExport(.reviewing(second))
-        #expect(!model.approveExport(second, owner: profile))
-        #expect(!model.approveExport(third, owner: UUID()))
-        #expect(model.approveExport(third, owner: profile))
-        #expect(!model.approveExport(third, owner: profile))
+        #expect(!model.approveExport(second, source: read))
+        #expect(model.approveExport(third, source: read))
+        #expect(!model.approveExport(third, source: read))
         #expect(model.journalExport == nil)
     }
 
@@ -122,12 +121,14 @@ struct WorkspaceModelTests {
             let model = WorkspaceModel(snapshot: source, gateway: WorkspaceTestGateway(profile: profile), clock: clock)
             for reviewing in [false, true] {
                 for change in 0..<7 {
+                    let read = WorkspaceRead(generation: model.snapshot.generation, retry: UUID(),
+                                             profile: profile, store: UUID())
                     model.search = "Sample"
                     model.submit(locale: locale)
                     await model.load()
-                    model.beginExport()
+                    model.beginExport(read)
                     let id = try #require(model.preparingExport)
-                    if reviewing { #expect(model.reviewExport(id, owner: profile)) }
+                    if reviewing { #expect(model.reviewExport(id, source: read)) }
                     switch change {
                     case 0:
                         model.selecting(UUID())
@@ -150,12 +151,67 @@ struct WorkspaceModelTests {
                         model.receive(replacement)
                     }
                     await model.load()
-                    #expect(model.canExportJournal)
+                    let updated = WorkspaceRead(generation: model.snapshot.generation, retry: UUID(),
+                                                profile: profile, store: read.store)
+                    #expect(model.canExportJournal(updated))
                     #expect(model.journalExport == nil)
-                    #expect(!model.reviewExport(id, owner: profile))
-                    #expect(!model.approveExport(id, owner: profile))
+                    #expect(!model.reviewExport(id, source: read))
+                    #expect(!model.approveExport(id, source: read))
                 }
             }
+        }
+    }
+
+    @Test @MainActor func staleJournalConfirmationCannotOutliveARefreshOrStoreReplacement() async throws {
+        for archived in [false, true] {
+            let snapshot = try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt,
+                                                 generation: 4, archived: archived)
+            let model = WorkspaceModel(snapshot: snapshot, gateway: WorkspaceTestGateway(profile: profile), clock: clock)
+            model.search = "Sample"
+            model.submit(locale: locale)
+            await model.load()
+            let read = WorkspaceRead(generation: 4, retry: UUID(), profile: profile, store: UUID())
+            #expect(read.current(revision: 4, store: read.store, retry: read.retry, failed: false) == read)
+            let interrupted: [WorkspaceRead?] = [
+                read.current(revision: 5, store: read.store, retry: read.retry, failed: false),
+                read.current(revision: 4, store: read.store, retry: read.retry, failed: true),
+                read.current(revision: 4, store: read.store, retry: UUID(), failed: false),
+                read.current(revision: 4, store: UUID(), retry: read.retry, failed: false)
+            ]
+            for next in interrupted {
+                #expect(next == nil)
+                #expect(!model.canExportJournal(next))
+                model.beginExport(next)
+                #expect(model.journalExport == nil)
+            }
+            let refreshed = WorkspaceRead(generation: 4, retry: UUID(), profile: profile, store: read.store)
+            let replaced = WorkspaceRead(generation: 4, retry: read.retry, profile: profile, store: UUID())
+            let other = WorkspaceRead(generation: 4, retry: read.retry, profile: UUID(), store: read.store)
+            #expect(!model.canExportJournal(other))
+            for next in interrupted + [refreshed, replaced, other] {
+                for preparing in [false, true] {
+                    model.beginExport(read)
+                    let id = try #require(model.preparingExport)
+                    if preparing {
+                        #expect(!model.reviewExport(id, source: next))
+                    } else {
+                        #expect(model.reviewExport(id, source: read))
+                        #expect(!model.approveExport(id, source: next))
+                    }
+                    #expect(model.journalExport == nil)
+                    model.beginExport(read)
+                    let retry = try #require(model.preparingExport)
+                    if !preparing { #expect(model.reviewExport(retry, source: read)) }
+                    model.refreshExport(next)
+                    #expect(model.journalExport == nil)
+                    #expect(!model.approveExport(retry, source: read))
+                    #expect(!model.approveExport(id, source: read))
+                }
+            }
+            model.beginExport(refreshed)
+            let id = try #require(model.preparingExport)
+            #expect(model.reviewExport(id, source: refreshed))
+            #expect(model.approveExport(id, source: refreshed))
         }
     }
 

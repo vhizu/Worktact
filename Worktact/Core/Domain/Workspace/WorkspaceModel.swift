@@ -231,6 +231,20 @@ enum WorkspaceProblem: Error, Equatable, Sendable {
     }
 }
 
+/// A prepared export belongs to one successful read, including the store
+/// instance. Even a reload of the same revision requires a new approval.
+struct WorkspaceRead: Hashable, Sendable {
+    let generation: Int
+    let retry: UUID
+    let profile: UUID
+    let store: UUID
+
+    func current(revision: Int, store: UUID, retry: UUID, failed: Bool) -> Self? {
+        guard !failed, revision == generation, self.store == store, self.retry == retry else { return nil }
+        return self
+    }
+}
+
 @MainActor @Observable
 final class WorkspaceModel {
     private(set) var snapshot: WorkspaceSnapshot
@@ -271,35 +285,53 @@ final class WorkspaceModel {
         case preparing(UUID)
         case reviewing(UUID)
     }
-    private(set) var journalExport: Export?
+    private(set) var journalExport: Export? {
+        didSet { if journalExport == nil { exportSource = nil } }
+    }
+    private var exportSource: WorkspaceRead?
 
     var preparingExport: UUID? {
         if case .preparing(let id) = journalExport { return id }
         return nil
     }
 
-    var canExportJournal: Bool {
-        profileActive && snapshot.profile == pages.query.profile && snapshot.generation == pages.generation &&
+    func canExportJournal(_ source: WorkspaceRead?) -> Bool {
+        source?.profile == snapshot.profile && source?.generation == snapshot.generation &&
+            profileActive && snapshot.profile == pages.query.profile && snapshot.generation == pages.generation &&
             sheet == nil && section == .journal && search == filters.text && pages.page != nil
     }
 
-    func beginExport() {
-        guard canExportJournal, journalExport == nil else { return }
+    func beginExport(_ source: WorkspaceRead?) {
+        guard canExportJournal(source), journalExport == nil else { return }
+        exportSource = source
         journalExport = .preparing(UUID())
+    }
+
+    func refreshExport(_ source: WorkspaceRead?) {
+        if exportSource != source { journalExport = nil }
     }
 
     func cancelExport(_ stage: Export) {
         if journalExport == stage { journalExport = nil }
     }
 
-    func reviewExport(_ id: UUID, owner: UUID) -> Bool {
-        guard journalExport == .preparing(id), canExportJournal, owner == snapshot.profile else { return false }
+    private func matchesExport(_ stage: Export, source: WorkspaceRead?) -> Bool {
+        guard journalExport == stage else { return false }
+        guard source == exportSource, canExportJournal(source) else {
+            journalExport = nil
+            return false
+        }
+        return true
+    }
+
+    func reviewExport(_ id: UUID, source: WorkspaceRead?) -> Bool {
+        guard matchesExport(.preparing(id), source: source) else { return false }
         journalExport = .reviewing(id)
         return true
     }
 
-    func approveExport(_ id: UUID, owner: UUID) -> Bool {
-        guard journalExport == .reviewing(id), canExportJournal, owner == snapshot.profile else { return false }
+    func approveExport(_ id: UUID, source: WorkspaceRead?) -> Bool {
+        guard matchesExport(.reviewing(id), source: source) else { return false }
         journalExport = nil
         return true
     }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorkspaceJournalSections: View {
     @Environment(\.locale) private var locale
+    @Environment(\.workspaceExportRead) private var exportRead
     @Bindable var model: WorkspaceModel
     @State private var showArchived = false
     @FocusState private var searching: Bool
@@ -48,9 +49,9 @@ struct WorkspaceJournalSections: View {
                 Button("Отмена", role: .cancel) { model.cancelExport(.preparing(request)) }
             } else {
                 Button("Экспортировать найденные записи", systemImage: "square.and.arrow.up") {
-                    model.beginExport()
+                    model.beginExport(exportRead())
                 }
-                .disabled(!model.canExportJournal || model.journalExport != nil)
+                .disabled(!model.canExportJournal(exportRead()) || model.journalExport != nil)
                 .accessibilityIdentifier("workspace.export")
             }
             if !model.snapshot.archived { catalog }
