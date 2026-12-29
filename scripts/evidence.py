@@ -17,7 +17,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'workspace', 'modules', 'dark', 'light', 'system', 'discard',
            'active', 'break', 'finish', 'completed', 'summary', 'builder', 'review', 'calendar',
            'multiple', 'targetA', 'actionA', 'numberedLiteral', 'numberedChoice', 'numberedRest', 'numberedResumed', 'restTarget', 'readyB', 'afterB', 'selected', 'returnedA', 'history', 'correction',
-           'custom', 'split', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
+           'custom', 'split', 'splitRemove', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
            'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail', 'cycleMonth',
            'wsPreviewControl', 'wsPreviewSheet', 'wsWeightTyped',
            'todayIncomeShown', 'todayIncomeHidden', 'todayIncomePrivateRestart', 'todayIncomeRestored',

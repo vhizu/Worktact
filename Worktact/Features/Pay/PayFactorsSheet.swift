@@ -212,6 +212,15 @@ private struct FactorFields: View {
         }
     }
 
+    private func markTitle(_ mark: PayMark) -> Text {
+        switch mark {
+        case .overtime: Text("Сверхурочные")
+        case .night: Text("Ночные часы")
+        case .specialDay: Text("Особые дни")
+        case .custom(let name): Text(verbatim: name)
+        }
+    }
+
     @ViewBuilder private func eligibility(_ mark: PayMark) -> some View {
         Picker("Подходящее время", selection: $row.mode) {
             Text("Выберите").tag(Choice?.none)
@@ -235,11 +244,12 @@ private struct FactorFields: View {
                 MonoWarning("За границами версии часы не учитываются. Сохранённый интервал можно оставить. Новый интервал должен помещаться в версию.")
             }
             ForEach($row.periods) { $part in
-                let id = part.id
-                DatePicker("Начало", selection: $part.start)
-                DatePicker("Окончание", selection: $part.end)
-                Button("Убрать интервал", role: .destructive) { row.periods.removeAll { $0.id == id } }
-                    .buttonStyle(.borderless)
+                if let index = row.periods.firstIndex(where: { $0.id == part.id }) {
+                    FactorPeriod(part: $part, position: index + 1, name: markTitle(mark)) { selected in
+                        guard row.mode == .windows else { return }
+                        row.periods.removeAll { $0 == selected }
+                    }
+                }
             }
             Button("Добавить интервал", systemImage: "plus") {
                 if let first = coverage.spans.first {
@@ -247,6 +257,34 @@ private struct FactorFields: View {
                 }
             }.buttonStyle(.borderless)
         }
+    }
+}
+
+private struct FactorPeriod: View {
+    @Binding var part: PayFactorsDraft.Range
+    let position: Int
+    let name: Text
+    let remove: (PayFactorsDraft.Range) -> Void
+    @State private var pending: PayFactorsDraft.Range?
+
+    var body: some View {
+        Text("Интервал \(position)").font(Mono.action)
+        DatePicker("Начало", selection: $part.start)
+            .accessibilityLabel(Text("Начало интервала \(position) — \(name)"))
+        DatePicker("Окончание", selection: $part.end)
+            .accessibilityLabel(Text("Окончание интервала \(position) — \(name)"))
+        Button("Убрать интервал \(position)", role: .destructive) { pending = part }
+            .buttonStyle(.borderless)
+            .frame(minHeight: Mono.minimumTarget)
+            .accessibilityLabel(Text("Убрать интервал \(position) — \(name)"))
+            .confirmationDialog("Убрать интервал \(position)?", isPresented: Binding(
+                get: { pending != nil }, set: { if !$0 { pending = nil } }
+            ), titleVisibility: .visible, presenting: pending) { selected in
+                Button("Убрать", role: .destructive) { remove(selected) }
+                Button("Отмена", role: .cancel) {}
+            } message: { _ in
+                name
+            }
     }
 }
 

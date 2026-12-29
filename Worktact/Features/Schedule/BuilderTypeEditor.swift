@@ -76,8 +76,10 @@ struct BuilderTypeEditor: View {
                 let index = draft.periods.firstIndex { $0.id == row.id } ?? 0
                 Section {
                     BuilderTimeField(title: "Начало", time: $row.start)
+                        .accessibilityLabel(Text("Начало интервала \(index + 1)"))
                         .accessibilityIdentifier("builder.type.start.\(index)")
                     BuilderTimeField(title: "Окончание", time: $row.end)
+                        .accessibilityLabel(Text("Окончание интервала \(index + 1)"))
                         .accessibilityIdentifier("builder.type.end.\(index)")
                     offsetField($row, index: index)
                         .id(Field.offset(row.id))
@@ -94,7 +96,7 @@ struct BuilderTypeEditor: View {
                         MonoNotice(.error, "Введите целое число дней от 0 до 3 660 000.")
                     }
                     if draft.periods.count > 1 {
-                        Button("Убрать интервал", systemImage: "minus.circle", role: .destructive) {
+                        Button("Убрать интервал \(index + 1)", systemImage: "minus.circle", role: .destructive) {
                             removal = row.id
                         }
                         .frame(minHeight: Mono.minimumTarget)
@@ -130,12 +132,19 @@ struct BuilderTypeEditor: View {
             guard !Task.isCancelled, target == keyboard else { return }
             scroll.scrollTo(target, anchor: .center)
         }
-        .confirmationDialog("Убрать интервал?", isPresented: Binding(
+        .confirmationDialog(removalTitle, isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }
         ), titleVisibility: .visible, presenting: removal) { id in
-            Button("Убрать интервал", role: .destructive) { draft.periods.removeAll { $0.id == id } }
+            Button("Убрать", role: .destructive) { draft.periods.removeAll { $0.id == id } }
             Button("Отмена", role: .cancel) {}
         }
+    }
+
+    private var removalTitle: LocalizedStringKey {
+        guard let removal, let index = draft.periods.firstIndex(where: { $0.id == removal }) else {
+            return "Убрать интервал?"
+        }
+        return "Убрать интервал \(index + 1)?"
     }
 
     private func offsetField(_ row: Binding<BuilderPeriod>, index: Int) -> some View {
@@ -149,10 +158,12 @@ struct BuilderTypeEditor: View {
                     .focused($keyboard, equals: .offset(row.wrappedValue.id))
                     .textFieldStyle(.roundedBorder)
                     .frame(minHeight: Mono.minimumTarget)
+                    .accessibilityLabel(Text("Дней до окончания интервала \(index + 1)"))
                     .accessibilityIdentifier("builder.type.offset.\(index)")
                 Stepper("Дней до окончания", value: value, in: 0...3_660_000)
                     .labelsHidden()
                     .frame(minHeight: Mono.minimumTarget)
+                    .accessibilityLabel(Text("Дней до окончания интервала \(index + 1)"))
                     .accessibilityIdentifier("builder.type.step.\(index)")
             }
         }
