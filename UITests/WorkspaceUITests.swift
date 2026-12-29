@@ -47,11 +47,22 @@ struct WorkspaceViewport {
     }
 
     /// The close button can end above the bottom of its navigation bar.
-    /// Measure only the presented sheet, never an editor behind that sheet.
+    /// Measure the lowest matching edge, including during sheet transitions.
+    /// A missing bar cannot establish that the full row is on screen.
     func sheetContentTop(below button: XCUIElement) -> CGFloat {
-        let bar = app.navigationBars.containing(.button, identifier: button.identifier).firstMatch
-        let clearance = button.frame.maxY + 12
-        return bar.exists ? max(clearance, bar.frame.maxY + 2) : clearance
+        let bars = app.navigationBars.containing(.button, identifier: button.identifier)
+        for attempt in 0...4 {
+            let elements = bars.allElementsBoundByIndex
+            let frames = elements.compactMap { try? $0.snapshot().frame }.filter { !$0.isEmpty }
+            if frames.count == elements.count, let edge = frames.map(\.maxY).max(),
+               let action = try? button.snapshot().frame, !action.isEmpty,
+               frames.contains(where: { $0.intersects(action) }) {
+                return max(action.maxY + 12, edge + 2)
+            }
+            if attempt < 4 { RunLoop.current.run(until: Date.now.addingTimeInterval(0.15)) }
+        }
+        XCTFail("check-row-snapshot")
+        return bounds.maxY
     }
 
     func reveal(_ item: XCUIElement, up: Bool = false, inspect: Bool = false, centered: Bool = false,
@@ -61,15 +72,19 @@ struct WorkspaceViewport {
         var viewport = bounds.insetBy(dx: 0, dy: inset)
         // A sheet has its own navigation controls and no tab bar. The final
         // consent row can be fully visible below the root tab bar's cutoff.
-        if let sheetBar {
-            visible(sheetBar, file: file, line: line)
-            let top = sheetContentTop(below: sheetBar)
-            let bottom = bounds.maxY - (bounds.height < 750 ? 8 : 36)
-            viewport = CGRect(x: bounds.minX, y: top, width: bounds.width, height: bottom - top)
-        }
+        if let sheetBar { visible(sheetBar, file: file, line: line) }
         var earlier = up
         var missing = 0
         for attempt in 0...16 {
+            if let sheetBar {
+                let top = sheetContentTop(below: sheetBar)
+                let bottom = bounds.maxY - (bounds.height < 750 ? 8 : 36)
+                guard top < bottom else {
+                    XCTFail("check-row-covered", file: file, line: line)
+                    return
+                }
+                viewport = CGRect(x: bounds.minX, y: top, width: bounds.width, height: bottom - top)
+            }
             if item.exists || (attempt == 0 && item.waitForExistence(timeout: 1)) {
                 // A row may have been recycled since the existence query.
                 // Re-query in place instead of acting on stale geometry.
@@ -163,7 +178,8 @@ struct WorkspaceViewport {
         let open = app.buttons["forms.template.preview"].firstMatch
         reveal(open, up: true, centered: true, fieldEditor: true, requireEnabled: true, file: file, line: line)
         let cancel = app.buttons["editor.cancel"].firstMatch
-        let top = max(bounds.minY + 100, cancel.exists ? sheetContentTop(below: cancel) : bounds.minY + 100)
+        visible(cancel, file: file, line: line)
+        var top: CGFloat { max(bounds.minY + 100, sheetContentTop(below: cancel)) }
         let bottom = bounds.maxY - 40
         for _ in 0..<10 {
             let frame = open.frame
