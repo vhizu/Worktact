@@ -295,7 +295,9 @@ private struct FieldEditor {
             XCTFail("check-row-missing")
             return
         }
-        frameSheet([button("forms.photo.choose." + owner), warning], below: "forms.preview.close")
+        let choose = button("forms.photo.choose." + owner)
+        frameSheet([choose, warning], below: "forms.preview.close")
+        XCTAssertGreaterThanOrEqual(warning.frame.minY, choose.frame.maxY, "check-row-covered")
         XCTAssertTrue(warning.label.contains("Заполните обязательное поле."), "check-picker-owner")
     }
 
@@ -311,6 +313,12 @@ private struct FieldEditor {
         for attempt in 0...6 {
             let frames = items.compactMap { try? $0.snapshot().frame }.filter { !$0.isEmpty }
             guard frames.count == items.count else {
+                // The list can recycle either row as the scroll ends. Wait
+                // for both original identifiers without repeating any gesture.
+                if attempt < 6 {
+                    RunLoop.current.run(until: Date.now.addingTimeInterval(0.2))
+                    continue
+                }
                 XCTFail("check-row-snapshot", line: line)
                 return
             }
@@ -463,12 +471,25 @@ private struct FieldEditor {
         // When the native grip is absent from the accessibility tree, use
         // the trailing target of the actual cell, independent of text insets.
         let grip = handle.exists ? try handle.snapshot().frame : .zero
-        let x = grip.midX > lower.midX && grip.width <= 64 ? grip.midX : row.maxX - 24
+        let center = CGPoint(x: grip.midX, y: grip.midY)
+        let identified = !grip.isEmpty && grip.width <= 64 && center.x > lower.midX && row.contains(center)
+        let target = identified ? center : CGPoint(x: row.maxX - 24, y: row.midY)
         let start = app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: x - screen.minX, dy: lower.midY - screen.minY))
-        let end = start.withOffset(CGVector(dx: 0, dy: upper.midY - 12 - lower.midY))
+            .withOffset(CGVector(dx: target.x - screen.minX, dy: target.y - screen.minY))
+        let end = start.withOffset(CGVector(dx: 0, dy: upper.midY - 12 - target.y))
         start.press(forDuration: 0.45, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        let deadline = Date.now.addingTimeInterval(8)
+        var moved = false
+        repeat {
+            if let a = try? first.snapshot().frame, let b = try? second.snapshot().frame,
+               !a.isEmpty, !b.isEmpty, b.maxY <= a.minY {
+                moved = true
+                break
+            }
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.2))
+        } while Date.now < deadline
         capture("wsFieldDragMoved")
+        XCTAssertTrue(moved, "check-row-covered")
         tap("Завершить перестановку", up: true)
         reveal(first)
         frameSheet([first, second], below: "editor.cancel")
