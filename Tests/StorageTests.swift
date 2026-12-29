@@ -122,6 +122,39 @@ struct StorageTests {
         #expect(all.filter { $0.kind == .automatic }.count == 7)
     }
 
+    @Test func failedReadBackCannotPublishAnArchiveOrDelayRetry() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        var state = FoundationState()
+        try state.apply(.save(WorkProfile(name: "Synthetic")))
+        let files = SnapshotFiles(directory: root)
+        try files.protect(state)
+        let original = try files.list()
+        let manual = root.appending(path: "Manual.worktact")
+        let data = try FoundationArchive.encode(state)
+        try data.write(to: manual)
+        let manager = FileManager.default
+        let before = try Set(manager.contentsOfDirectory(atPath: root.path))
+        for unreadable in [false, true] {
+            let failed = SnapshotFiles(directory: root) { pending in
+                #expect(try Data(contentsOf: pending) == data)
+                #expect(try files.list() == original)
+                if unreadable { throw StoreFailure.invalid }
+                return Data(data.dropLast())
+            }
+            let failure: StoreFailure = unreadable ? .invalid : .damaged
+            #expect(throws: failure) { try failed.rotate(revision: state.revision, now: .now) { data } }
+            #expect(throws: failure) { try failed.protect(data) }
+            #expect(try files.list() == original)
+            #expect(try Set(manager.contentsOfDirectory(atPath: root.path)) == before)
+            #expect(try Data(contentsOf: manual) == data)
+        }
+        try files.rotate(state, now: .now)
+        let snapshots = try files.list()
+        let saved = try #require(snapshots.first { $0.kind == .automatic })
+        #expect(snapshots.count == 2)
+        #expect(try FoundationArchive.decode(files.read(saved)) == state)
+    }
+
     @Test func dailyRotationSeparatesSafetyAndSkewedDatesAtExactBoundaries() throws {
         let clock = Date(timeIntervalSinceReferenceDate: 1_000_000)
         func copy(_ seconds: TimeInterval, kind: LocalSnapshot.Kind = .automatic) -> LocalSnapshot {

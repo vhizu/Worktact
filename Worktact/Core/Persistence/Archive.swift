@@ -34,6 +34,14 @@ enum FoundationArchive {
 
 struct SnapshotFiles: Sendable {
     let directory: URL
+    private let readBack: @Sendable (URL) throws -> Data
+
+    init(directory: URL, readBack: @escaping @Sendable (URL) throws -> Data = {
+        try Data(contentsOf: $0, options: .alwaysMapped)
+    }) {
+        self.directory = directory
+        self.readBack = readBack
+    }
 
     private func url(_ kind: LocalSnapshot.Kind, _ id: UUID) -> URL {
         directory.appending(path: "\(kind.rawValue)-\(id.uuidString).worktact")
@@ -106,10 +114,20 @@ struct SnapshotFiles: Sendable {
     }
 
     func protect(_ data: Data, kind: LocalSnapshot.Kind = .safety) throws {
-        let target = url(kind, UUID())
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try data.write(to: target, options: [.atomic, .completeFileProtection])
-        guard try Data(contentsOf: target, options: .alwaysMapped) == data else { throw StoreFailure.damaged }
+        let manager = FileManager.default
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Only a verified file may become visible to list() or delay rotation.
+        // Keep the protected staging file on the same volume for the rename.
+        let id = UUID()
+        let pending = directory.appending(path: ".\(id.uuidString).pending")
+        try data.write(to: pending, options: [.atomic, .completeFileProtection])
+        do {
+            guard try readBack(pending) == data else { throw StoreFailure.damaged }
+            try manager.moveItem(at: pending, to: url(kind, id))
+        } catch {
+            try? manager.removeItem(at: pending)
+            throw error
+        }
     }
 
     static func load(_ url: URL) throws -> Data {
