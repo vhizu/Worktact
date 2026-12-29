@@ -91,7 +91,7 @@ struct FormFieldSheet: View {
         } message: {
             Text("Старые записи сохранят поле. Изменение вступит в силу после сохранения шаблона.")
         }
-        .confirmationDialog("Удалить вариант?", isPresented: Binding(
+        .confirmationDialog(choiceRemovalTitle, isPresented: Binding(
             get: { deletingChoice != nil }, set: { if !$0 { deletingChoice = nil } }
         ), titleVisibility: .visible, presenting: deletingChoice) { id in
             Button("Удалить вариант", role: .destructive) { draft.removeChoice(id: id) }
@@ -99,6 +99,13 @@ struct FormFieldSheet: View {
         } message: { _ in
             Text("Если вариант был начальным значением, оно будет очищено только в черновике.")
         }
+    }
+
+    private var choiceRemovalTitle: LocalizedStringKey {
+        guard let deletingChoice, let position = draft.choices.firstIndex(where: { $0.id == deletingChoice }) else {
+            return "Удалить вариант?"
+        }
+        return "Удалить вариант \(position + 1) — \(draft.choices[position].label)?"
     }
 
     private func numericOptions(_ issue: FormInputIssue?) -> some View {
@@ -137,9 +144,10 @@ struct FormFieldSheet: View {
                         .frame(minHeight: Mono.minimumTarget)
                         .accessibilityIdentifier("forms.choice.name.\(option.id)")
                     if !ordering.isEditing {
-                        FormMoveMenu(id: option.id, items: $draft.choices) { deletingChoice = option.id }
-                            .accessibilityIdentifier("forms.choice.move.\(option.id)")
-                            .accessibilityHint(Text(verbatim: option.label))
+                        FormMoveMenu(id: option.id, title: option.label, items: $draft.choices) {
+                            deletingChoice = option.id
+                        }
+                        .accessibilityIdentifier("forms.choice.move.\(option.id)")
                     }
                 }
             }

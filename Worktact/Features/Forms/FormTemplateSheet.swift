@@ -19,8 +19,16 @@ struct FormReorderButton: View {
 
 struct FormMoveMenu<Item: Identifiable>: View where Item.ID == UUID {
     let id: UUID
+    let title: String
     @Binding var items: [Item]
     var remove: (() -> Void)? = nil
+
+    private var actionName: Text {
+        guard let position = items.firstIndex(where: { $0.id == id }) else {
+            return Text("Действия со строкой")
+        }
+        return Text("Действия со строкой \(position + 1) — \(title)")
+    }
 
     var body: some View {
         Menu {
@@ -37,6 +45,7 @@ struct FormMoveMenu<Item: Identifiable>: View where Item.ID == UUID {
                 .frame(minWidth: Mono.minimumTarget, minHeight: Mono.minimumTarget)
         }
         .buttonStyle(.borderless)
+        .accessibilityLabel(actionName)
     }
 
     private func move(_ step: Int) {
@@ -188,9 +197,8 @@ struct FormTemplateSheet: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("forms.template.field.\(field.id)")
             if draft.fields.count > 1 && !ordering.isEditing {
-                FormMoveMenu(id: field.id, items: $draft.fields)
+                FormMoveMenu(id: field.id, title: field.label, items: $draft.fields)
                     .accessibilityIdentifier("forms.template.move.\(field.id)")
-                    .accessibilityHint(Text(verbatim: field.label))
             }
         }
     }

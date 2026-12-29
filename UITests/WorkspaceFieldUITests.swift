@@ -378,11 +378,15 @@ private struct FieldEditor {
         capture("wsChoiceInitial")
         let field = picker("Mode", showing: nil, choose: "Q2", key: id,
                            opened: "wsChoiceMenu", screen: "wsChoiceDefault")
-        tap("forms.choice.move." + id, up: true)
+        let menu = button("forms.choice.move." + id)
+        reveal(menu, up: true)
+        XCTAssertEqual(menu.label, "Действия со строкой 2 — Q2")
+        menu.tap()
         command("Выше")
         reveal(second, up: true)
         XCTAssertLessThan(second.frame.midY, first.frame.midY)
         XCTAssertEqual(second.value as? String, "Q2")
+        XCTAssertEqual(menu.label, "Действия со строкой 1 — Q2")
         capture("wsFieldChoice")
         return (field, String(firstID.dropFirst(prefix.count)))
     }
