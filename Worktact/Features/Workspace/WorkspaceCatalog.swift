@@ -38,6 +38,8 @@ struct WorkspaceItemSheet: View {
     @State private var detail: JournalItem.Detail
     @State private var archived: Bool
     @State private var picking = false
+    private enum Field: Hashable { case title, code }
+    @FocusState private var focus: Field?
 
     init(
         snapshot: WorkspaceSnapshot, kind: JournalReference.Kind, previous: JournalItem?,
@@ -69,6 +71,18 @@ struct WorkspaceItemSheet: View {
     }
 
     var body: some View {
+        ScrollViewReader { reader in
+            editor.task(id: focus) { @MainActor in
+                guard let active = focus else { return }
+                // Once per focus change, after the keyboard and its toolbar settle.
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                guard !Task.isCancelled, focus == active else { return }
+                reader.scrollTo(active, anchor: .center)
+            }
+        }
+    }
+
+    private var editor: some View {
         MonoEditorSheet(title, hasChanges: changed, isValid: !picking && (try? change()) != nil,
                         keyboardDone: { workspaceDismissKeyboard() }) {
             do { return await save(try change()) }
@@ -79,11 +93,15 @@ struct WorkspaceItemSheet: View {
                 MonoField("Название", text: $detail.title,
                           issue: !changed || detail.title.isFormLabel ? nil : FormInputIssue.title.message,
                           inputID: "workspace.item.title")
+                    .focused($focus, equals: .title)
+                    .id(Field.title)
                 if kind == .object {
                     MonoField("Инвентарный код", text: Binding(
                         get: { detail.assetCode ?? "" }, set: { detail.assetCode = $0.isEmpty ? nil : $0 }
                     ), issue: detail.assetCode?.isFormLabel == false ? FormInputIssue.title.message : nil,
                        inputID: "workspace.item.code")
+                    .focused($focus, equals: .code)
+                    .id(Field.code)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     Text("Необязательно. Прежние записи сохранят код, который был указан при выборе объекта.")

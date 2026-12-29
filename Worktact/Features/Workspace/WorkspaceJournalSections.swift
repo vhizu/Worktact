@@ -103,6 +103,7 @@ struct WorkspaceJournalSections: View {
                     MonoEmpty("Записей нет", symbol: "book.closed",
                               detail: model.snapshot.archived ? "В архиве нет записей по этому запросу."
                                   : "Добавьте запись или измените параметры поиска.")
+                        .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("workspace.journal.empty")
                 }
             } else {

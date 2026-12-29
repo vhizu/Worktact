@@ -50,9 +50,9 @@ SCREENS = {
         'wsTemplates wsTemplateName wsFields wsStructure wsTrial wsEmpty wsTyping'
         ' wsPreviewControl wsPreviewSheet wsWeightTyped'
         ' wsFieldEditorKeyboard wsFieldReady wsInvalidWeight wsPrecision'
-        ' wsBinding wsShiftHistory wsRecordText wsRevision wsRunBefore wsRunChecked wsDone wsOld wsFilter wsExport'
+        ' wsBinding wsShiftHistory wsRecordText wsRevision wsRequiredBefore wsRequiredChecked wsRunBefore wsRunChecked wsDone wsOld wsFilter wsExport'
         ' wsRepeat wsIncompatible wsToday wsSigned wsTransfer wsTransferred'
-        ' wsItemTitle wsItemCode wsItemOptions wsItemIdentity wsItemResult'
+        ' wsItemTitle wsItemReady wsItemCode wsItemOptions wsItemIdentity wsItemResult'
     ).split(),
     'fields': (
         'wsArchive wsArchivedEntry wsFieldDate wsDateCleared wsFieldTime wsFieldInstant'

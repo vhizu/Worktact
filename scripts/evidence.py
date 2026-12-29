@@ -34,14 +34,15 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'financeAddBreak', 'financeFixedRetained', 'financePieceSelected', 'financeTimeSelected', 'financeHoursSelected',
            'financeReceiptAmount', 'financeInputsActual', 'financeInputsNet',
            'financeDeductionGuidance', 'financeFixedRestored', 'financeRoundingRestored', 'financeAddPremium', 'financePremiumChoices',
-           'financeAddDeduction', 'financeBreakUnpaid', 'wsRunBefore', 'wsRunChecked',
+           'financeAddDeduction', 'financeBreakUnpaid', 'wsRequiredBefore', 'wsRequiredChecked',
+           'wsRunBefore', 'wsRunChecked',
            'financeInputsBefore', 'financeInputsAfter', 'financeInputsReset', 'financeInputsConsent',
            'wsTemplates', 'wsTemplateName', 'wsFields',
            'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsShiftHistory', 'wsRecordText', 'wsRevision', 'wsDone', 'wsOld',
            'wsFilter', 'wsExport', 'wsRepeat', 'wsArchive', 'wsArchivedEntry', 'wsIncompatible',
            'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred',
            'wsFieldEditorKeyboard', 'wsFieldReady', 'wsInvalidWeight', 'wsPrecision',
-           'wsItemTitle', 'wsItemCode', 'wsItemOptions', 'wsItemIdentity', 'wsItemResult',
+           'wsItemTitle', 'wsItemReady', 'wsItemCode', 'wsItemOptions', 'wsItemIdentity', 'wsItemResult',
            'wsFlagInitial', 'wsChoiceInitial', 'wsFlagMenu', 'wsFlagDefault', 'wsChoiceMenu', 'wsChoiceDefault', 'wsClockOffset',
            'wsTextTitle', 'wsOptionsReady', 'wsFieldText', 'wsFieldPhoto', 'wsFieldDate', 'wsDateCleared', 'wsFieldTime', 'wsFieldInstant', 'wsFieldChoice', 'wsFieldDrag')
 if len(sys.argv) > 2:

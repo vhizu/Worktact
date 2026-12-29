@@ -97,6 +97,28 @@ struct WorkspaceViewport {
         XCTFail("check-reveal \(source):\(line)", file: file, line: line)
     }
 
+    /// Evidence for a short journal result must include its last line.
+    /// A reachable button or a partially visible icon is insufficient.
+    func frameJournalResult(_ item: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let bar = app.tabBars.firstMatch
+        let navigation = app.navigationBars.firstMatch
+        for attempt in 0...4 {
+            guard let snapshot = try? item.snapshot(), !snapshot.frame.isEmpty else { break }
+            let frame = snapshot.frame
+            let top = max(bounds.minY + 80, navigation.exists ? navigation.frame.maxY : bounds.minY) + 4
+            let bottom = min(bounds.maxY - 80, bar.exists ? bar.frame.minY : bounds.maxY) - 4
+            guard bottom - top >= frame.height else { break }
+            if frame.minY >= top && frame.maxY <= bottom { return }
+            guard attempt < 4 else { break }
+            let offset = (top + bottom) / 2 - frame.midY
+            let delta = min(abs(offset) + 10, bounds.height * 0.40)
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: offset < 0 ? 0.70 : 0.30))
+            let end = start.withOffset(CGVector(dx: 0, dy: offset < 0 ? -delta : delta))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.2)
+        }
+        XCTFail("check-journal-visibility", file: file, line: line)
+    }
+
     private func unobstructed(_ frame: CGRect) -> Bool {
         if frame.midY < bounds.maxY - 125 || app.buttons.matching(NSPredicate(
             format: "identifier IN %@",
@@ -279,7 +301,8 @@ private final class WorkspaceJourney {
             tap(button("Добавить объект"))
             let title = input("workspace.item.title", label: "Название")
             reveal(title)
-            type("Bench", into: title, beforeCheck: code == "Q10" ? "wsItemTitle" : nil)
+            type("Bench", into: title, evidence: code == "Q10" ? "wsItemReady" : nil,
+                 beforeCheck: code == "Q10" ? "wsItemTitle" : nil)
             XCTAssertEqual(title.value as? String, "Bench")
             let inventory = input("workspace.item.code", label: "Инвентарный код")
             enter(inventory, code)
@@ -320,6 +343,8 @@ private final class WorkspaceJourney {
         XCTAssertFalse(row("Q10").exists)
         XCTAssertTrue(linked.label.contains("Bench · Q20"))
         XCTAssertFalse(linked.label.contains("Q10"))
+        viewport.frameJournalResult(linked)
+        XCTAssertTrue(linked.isHittable)
         capture("wsItemResult")
     }
 
@@ -525,6 +550,9 @@ private final class WorkspaceJourney {
         )).firstMatch
         reveal(empty, inspect: true)
         XCTAssertEqual(rows.count, 0)
+        viewport.frameJournalResult(empty)
+        XCTAssertTrue(empty.label.contains("Записей нет"))
+        XCTAssertTrue(empty.label.contains("Добавьте запись или измените параметры поиска."))
         capture("wsEmpty")
         section("Шаблоны")
     }
@@ -663,7 +691,8 @@ private final class WorkspaceJourney {
         enter(input("workspace.checklist.title", label: "Название чек-листа"), "Review")
         tap(button("workspace.checklist.add"))
         enter(input("workspace.checklist.item", label: "Название пункта"), "Seal")
-        toggle(app.switches["workspace.checklist.required"].firstMatch)
+        toggle(app.switches["workspace.checklist.required"].firstMatch,
+               before: "wsRequiredBefore", after: "wsRequiredChecked")
         commitOuter()
         startRun()
         let item = app.switches["workspace.run.item"].firstMatch
@@ -855,6 +884,7 @@ private final class WorkspaceJourney {
             func ready() -> Bool {
                 let frame = field.frame
                 guard !frame.isEmpty, frame.maxY <= min(done.frame.minY, keyboard.frame.minY) else { return false }
+                if evidence == "wsItemReady" { return frame.minY >= save.frame.maxY }
                 guard evidence == "wsInvalidWeight" else { return true }
                 let warning = precisionWarning
                 guard warning.exists else { return false }
