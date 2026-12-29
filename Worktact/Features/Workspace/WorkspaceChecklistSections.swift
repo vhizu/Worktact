@@ -170,20 +170,20 @@ struct WorkspaceRunSheet: View {
                 if let problem { MonoNotice(.error, problem.message) }
             }
             Section {
-                ForEach(run.version.schema.items) { item in
-                    Toggle(isOn: Binding(
-                        get: { run.checked.contains(item.id) },
-                        set: { apply(.set(item.id, checked: $0)) }
-                    )) {
-                        VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                            Text(verbatim: item.title)
-                            if item.required { Text("Обязательный пункт").font(Mono.detail.weight(.semibold)) }
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
+                ForEach(run.version.schema.items.enumerated(), id: \.element.id) { index, item in
+                    MonoSwitchRow(
+                        title: Text(verbatim: item.title),
+                        detail: item.required ? Text("Обязательный пункт") : nil,
+                        spokenTitle: item.required
+                            ? Text("Обязательный пункт \(index + 1) — \(item.title)")
+                            : Text("Пункт \(index + 1) — \(item.title)"),
+                        id: "workspace.run.item",
+                        isOn: Binding(
+                            get: { run.checked.contains(item.id) },
+                            set: { apply(.set(item.id, checked: $0)) }
+                        )
+                    )
                     .disabled(run.completed)
-                    .frame(minHeight: Mono.minimumTarget)
-                    .accessibilityIdentifier("workspace.run.item")
                 }
             }
             Section {

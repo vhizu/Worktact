@@ -482,7 +482,8 @@ private final class WorkspaceJourney {
         let batch = app.textFields["Batch"].firstMatch
         enter(batch, "A03", towardTop: true)
         XCTAssertFalse(transferSave.isEnabled)
-        toggle(consent)
+        toggle(consent, before: "wsConsentBefore", after: "wsConsentChecked")
+        XCTAssertEqual(consent.label, "Подтверждаю перенос в новую версию")
         XCTAssertTrue(transferSave.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         capture("wsTransfer")
         command(transferSave)
@@ -572,7 +573,7 @@ private final class WorkspaceJourney {
         if number {
             chooseNumber()
             let required = app.switches["forms.field.required"].firstMatch
-            toggle(required)
+            toggle(required, before: "wsCountBefore", after: "wsCountChecked")
             XCTAssertEqual(required.label, "Обязательное поле")
         }
         if !number { capture("wsFieldReady") }
@@ -698,12 +699,14 @@ private final class WorkspaceJourney {
         enter(input("workspace.checklist.title", label: "Название чек-листа"), "Review")
         tap(button("workspace.checklist.add"))
         enter(input("workspace.checklist.item", label: "Название пункта"), "Seal")
-        toggle(app.switches["workspace.checklist.required"].firstMatch,
-               before: "wsRequiredBefore", after: "wsRequiredChecked")
+        let required = app.switches["workspace.checklist.required"].firstMatch
+        toggle(required, before: "wsRequiredBefore", after: "wsRequiredChecked")
+        XCTAssertEqual(required.label, "Обязательный пункт 1 — Seal")
         commitOuter()
         startRun()
         let item = app.switches["workspace.run.item"].firstMatch
         toggle(item, towardTop: true, before: "wsRunBefore", after: "wsRunChecked")
+        XCTAssertEqual(item.label, "Обязательный пункт 1 — Seal")
         let complete = button("workspace.run.complete")
         reveal(complete, inspect: true)
         XCTAssertTrue(complete.wait(for: \.isEnabled, toEqual: true, timeout: 8))

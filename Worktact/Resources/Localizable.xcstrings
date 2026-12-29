@@ -6971,6 +6971,23 @@
         }
       }
     },
+    "Пункт %lld — %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пункт %lld — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item %lld — %@"
+          }
+        }
+      }
+    },
     "Обязательный пункт %lld — %@": {
       "extractionState": "manual",
       "localizations": {

@@ -52,8 +52,7 @@ struct FormFieldSheet: View {
                 .accessibilityValue(Text(draft.control.title))
                 .accessibilityIdentifier("forms.field.type")
                 .onChange(of: draft.control) { _, _ in ordering = .inactive }
-                Toggle("Обязательное поле", isOn: $draft.required)
-                    .accessibilityIdentifier("forms.field.required")
+                MonoSwitchRow(title: Text("Обязательное поле"), id: "forms.field.required", isOn: $draft.required)
                 if !isNew && draft.control != original.control {
                     MonoWarning("Тип изменится в новой версии. Прежние записи сохранят исходный тип.")
                 }

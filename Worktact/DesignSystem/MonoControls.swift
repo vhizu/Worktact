@@ -17,6 +17,44 @@ struct MonoActionLabelStyle: LabelStyle {
     }
 }
 
+/// A wrapping caption and its switch share a binding. The visible caption
+/// responds to touch, while VoiceOver encounters only the named native switch.
+/// This keeps the activation point on the switch even with a multi-line title.
+struct MonoSwitchRow: View {
+    let title: Text
+    var detail: Text? = nil
+    var spokenTitle: Text? = nil
+    let id: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(spacing: Mono.Space.small) {
+            Button {
+                isOn.toggle()
+            } label: {
+                VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                    title
+                    if let detail { detail.font(Mono.detail.weight(.semibold)) }
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+
+            Toggle(isOn: $isOn) { spokenTitle ?? title }
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .fixedSize()
+                .frame(minWidth: Mono.minimumTarget, minHeight: Mono.minimumTarget)
+                .accessibilityLabel(spokenTitle ?? title)
+                .accessibilityIdentifier(id)
+        }
+    }
+}
+
 struct MonoPrimaryStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var scheme

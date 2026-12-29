@@ -93,9 +93,11 @@ struct WorkspaceChecklistSheet: View {
                             FormMoveMenu(id: item.id, title: item.title, items: $draft.schema.items)
                         }
                     }
-                    Toggle("Обязательный пункт", isOn: $item.required)
-                        .accessibilityLabel(Text("Обязательный пункт \(position) — \(item.title)"))
-                        .accessibilityIdentifier("workspace.checklist.required")
+                    MonoSwitchRow(
+                        title: Text("Обязательный пункт"),
+                        spokenTitle: Text("Обязательный пункт \(position) — \(item.title)"),
+                        id: "workspace.checklist.required", isOn: $item.required
+                    )
                     Button("Удалить пункт", role: .destructive) { removal = .item(item.id) }
                         .accessibilityLabel(Text("Удалить пункт \(position) — \(item.title)"))
                         .buttonStyle(.borderless)

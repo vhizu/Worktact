@@ -94,10 +94,10 @@ struct WorkspaceTransferSheet: View {
             if !draft.issues.isEmpty {
                 LabeledContent("Полей для проверки") { Text(draft.issues.count, format: .number).foregroundStyle(Mono.muted) }
             }
-            Toggle("Подтверждаю перенос в новую версию", isOn: Binding(
-                get: { draft.ready }, set: { draft.confirm($0) }
-            ))
-            .accessibilityIdentifier("workspace.transfer.confirm")
+            MonoSwitchRow(
+                title: Text("Подтверждаю перенос в новую версию"), id: "workspace.transfer.confirm",
+                isOn: Binding(get: { draft.ready }, set: { draft.confirm($0) })
+            )
             .disabled(!draft.canConfirm)
         }
     }

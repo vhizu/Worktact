@@ -51,7 +51,7 @@ SCREENS = {
         ' wsPreviewControl wsPreviewSheet wsWeightTyped'
         ' wsFieldEditorKeyboard wsFieldReady wsInvalidWeight wsPrecision'
         ' wsBinding wsShiftHistory wsRecordText wsRevision wsRequiredBefore wsRequiredChecked wsRunBefore wsRunChecked wsDone wsOld wsFilter wsExport'
-        ' wsRepeat wsIncompatible wsToday wsSigned wsTransfer wsTransferred'
+        ' wsRepeat wsIncompatible wsToday wsSigned wsConsentBefore wsConsentChecked wsCountBefore wsCountChecked wsTransfer wsTransferred'
         ' wsItemTitle wsItemReady wsItemCode wsItemOptions wsItemIdentity wsItemResult'
     ).split(),
     'fields': (
