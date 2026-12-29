@@ -47,10 +47,18 @@ struct WorkspaceViewport {
     }
 
     func reveal(_ item: XCUIElement, up: Bool = false, inspect: Bool = false, centered: Bool = false,
-                fieldEditor: Bool = false, requireEnabled: Bool = false,
+                fieldEditor: Bool = false, requireEnabled: Bool = false, sheetBar: XCUIElement? = nil,
                 file: StaticString = #filePath, line: UInt = #line) {
         let inset = bounds.height * 0.14
-        let viewport = bounds.insetBy(dx: 0, dy: inset)
+        var viewport = bounds.insetBy(dx: 0, dy: inset)
+        // A sheet has its own navigation controls and no tab bar. The final
+        // consent row can be fully visible below the root tab bar's cutoff.
+        if let sheetBar {
+            visible(sheetBar, file: file, line: line)
+            let top = sheetBar.frame.maxY + 6
+            let bottom = bounds.maxY - (bounds.height < 750 ? 8 : 36)
+            viewport = CGRect(x: bounds.minX, y: top, width: bounds.width, height: bottom - top)
+        }
         var earlier = up
         var missing = 0
         for attempt in 0...16 {
@@ -65,7 +73,8 @@ struct WorkspaceViewport {
                 if !frame.isEmpty {
                     missing = 0
                     earlier = frame.midY < bounds.midY
-                    let safe = !fieldEditor || (frame.midY >= viewport.minY && frame.midY < bounds.maxY - 38)
+                    let insideSheet = sheetBar == nil || (frame.minY >= viewport.minY && frame.maxY <= viewport.maxY)
+                    let safe = insideSheet && (!fieldEditor || (frame.midY >= viewport.minY && frame.midY < bounds.maxY - 38))
                     if safe && inspect {
                         // Includes disabled actions, labels and warning text.
                         if frame.intersection(viewport).height >= min(32, frame.height),
@@ -475,14 +484,15 @@ private final class WorkspaceJourney {
         let retained = app.staticTexts["+0,50 kg"].firstMatch
         reveal(retained, inspect: true)
         let consent = app.switches["workspace.transfer.confirm"].firstMatch
-        reveal(consent, inspect: true)
+        viewport.reveal(consent, inspect: true, sheetBar: transferCancel)
+        capture("wsConsentLocked")
         XCTAssertFalse(consent.isEnabled)
         XCTAssertTrue(transferSave.waitForExistence(timeout: 8))
         XCTAssertFalse(transferSave.isEnabled)
         let batch = app.textFields["Batch"].firstMatch
         enter(batch, "A03", towardTop: true)
         XCTAssertFalse(transferSave.isEnabled)
-        toggle(consent, before: "wsConsentBefore", after: "wsConsentChecked")
+        toggle(consent, sheetBar: transferCancel, before: "wsConsentBefore", after: "wsConsentChecked")
         XCTAssertEqual(consent.label, "Подтверждаю перенос в новую версию")
         XCTAssertTrue(transferSave.wait(for: \.isEnabled, toEqual: true, timeout: 8))
         capture("wsTransfer")
@@ -922,9 +932,10 @@ private final class WorkspaceJourney {
         }
     }
 
-    private func toggle(_ item: XCUIElement, towardTop: Bool = false,
+    private func toggle(_ item: XCUIElement, towardTop: Bool = false, sheetBar: XCUIElement? = nil,
                         before: String? = nil, after: String? = nil, line: UInt = #line) {
-        reveal(item, towardTop: towardTop, centered: true, line: line)
+        print("Worktact step WorkspaceUITests.swift:\(line)")
+        viewport.reveal(item, up: towardTop, centered: true, sheetBar: sheetBar, line: line)
         XCTAssertTrue(item.isEnabled && item.isHittable, line: line)
         XCTAssertEqual(item.value as? String, "0", line: line)
         if let before { capture(before) }

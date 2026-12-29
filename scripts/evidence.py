@@ -40,7 +40,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'wsTemplates', 'wsTemplateName', 'wsFields',
            'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsShiftHistory', 'wsRecordText', 'wsRevision', 'wsDone', 'wsOld',
            'wsFilter', 'wsExport', 'wsRepeat', 'wsArchive', 'wsArchivedEntry', 'wsIncompatible',
-           'wsConsentBefore', 'wsConsentChecked', 'wsCountBefore', 'wsCountChecked',
+           'wsConsentLocked', 'wsConsentBefore', 'wsConsentChecked', 'wsCountBefore', 'wsCountChecked',
            'wsToday', 'wsSigned', 'wsTransfer', 'wsTransferred',
            'wsFieldEditorKeyboard', 'wsFieldReady', 'wsInvalidWeight', 'wsPrecision',
            'wsItemTitle', 'wsItemReady', 'wsItemCode', 'wsItemOptions', 'wsItemIdentity', 'wsItemResult',
