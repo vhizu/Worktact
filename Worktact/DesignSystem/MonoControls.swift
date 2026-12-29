@@ -45,7 +45,6 @@ struct MonoSwitchRow: View {
             .accessibilityHidden(true)
 
             Toggle(isOn: $isOn) { spokenTitle ?? title }
-                .toggleStyle(.switch)
                 .labelsHidden()
                 .fixedSize()
                 .frame(minWidth: Mono.minimumTarget, minHeight: Mono.minimumTarget)
