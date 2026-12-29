@@ -22,7 +22,7 @@ SCREENS = {
     'foundation': (
         'welcome editor today settings english cards'
         ' schedule earnings workspace modules dark light'
-        ' system discard exitRestored exitTrial active break finish finishRest finishAgain completed'
+        ' system discard exitInvalid exitRestored exitTrial active break finish finishRest finishAgain completed'
         ' summary builder review calendar multiple targetA actionA numberedLiteral numberedChoice numberedRest numberedResumed'
         ' restTarget readyB afterB selected returnedA history'
         ' correction custom split splitRemove apply consent upcoming'

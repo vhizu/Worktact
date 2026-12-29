@@ -124,7 +124,7 @@ struct ScheduleBuilder: View {
         .interactiveDismissDisabled(model.dirty || saving)
         .environment(\.timeZone, TimeZone(identifier: source.policy.zone) ?? .gmt)
         .task(id: requested) { await reload(requested) }
-        .modifier(MonoExitReview(presented: $confirmingExit, title: "Сохранить изменения?",
+        .modifier(MonoExitReview(presented: $confirmingExit, title: "Несохранённые изменения",
                                  canSave: canReview, saveTitle: "Проверить и сохранить",
                                  save: beginReview, discard: { dismiss() }))
         .confirmationDialog(prompt?.title ?? "Подтвердить", isPresented: Binding(

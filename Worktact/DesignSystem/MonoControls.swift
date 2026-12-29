@@ -202,6 +202,7 @@ struct MonoExitReview: ViewModifier {
     @Binding var presented: Bool
     let title: LocalizedStringKey
     let canSave: Bool
+    var previewOnly = false
     var saveTitle: LocalizedStringKey = "Сохранить"
     let save: @MainActor () -> Void
     let discard: @MainActor () -> Void
@@ -216,9 +217,12 @@ struct MonoExitReview: ViewModifier {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
-                    if canSave {
+                    // Async preview validation can change while the sheet
+                    // is open. Never move a destructive action under a finger.
+                    if !previewOnly {
                         Button(saveTitle) { choose(.save) }
                             .buttonStyle(MonoPrimaryStyle())
+                            .disabled(!canSave)
                             .accessibilityIdentifier("editor.exit.save")
                     }
                     Button("Продолжить редактирование", role: .cancel) { presented = false }
@@ -247,7 +251,7 @@ struct MonoExitReview: ViewModifier {
         let selected = decision
         decision = nil
         switch selected {
-        case .save: if canSave { save() }
+        case .save: if !previewOnly && canSave { save() }
         case .discard: discard()
         case nil: break
         }
@@ -297,7 +301,7 @@ struct MonoEditorSheet<Content: View>: View {
     }
 
     private var exitTitle: LocalizedStringKey {
-        previewOnly ? "Закрыть пробный редактор и удалить введённые данные?" : "Сохранить изменения?"
+        previewOnly ? "Закрыть пробный редактор и удалить введённые данные?" : "Несохранённые изменения"
     }
 
     var body: some View {
@@ -360,7 +364,7 @@ struct MonoEditorSheet<Content: View>: View {
             }
             .modifier(MonoExitReview(presented: $confirmingExit, title: exitTitle,
                                      canSave: isValid && hasChanges && !previewOnly && !saving,
-                                     save: commit, discard: { dismiss() }))
+                                     previewOnly: previewOnly, save: commit, discard: { dismiss() }))
             .alert("Ошибка", isPresented: $showingFailure, presenting: failure) { _ in
                 if let retryTitle {
                     Button(retryTitle) {

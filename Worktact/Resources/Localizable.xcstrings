@@ -13142,19 +13142,19 @@
         }
       }
     },
-    "Сохранить изменения?": {
+    "Несохранённые изменения": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохранить изменения?"
+            "value": "Несохранённые изменения"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save changes?"
+            "value": "Unsaved changes"
           }
         }
       }

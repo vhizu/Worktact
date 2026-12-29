@@ -177,10 +177,28 @@ final class FoundationUITests: XCTestCase {
                                "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
         app.launch()
         tapAction("create.profile", in: app)
-        enterSampleName(in: app)
-        XCTAssertTrue(app.buttons["editor.save"].wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        let name = openNameField(in: app)
+        name.typeText(" ")
+        WorkspaceViewport(app).waitForValue(" ", in: name)
+        XCTAssertEqual(name.value as? String, " ")
+        XCTAssertFalse(app.buttons["editor.save"].isEnabled)
         tapAction("editor.cancel", in: app)
         let save = app.buttons["editor.exit.save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        XCTAssertFalse(save.isEnabled)
+        let resume = app.buttons["Продолжить редактирование"].firstMatch
+        XCTAssertTrue(resume.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        capture(app, "exitInvalid")
+        resume.tap()
+        XCTAssertTrue(resume.waitForNonExistence(timeout: 8))
+        let resumed = openNameField(in: app)
+        XCTAssertEqual(resumed.value as? String, " ")
+        resumed.typeText(XCUIKeyboardKey.delete.rawValue)
+        resumed.typeText("Sample")
+        WorkspaceViewport(app).waitForValue("Sample", in: resumed)
+        XCTAssertEqual(resumed.value as? String, "Sample")
+        XCTAssertTrue(app.buttons["editor.save"].wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        tapAction("editor.cancel", in: app)
         XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 8))
         XCTAssertEqual(save.label, "Сохранить")
         XCTAssertTrue(app.buttons["Не сохранять"].exists)
@@ -190,8 +208,9 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["profiles.menu"].waitForExistence(timeout: 15))
         relaunch(app)
         XCTAssertTrue(app.buttons["profiles.menu"].waitForExistence(timeout: 15))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sample"))
-            .firstMatch.waitForExistence(timeout: 10))
+        let profile = app.buttons["profiles.menu"].firstMatch
+        XCTAssertTrue(profile.wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-profile-ready")
+        XCTAssertTrue(profile.label.contains("Sample"))
         capture(app, "exitRestored")
     }
 

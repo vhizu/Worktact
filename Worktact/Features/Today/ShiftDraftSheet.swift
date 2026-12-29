@@ -225,7 +225,7 @@ struct ShiftDraftSheet: View {
                         .disabled(!changed || issue != nil)
                     }
                 }
-                .modifier(MonoExitReview(presented: $confirmingExit, title: "Сохранить изменения?",
+                .modifier(MonoExitReview(presented: $confirmingExit, title: "Несохранённые изменения",
                                          canSave: changed && issue == nil && !actions.saving,
                                          save: review, discard: { dismiss() }))
         }
