@@ -2,6 +2,15 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Journal links, review and form accessibility
+
+- Run 68 on Pro reproduced the keyboard overlap and missing cancellation in the older journal flow. Review both outcomes on the same new revision, including the full numeric field, its precision warning and the keyboard toolbar.
+- A skipped shift remains available for its original record and filters. It cannot start a new entry. Review a missing historical label from the current shift list without replacing the open draft. Require an explicit choice followed by a separate check of the record and its links at save time.
+- Switching profiles and returning during a review invalidates that review. Tests cover returning to the same editor, reading a historical checklist run and applying a shift filter. A transaction already submitted must still report its outcome.
+- Check the full shift interval, title, inventory code and version contrast. Repeated field titles include their positions in the entry, preview and transfer screens. The stored labels and field IDs stay unchanged. Check VoiceOver with hints disabled and verify the clear actions against two identically named fields.
+- Through b7b3029, the local independent retest passed 44 review scenarios on five runs and 41 further interruption checks. Separate UI source review closed the reported selection error and field naming defects. Native review of both sizes and VoiceOver is still required.
+- For Finance and Workspace require [all five groups](SIMULATOR_MATRIX.md) on one revision, 579 ordinary methods, all 24 UI tests and 170 images per size. Both gates remain open. The counts below describe earlier revisions.
+
 ## Pay exports, effective dates and pending reminders
 
 - Scope file requests to a current payroll read and keep the system presenter stable during list updates. Preserve disjoint civil intervals, wide balances and forecast availability in the output. Exercise cancellation of both file formats.
