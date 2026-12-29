@@ -8,6 +8,7 @@ struct WorkspaceRecordSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    let model: WorkspaceModel
     let presentation: WorkspaceSheet
     private var snapshot: WorkspaceSnapshot { presentation.snapshot }
     let attachments: WorkspaceAttachments?
@@ -28,12 +29,13 @@ struct WorkspaceRecordSheet: View {
     @State private var deleteFailure: LocalizedStringKey?
 
     init(
-        presentation: WorkspaceSheet, previous: JournalRecord?, shift: UUID?,
+        model: WorkspaceModel, presentation: WorkspaceSheet, previous: JournalRecord?, shift: UUID?,
         initialForm: FormTemplate?, now: Date, attachments: WorkspaceAttachments?,
         save: @escaping WorkspaceSave
     ) {
         let initial = WorkspaceRecordDraft(previous: previous, zone: presentation.snapshot.zone, shift: shift, now: now)
         _initial = State(initialValue: initial)
+        self.model = model
         self.presentation = presentation
         self.attachments = attachments
         self.save = save
@@ -100,7 +102,7 @@ struct WorkspaceRecordSheet: View {
         Section {
             LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
             WorkspaceShiftPicker(presentation: presentation, selection: $draft.value.shift,
-                                 filtering: false, original: draft.original?.draft.shift)
+                                 filtering: false, original: draft.original?.draft.shift, recordModel: model)
             WorkspaceInstantControl(date: $draft.value.occurred, invalid: $draft.invalidDate, zone: draft.zone)
         }
     }

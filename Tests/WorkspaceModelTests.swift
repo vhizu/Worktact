@@ -159,6 +159,90 @@ struct WorkspaceModelTests {
         }
     }
 
+    @Test @MainActor func refreshShiftHistoryOnlyAfterExplicitSelectionPreservesFrozenRecord() async throws {
+        let row = WorkspaceShift(id: UUID(), profile: profile, title: "Linked", skipped: true)
+        let first = try snapshot(4)
+        let draft = JournalDraft(occurred: clock.now(), zone: "UTC", shift: row.id, title: "Original")
+        let record = try JournalRecord(id: UUID(), draft: draft, now: clock.now(),
+                                       in: JournalContext(profile: profile, shifts: [row.id]))
+        let newer = try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt,
+                                          generation: 5, shifts: [row])
+        let review = WorkspaceDraftReview(snapshot: newer, head: record)
+        let gateway = WorkspaceTestGateway(profile: profile, review: review)
+        let model = WorkspaceModel(snapshot: first, gateway: gateway, clock: clock)
+        model.open(.record(record, shift: row.id, form: nil))
+        let sheet = try #require(model.sheet)
+        await sheet.resolveChoice(row.id, generation: 4) { _, _, _ in throw JournalIssue.stale }
+        #expect(sheet.staleChoice && sheet.unavailableChoice == row.id)
+        var edited = draft
+        edited.title = "Local draft"
+        let change = WorkspaceChange.record(id: record.id, previous: record, draft: edited)
+        #expect(throws: JournalIssue.stale) { try sheet.check(change, against: review) }
+        let offer = try await model.reviewShifts(in: sheet, selection: row.id)
+        #expect(offer.linked == row && offer.generation == 5 && sheet.snapshot == first)
+        let replay = try await model.reviewShifts(in: sheet, selection: row.id)
+        #expect(throws: JournalIssue.stale) {
+            try model.acceptShift(row, page: nil, review: offer, in: sheet, selection: row.id)
+        }
+        for generation in [3, 4, 6] {
+            let page = WorkspaceHistoryPage(profile: profile, generation: generation, rows: [row], next: nil)
+            #expect(throws: JournalIssue.stale) {
+                try model.acceptShift(row, page: page, review: replay, in: sheet, selection: row.id)
+            }
+        }
+        #expect(throws: JournalIssue.stale) {
+            try model.acceptShift(row, page: nil, review: replay, in: sheet, selection: nil)
+        }
+        #expect(sheet.snapshot == first && sheet.staleChoice)
+        try model.acceptShift(row, page: nil, review: replay, in: sheet, selection: row.id)
+        #expect(sheet.snapshot.generation == 4 && sheet.snapshot.shifts == [row])
+        #expect(sheet.unavailableChoice == nil && !sheet.staleChoice && model.sheet === sheet)
+        try sheet.check(change, against: review)
+        #expect(throws: JournalIssue.stale) {
+            try model.acceptShift(row, page: nil, review: replay, in: sheet, selection: row.id)
+        }
+        let writes = await gateway.writes
+        #expect(writes.isEmpty && model.snapshot == first)
+    }
+
+    @Test @MainActor func refreshedShiftPageCannotLeakBetweenEditorsOrChangeAnUnrelatedProfile() async throws {
+        let first = try snapshot(4)
+        let current = try snapshot(5)
+        let row = WorkspaceShift(id: UUID(), profile: profile, title: "Target")
+        let page = WorkspaceHistoryPage(profile: profile, generation: 5, rows: [row], next: nil)
+        let scope = WorkspaceDraftReview(snapshot: current, head: nil)
+        for situation in ["valid", "skipped", "page", "owner", "selection", "editor", "advance", "profile"] {
+            let gateway = WorkspaceTestGateway(profile: profile, review: scope)
+            let model = WorkspaceModel(snapshot: first, gateway: gateway, clock: clock)
+            model.newEntry(shift: nil)
+            let editor = try #require(model.sheet)
+            let offer = try await model.reviewShifts(in: editor, selection: nil)
+            var choice = row
+            var source = page
+            var link: UUID?
+            switch situation {
+            case "valid":
+                try model.acceptShift(row, page: page, review: offer, in: editor, selection: nil)
+                #expect(editor.snapshot.shifts == [row] && editor.snapshot.generation == 4)
+                continue
+            case "skipped": choice.skipped = true
+            case "owner": choice = WorkspaceShift(id: row.id, profile: UUID(), title: "Other")
+            case "page": source = WorkspaceHistoryPage(profile: UUID(), generation: 5, rows: [row], next: nil)
+            case "selection": link = UUID()
+            case "editor": model.sheet = nil; model.newEntry(shift: nil)
+            case "advance": model.receive(try snapshot(6))
+            default: model.selecting(UUID()); model.selecting(profile)
+            }
+            if choice != row { source = WorkspaceHistoryPage(profile: profile, generation: 5, rows: [choice], next: nil) }
+            #expect(throws: JournalIssue.self) {
+                try model.acceptShift(choice, page: source, review: offer, in: editor, selection: link)
+            }
+            #expect(editor.snapshot == first)
+            let writes = await gateway.writes
+            #expect(writes.isEmpty)
+        }
+    }
+
     @Test @MainActor func historyLookupFailureIsScopedAndRetryCannotChangeTheDraft() async throws {
         let source = try snapshot(9)
         let gateway = WorkspaceTestGateway(profile: profile)

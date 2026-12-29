@@ -6206,6 +6206,91 @@
         }
       }
     },
+    "Список смен изменился. Откройте «Все смены» и выберите актуальную привязку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список смен изменился. Откройте «Все смены» и выберите актуальную привязку."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shifts have changed. Open All Shifts and review the link."
+          }
+        }
+      }
+    },
+    "Сверить список смен": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сверить список смен"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review updated shifts"
+          }
+        }
+      }
+    },
+    "Выберите смену заново. Остальные поля черновика не изменятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите смену заново. Остальные поля черновика не изменятся."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a shift again. Other draft fields will stay unchanged."
+          }
+        }
+      }
+    },
+    "Текущая привязка": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текущая привязка"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current link"
+          }
+        }
+      }
+    },
+    "Запись или профиль изменились. Черновик сохранён на экране. Проверьте данные перед выходом.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись или профиль изменились. Черновик сохранён на экране. Проверьте данные перед выходом."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The record or profile has changed. Your draft is still open. Check your edits before leaving."
+          }
+        }
+      }
+    },
     "Повторить загрузку": {
       "extractionState": "manual",
       "localizations": {

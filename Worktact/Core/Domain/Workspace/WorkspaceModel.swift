@@ -12,6 +12,16 @@ protocol WorkspaceDraftReading: Sendable {
     func reviewDraft(_ owner: UUID, launch: WorkspaceLaunch, record: UUID?) async throws -> WorkspaceDraftReview
 }
 
+/// A read-only offer to choose from current shift history. No other
+/// elements of the frozen record editor are refreshed by accepting it.
+struct WorkspaceShiftReview: Equatable, Sendable {
+    fileprivate let requestID: UUID
+    fileprivate let editor: UUID
+    fileprivate let selection: UUID?
+    let generation: Int
+    let linked: WorkspaceShift?
+}
+
 @MainActor @Observable final class WorkspaceSheet: Identifiable {
     enum Editor {
         case record(JournalRecord?, shift: UUID?, form: FormTemplate?)
@@ -27,6 +37,7 @@ protocol WorkspaceDraftReading: Sendable {
     private var choiceGeneration: Int
     private var lookup: UUID?
     private(set) var unavailableChoice: UUID?
+    private(set) var staleChoice = false
     private(set) var snapshot: WorkspaceSnapshot
     let initial: Date
     let editor: Editor
@@ -63,8 +74,23 @@ protocol WorkspaceDraftReading: Sendable {
             else { throw JournalIssue.stale }
             replacing = false
         }
-        let next = try base.including(shift: row, replacingFilterChoice: replacing)
+        let next = try base.including(shift: row, replacingChoice: replacing)
         if replacing && next.shifts.count == base.shifts.count { base = next }
+        snapshot = next
+        clearLookup()
+    }
+
+    fileprivate func accept(_ row: WorkspaceShift, page: WorkspaceHistoryPage<WorkspaceShift>?,
+                            review: WorkspaceShiftReview) throws {
+        if let page {
+            guard page.profile == base.profile, page.generation == review.generation, page.rows.contains(row)
+            else { throw JournalIssue.stale }
+        } else {
+            guard row == review.linked else { throw JournalIssue.stale }
+        }
+        try checkLink(row)
+        let next = try base.including(shift: row, replacingChoice: true)
+        if next.shifts.count == base.shifts.count { base = next }
         snapshot = next
         clearLookup()
     }
@@ -78,6 +104,7 @@ protocol WorkspaceDraftReading: Sendable {
     private func clearLookup() {
         lookup = nil
         unavailableChoice = nil
+        staleChoice = false
     }
 
     /// A late label read must never replace the row explicitly selected in
@@ -98,6 +125,7 @@ protocol WorkspaceDraftReading: Sendable {
         } catch {
             guard lookup == requestID, !Task.isCancelled else { return }
             unavailableChoice = id
+            staleChoice = WorkspaceProblem.explain(error) == .stale
         }
     }
 
@@ -218,6 +246,7 @@ final class WorkspaceModel {
     var search = ""
     let clock: any WorkClock
     private let gateway: any WorkspaceGateway
+    private var shiftReviewID: UUID?
     private var launched = false
     private var activeRead: UUID?
     private var filterFailure: WorkspaceProblem?
@@ -346,6 +375,36 @@ final class WorkspaceModel {
         } catch { notice = WorkspaceProblem.explain(error) }
     }
 
+    func reviewShifts(in editor: WorkspaceSheet, selection: UUID?) async throws -> WorkspaceShiftReview {
+        let original = editor.snapshot
+        guard profileActive, !saving, sheet === editor, case .record(let previous, _, _) = editor.editor,
+              let reader = gateway as? any WorkspaceDraftReading else { throw JournalIssue.stale }
+        let requestID = UUID()
+        shiftReviewID = requestID
+        let review = try await reader.reviewDraft(original.profile, launch: .note(shift: selection), record: previous?.id)
+        try Task.checkCancellation()
+        let current = review.snapshot
+        guard shiftReviewID == requestID, profileActive, !saving, sheet === editor, current.profile == original.profile,
+              current.profileName == original.profileName, current.zone == original.zone,
+              !current.archived, !original.archived, review.head == previous,
+              current.generation >= snapshot.generation, current.generation > original.generation,
+              current.generation < Int.max else { throw JournalIssue.stale }
+        let linked = current.shifts.first {
+            $0.id == selection && (!$0.skipped || $0.id == previous?.draft.shift)
+        }
+        return WorkspaceShiftReview(requestID: requestID, editor: editor.id, selection: selection, generation: current.generation, linked: linked)
+    }
+
+    func acceptShift(_ row: WorkspaceShift, page: WorkspaceHistoryPage<WorkspaceShift>?,
+                     review: WorkspaceShiftReview, in editor: WorkspaceSheet, selection: UUID?) throws {
+        guard profileActive, !saving, sheet === editor, editor.id == review.editor,
+              review.requestID == shiftReviewID,
+              editor.snapshot.profile == snapshot.profile, review.generation >= snapshot.generation,
+              selection == review.selection else { throw JournalIssue.stale }
+        try editor.accept(row, page: page, review: review)
+        shiftReviewID = nil
+    }
+
     func newEntry(shift: UUID?, form: FormTemplate? = nil) {
         if let shift, !snapshot.allowsNewRecordLink(to: shift) {
             notice = WorkspaceProblem.explain(JournalIssue.missingLink)
@@ -378,6 +437,7 @@ final class WorkspaceModel {
     func selecting(_ profile: UUID) {
         profileActive = profile == snapshot.profile
         if !profileActive {
+            shiftReviewID = nil
             activeRead = nil
             reading = false
         }

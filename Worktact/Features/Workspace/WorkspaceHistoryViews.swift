@@ -11,11 +11,13 @@ private struct WorkspaceHistoryRows<Item: Identifiable & Sendable, Content: View
     let generation: Int
     let empty: LocalizedStringKey
     let owner: (Item) -> UUID
+    var onStale: (() -> Void)? = nil
     let load: @MainActor (WorkspaceHistoryPosition?) async throws -> WorkspaceHistoryPage<Item>
     @ViewBuilder let content: @MainActor (Item, WorkspaceHistoryPage<Item>) -> Content
     @State private var page: WorkspaceHistoryPage<Item>?
     @State private var trail: [WorkspaceHistoryPosition] = []
     @State private var failedGeneration: Int?
+    @State private var stale = false
     @State private var request = UUID()
 
     private struct Request: Hashable {
@@ -43,7 +45,11 @@ private struct WorkspaceHistoryRows<Item: Identifiable & Sendable, Content: View
             }
         } else if failedGeneration == generation {
             MonoWarning("Не удалось загрузить рабочие записи.")
-            Button("Повторить загрузку") { restart() }
+            if stale, let onStale {
+                Button("Сверить список смен", action: onStale)
+            } else {
+                Button("Повторить загрузку") { restart() }
+            }
         } else {
             ProgressView()
                 .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget)
@@ -68,7 +74,9 @@ private struct WorkspaceHistoryRows<Item: Identifiable & Sendable, Content: View
                         }
                         page = fetched
                     } catch {
-                        if !Task.isCancelled && requestID == request { failedGeneration = generation }
+                        guard !Task.isCancelled, requestID == request else { return }
+                        failedGeneration = generation
+                        stale = WorkspaceProblem.explain(error) == .stale
                     }
                 }
         }
@@ -148,9 +156,8 @@ struct WorkspaceShiftPicker: View {
     let filtering: Bool
     var original: UUID?
     var filterGeneration: Int?
+    var recordModel: WorkspaceModel?
     @State private var browsing = false
-    @State private var selectionError: WorkspaceProblem?
-    @State private var pageID = UUID()
     @State private var retryID = UUID()
 
     private struct Lookup: Equatable {
@@ -207,69 +214,141 @@ struct WorkspaceShiftPicker: View {
         .accessibilityIdentifier(filtering ? "workspace.filters.shift" : "workspace.record.shift")
         if let history {
             let request = Lookup(selection: selection, generation: generation, attempt: retryID)
-            Button("Все смены", systemImage: "calendar") {
-                selectionError = nil
-                browsing = true
+            VStack(alignment: .leading, spacing: Mono.Space.small) {
+                Button("Все смены", systemImage: "calendar") { browsing = true }
+                    .frame(minHeight: Mono.minimumTarget)
+                    .accessibilityIdentifier("workspace.history.shifts")
+                if let selection, presentation.unavailableChoice == selection {
+                    if presentation.staleChoice && recordModel != nil {
+                        MonoWarning("Список смен изменился. Откройте «Все смены» и выберите актуальную привязку.")
+                    } else {
+                        MonoWarning("Не удалось загрузить рабочие записи.")
+                        Button("Повторить загрузку") { retryID = UUID() }
+                            .frame(minHeight: Mono.minimumTarget)
+                            .accessibilityIdentifier("workspace.history.retryShift")
+                    }
+                }
             }
-                .accessibilityIdentifier("workspace.history.shifts")
-                .sheet(isPresented: $browsing) {
-                    NavigationStack {
-                        List {
-                            WorkspaceHistoryRows(profile: snapshot.profile, generation: generation,
-                                                 empty: "Смен нет.", owner: { (row: WorkspaceShift) in row.profile }, load: { cursor in
-                                if filtering {
-                                    return try await history.filterShiftPage(snapshot.profile, generation: generation, after: cursor)
-                                }
-                                return try await history.shiftPage(snapshot.profile, generation: snapshot.generation, after: cursor)
-                            }) { row, page in
-                                Button {
-                                    do {
-                                        try presentation.select(row, from: page)
-                                        selection = row.id
-                                        selectionError = nil
-                                        browsing = false
-                                    } catch { selectionError = WorkspaceProblem.explain(error) }
-                                } label: {
-                                    HStack {
-                                        Text(verbatim: row.title).fixedSize(horizontal: false, vertical: true)
-                                        if row.id == selection { Image(systemName: "checkmark") }
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(Text(verbatim: row.title))
-                                .accessibilityAddTraits(row.id == selection ? .isSelected : [])
-                                .accessibilityIdentifier("workspace.history.shift")
-                            }
-                            .id(pageID)
-                        }
-                        .alert(selectionError?.message ?? "Не удалось загрузить рабочие записи.",
-                               isPresented: Binding(get: { selectionError != nil }, set: { if !$0 { selectionError = nil } })) {
-                            Button("Повторить загрузку") { pageID = UUID() }
-                            Button("Отмена", role: .cancel) {}
-                        }
-                        .navigationTitle("Все смены")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("Закрыть") { browsing = false }
-                            }
-                        }
-                    }
-                    .privacySensitive()
+            .buttonStyle(.borderless)
+            .sheet(isPresented: $browsing) {
+                WorkspaceShiftList(presentation: presentation, selection: $selection, filtering: filtering,
+                                   generation: generation, history: history, model: recordModel)
+            }
+            .task(id: request) {
+                await presentation.resolveChoice(request.selection, generation: request.generation) { owner, version, id in
+                    try await history.shiftChoice(owner, generation: version, id: id)
                 }
-                .task(id: request) {
-                    await presentation.resolveChoice(request.selection, generation: request.generation) { owner, version, id in
-                        try await history.shiftChoice(owner, generation: version, id: id)
-                    }
-                }
-            if let selection, presentation.unavailableChoice == selection {
-                MonoWarning("Не удалось загрузить рабочие записи.")
-                Button("Повторить загрузку") { retryID = UUID() }
-                    .accessibilityIdentifier("workspace.history.retryShift")
             }
         }
+    }
+}
+
+private struct WorkspaceShiftList: View {
+    @Environment(\.dismiss) private var dismiss
+    let presentation: WorkspaceSheet
+    @Binding var selection: UUID?
+    let filtering: Bool
+    let generation: Int
+    let history: any WorkspaceHistory
+    let model: WorkspaceModel?
+    @State private var selectionError: WorkspaceProblem?
+    @State private var pageID = UUID()
+    @State private var refreshing = false
+    @State private var review: WorkspaceShiftReview?
+    @State private var conflict = false
+
+    private var owner: UUID { presentation.snapshot.profile }
+    private var version: Int { review?.generation ?? generation }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if refreshing {
+                    ProgressView().task { await refresh() }
+                } else if conflict {
+                    MonoWarning("Запись или профиль изменились. Черновик сохранён на экране. Проверьте данные перед выходом.")
+                } else {
+                    if let review {
+                        Text("Выберите смену заново. Остальные поля черновика не изменятся.")
+                        if let linked = review.linked {
+                            Section("Текущая привязка") { option(linked, page: nil) }
+                        }
+                    }
+                    WorkspaceHistoryRows(profile: owner, generation: version, empty: "Смен нет.",
+                                         owner: { (row: WorkspaceShift) in row.profile },
+                                         onStale: model == nil ? nil : { refreshing = true },
+                                         load: { cursor in
+                        if filtering {
+                            return try await history.filterShiftPage(owner, generation: version, after: cursor)
+                        }
+                        return try await history.shiftPage(owner, generation: version, after: cursor)
+                    }) { row, page in
+                        if row.id != review?.linked?.id { option(row, page: page) }
+                    }
+                    .id(pageID)
+                }
+            }
+            .alert(selectionError?.message ?? "Не удалось загрузить рабочие записи.",
+                   isPresented: Binding(get: { selectionError != nil }, set: { if !$0 { selectionError = nil } })) {
+                if selectionError == .stale && model != nil {
+                    Button("Сверить список смен") { refreshing = true }
+                } else {
+                    Button("Повторить загрузку") { pageID = UUID() }
+                }
+                Button("Отмена", role: .cancel) {}
+            }
+            .navigationTitle("Все смены")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }
+                }
+            }
+        }
+        .privacySensitive()
+    }
+
+    private func refresh() async {
+        defer { refreshing = false }
+        guard let model else { return }
+        let previous = selection
+        do {
+            let fresh = try await model.reviewShifts(in: presentation, selection: previous)
+            guard !Task.isCancelled, previous == selection else { return }
+            review = fresh
+            pageID = UUID()
+        } catch {
+            guard !Task.isCancelled else { return }
+            let problem = WorkspaceProblem.explain(error)
+            if problem == .stale { conflict = true }
+            else { selectionError = problem }
+        }
+    }
+
+    private func option(_ row: WorkspaceShift, page: WorkspaceHistoryPage<WorkspaceShift>?) -> some View {
+        let selected = review == nil && row.id == selection
+        return Button {
+            do {
+                if let review, let model {
+                    try model.acceptShift(row, page: page, review: review, in: presentation, selection: selection)
+                } else {
+                    try presentation.select(row, from: page)
+                }
+                selection = row.id
+                dismiss()
+            } catch { selectionError = WorkspaceProblem.explain(error) }
+        } label: {
+            HStack {
+                Text(verbatim: row.title).fixedSize(horizontal: false, vertical: true)
+                if selected { Image(systemName: "checkmark") }
+            }
+            .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: row.title))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(page == nil ? "workspace.history.linked" : "workspace.history.shift")
     }
 }
 

@@ -36,13 +36,13 @@ extension WorkspaceSnapshot {
     /// Keep one extra, verified history selection with the frozen sheet. Never
     /// coalesce an unrelated profile or change the sheet's read generation.
     func including(shift: WorkspaceShift? = nil, run: ChecklistRun? = nil,
-                   replacingFilterChoice: Bool = false) throws -> WorkspaceSnapshot {
+                   replacingChoice: Bool = false) throws -> WorkspaceSnapshot {
         var choices = shifts
         var instances = runs
         if let shift {
             guard shift.profile == profile else { throw JournalIssue.wrongProfile }
             if let index = choices.firstIndex(where: { $0.id == shift.id }) {
-                if replacingFilterChoice { choices[index] = shift }
+                if replacingChoice { choices[index] = shift }
             } else {
                 choices.append(shift)
             }

@@ -152,7 +152,7 @@ private struct WorkspaceEditorHost: View {
     var body: some View {
         switch presentation.editor {
         case .record(let original, let shift, let form):
-            WorkspaceRecordSheet(presentation: presentation, previous: original, shift: shift,
+            WorkspaceRecordSheet(model: model, presentation: presentation, previous: original, shift: shift,
                                  initialForm: form, now: presentation.initial, attachments: attachments, save: commit)
         case .item(let kind, let previous):
             WorkspaceItemSheet(snapshot: snapshot, kind: kind, previous: previous,
