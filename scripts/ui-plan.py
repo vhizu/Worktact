@@ -13,10 +13,14 @@ import sys
 
 CLASSES = {
     'foundation': ['FoundationUITests', 'FinanceLanguageUITests'],
-    'settlement': 'FinanceCalendarUITests FinanceFutureUITests FinanceProductionUITests'.split(),
-    'rates': 'FinanceFixedUITests FinanceUITests FinanceConflictingUITests'.split(),
-    'journal': 'WorkspaceUITests WorkspaceInventoryUITests TodayTransferUITests'.split(),
-    'fields': 'WorkspaceClockFieldUITests WorkspaceArchiveUITests WorkspaceTextFieldUITests WorkspaceChoiceFieldUITests'.split(),
+    'settlement': ['FinanceCalendarUITests'],
+    'rates': ['FinanceUITests'],
+    'journal': ['WorkspaceUITests'],
+    'fields': ['WorkspaceClockFieldUITests', 'WorkspaceArchiveUITests', 'WorkspaceTextFieldUITests', 'WorkspaceChoiceFieldUITests'],
+    'future': ['FinanceFutureUITests'],
+    'production': ['FinanceProductionUITests'],
+    'fixed': ['FinanceFixedUITests'],
+    'mixed': ['FinanceConflictingUITests', 'TodayTransferUITests', 'WorkspaceInventoryUITests'],
 }
 SCREENS = {
     'foundation': (
@@ -31,33 +35,45 @@ SCREENS = {
         ' field typeInput typeBase monthDetail cycleMonth'
     ).split(),
     'settlement': (
-        'financePeriod financeHourly financeReceipt financeKeepAllocation financeSalary financeEffective financeRestored'
-        ' financeRestoredActual financeRestoredForecast financeReviewEffective financeEditEffective'
-        ' financeHistory financeFutureReplacement financeFutureWithdrawal financeNewForecast'
-        ' todayHourlyShift todayShiftScope todayIncomeShown todayIncomeHidden todayIncomePrivateRestart todayIncomeRestored'
-        ' financeReceiptAmount financeInputsBefore financeInputsActual financeInputsAfter financeInputsNet financeInputsReset financeInputsConsent'
+        'financePeriod financeHourly financeReceiptAmount financeKeepAllocation financeReceipt financeSalary'
+        ' financeNewForecast financeReviewEffective financeEditEffective financeEffective'
+        ' financeRestoredActual financeRestoredForecast financeRestored financeHistory'
     ).split(),
     'rates': (
-        'financeNight financeUnpaid financeDiscard financeFixed financePiece financeCombined'
-        ' financeDeduction financeVersions financeConflict financeResolved financeBasis financeSetup'
-        ' financeConflictNames financeConflictReason financeDeductionPaused'
-        ' financeConflictConfirmed financeRuleBefore financeRulePaused financeRuleResumed'
-        ' financeDeductionGuidance financeFixedRestored financeRoundingRestored financeAddPremium financePremiumChoices'
-        ' financeAddDeduction financeBreakUnpaid financeOrderGuidance financePeriodGuidance'
-        ' financeRounding financeBreakChoice financeAddBreak financeFixedRetained financePieceSelected financeTimeSelected financeHoursSelected'
+        'financeBasis financeSetup financeRounding financeAddDeduction financeOrderGuidance'
+        ' financeDeductionGuidance financePeriodGuidance financeAddPremium financePremiumChoices financeNight'
+        ' financeAddBreak financeBreakChoice financeBreakUnpaid financeUnpaid financeDiscard'
     ).split(),
     'journal': (
-        'wsTemplates wsTemplateName wsFields wsStructure wsTrial wsEmpty wsTyping'
-        ' wsPreviewControl wsPreviewSheet wsWeightTyped'
-        ' wsFieldEditorKeyboard wsFieldReady wsInvalidWeight wsPrecision'
-        ' wsBinding wsShiftHistory wsRecordText wsRevision wsRequiredBefore wsRequiredChecked wsRunBefore wsRunChecked wsDone wsOld wsFilter wsExport'
-        ' wsRepeat wsIncompatible wsToday wsSigned wsConsentLocked wsConsentBefore wsConsentChecked wsCountBefore wsCountChecked wsTransfer wsTransferred'
-        ' wsItemTitle wsItemReady wsItemCode wsItemOptions wsItemIdentity wsItemResult'
+        'wsTemplates wsTemplateName wsFieldEditorKeyboard wsFieldReady wsCountBefore wsCountChecked wsFields'
+        ' wsStructure wsPreviewControl wsPreviewSheet wsTrial wsEmpty wsTyping wsBinding wsShiftHistory'
+        ' wsRecordText wsRevision wsRequiredBefore wsRequiredChecked wsRunBefore wsRunChecked wsDone wsOld'
+        ' wsIncompatible wsFilter wsExport wsRepeat'
     ).split(),
     'fields': (
         'wsArchive wsArchivedEntry wsDayBefore wsDayRequired wsFieldDate wsDateCleared wsFieldTime wsFieldInstant'
         ' wsFlagInitial wsChoiceInitial wsFlagMenu wsFlagDefault wsChoiceMenu wsChoiceDefault wsClockOffset'
         ' wsTextTitle wsOptionsReady wsFieldText wsPhotoReview wsFieldPhoto wsFieldDragBefore wsFieldDragMoved wsFieldChoice wsFieldDrag'
+    ).split(),
+    'future': (
+        'financeFutureReplacement financeFutureWithdrawal'
+    ).split(),
+    'production': (
+        'todayHourlyShift financeInputsBefore financeInputsActual financeInputsAfter financeInputsNet'
+        ' financeInputsReset financeInputsConsent todayShiftScope todayIncomeShown todayIncomeHidden'
+        ' todayIncomePrivateRestart todayIncomeRestored'
+    ).split(),
+    'fixed': (
+        'financeFixed financeFixedRestored financeRoundingRestored financeFixedRetained financePieceSelected'
+        ' financePiece financeHoursSelected financeDeductionPaused financeCombined financeDeduction'
+        ' financeVersions'
+    ).split(),
+    'mixed': (
+        'financeTimeSelected financeConflictConfirmed financeConflict financeConflictNames'
+        ' financeConflictReason financeRuleBefore financeRulePaused financeRuleResumed financeResolved'
+        ' wsToday wsWeightTyped wsInvalidWeight wsPrecision wsSigned wsConsentLocked wsConsentBefore'
+        ' wsConsentChecked wsTransfer wsTransferred wsItemTitle wsItemReady wsItemCode wsItemOptions'
+        ' wsItemIdentity wsItemResult'
     ).split(),
 }
 
@@ -107,7 +123,7 @@ def expected_screens(screens, group):
 def selection():
     if os.getenv('GITHUB_ACTIONS') == 'true':
         # Opt in on the candidate commit only. The fixed workflow has two
-        # device-size jobs and no dispatch inputs. Five consecutive run
+        # device-size jobs and no dispatch inputs. Nine consecutive run
         # numbers on the same SHA cover all groups, including the push.
         title = subprocess.check_output(['git', 'log', '-1', '--format=%s']).decode().strip()
         if title.endswith(' [matrix]'):

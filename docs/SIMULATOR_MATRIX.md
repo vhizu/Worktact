@@ -4,20 +4,26 @@ The iPhone workflow runs macOS, Xcode 26.3 and iOS 26 on two simulator sizes. Wo
 
 ## One candidate
 
-An ordinary commit or a local invocation runs all tests for each configured size. A candidate whose subject ends in ` [matrix]` requests a five-run batch. GitHub Actions assigns the job by workflow run number modulo five. A single green run is only part of the required evidence.
+An ordinary commit or a local invocation runs all tests for each configured size. A candidate whose subject ends in ` [matrix]` requests a nine-run batch. GitHub Actions assigns the job by workflow run number modulo nine. A single green run is only part of the required evidence.
 
 1. Push the reviewed candidate on main. Confirm the GitHub SHA. The push accounts for the first group.
-2. Dispatch the iPhone workflow four more times on the same main revision using `gh workflow run ios.yml --ref main`. Keep main fixed. Record the five run IDs and actual group names. A rerun retains its number. Do not count duplicate groups.
-3. Inspect all jobs. Use `python3 -I -B scripts/verify-matrix.py RUN1 RUN2 RUN3 RUN4 RUN5` with an authenticated read-only GitHub CLI and a clean checkout of that exact SHA. Use numeric run IDs. The tool must succeed. Missing evidence, expired artifacts and partial results block acceptance.
+2. Dispatch the iPhone workflow eight more times on the same main revision using `gh workflow run ios.yml --ref main`. Keep main fixed. Record the nine run IDs and actual group names. A rerun retains its number. Do not count duplicate groups.
+3. Inspect all jobs. Use `python3 -I -B scripts/verify-matrix.py RUN1 RUN2 RUN3 RUN4 RUN5 RUN6 RUN7 RUN8 RUN9` with an authenticated read-only GitHub CLI and a clean checkout of that exact SHA. Use numeric run IDs. The tool must succeed. Missing evidence, expired artifacts and partial results block acceptance.
 4. Check each artifact outside the repository. Require two complete image sets and independent technical and visual review before accepting the candidate. Record the build number and digest separately for each IPA.
 
 | Remainder | Group | UI on each size | PNG on each size |
 | --- | --- | ---: | ---: |
 | 0 | foundation | 12 | 62 |
-| 1 | settlement | 4 | 28 |
-| 2 | rates | 3 | 35 |
-| 3 | journal | 3 | 43 |
+| 1 | settlement | 1 | 14 |
+| 2 | rates | 1 | 15 |
+| 3 | journal | 1 | 27 |
 | 4 | fields | 4 | 24 |
+| 5 | future | 1 | 2 |
+| 6 | production | 2 | 12 |
+| 7 | fixed | 1 | 11 |
+| 8 | mixed | 3 | 25 |
+
+Run 76 on SE finished the payment calendar and future rule scenarios, then reached the 85-minute limit during the production scenario. The three now have separate assignments. The fixed-rate editor and the long journal journey also run separately. The mixed group checks conflicting premiums, entry transfer and inventory. Keep the original device settings, checks, evidence and timeout on each runner.
 
 Each Pro group also runs all ordinary and integration methods. These overlap and are counted once for the full batch. Require 598 distinct ordinary methods, all 26 UI methods on each size, zero skips and all 192 named images per size. The foundation group also verifies navigation titles, the warning before exporting a full backup and the unavailable net forecast in Russian and English. Pro uses the light appearance and SE uses the dark appearance at accessibility-large. If more tests or views are added, update the partition checks and this count together.
 

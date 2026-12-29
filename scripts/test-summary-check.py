@@ -124,7 +124,12 @@ for group in plan["CLASSES"]:
         assert exercise(bundle, ok, cases, group) == 0
         assert exercise(bundle, ok, cases[:-1] + [extra], group) == 1
         assert exercise(bundle, ok, cases[:-1], group) == 1
-        assert exercise(bundle, ok, cases[:-1] + [cases[0]], group) == 1
+        # A singleton cannot replace its last leaf with a different duplicate.
+        # Also prove rejection with the count matching an extra duplicate.
+        if len(cases) > 1:
+            assert exercise(bundle, ok, cases[:-1] + [cases[0]], group) == 1
+        duplicate = cases + [cases[-1]]
+        assert exercise(bundle, {**ok, "passedTests": len(duplicate)}, duplicate, group) == 1
         assert exercise(bundle, {**ok, "skippedTests": 1}, cases, group) == 1
 assert sorted(assigned) == names
 
