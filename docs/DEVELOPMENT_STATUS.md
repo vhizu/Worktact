@@ -2,6 +2,11 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Checklist evidence after run 111
+
+- Compact on d23653d reached the first manual checklist, then failed the switch-state assertion. The two images show identical content with the control partially covered by the sheet toolbar. Reframe the entire switch after checking the disabled completion action. Require the real switch to change state in one tap, verify the enabled action, save the completed run, reopen it and verify a separate unchecked run. Keep the existing assertions and evidence requirements.
+- A rejected backup preview now reports its own status separately from maintenance or listing errors. Test a checksum-valid archive with an explicit policy for a missing owner, then verify recovery through both direct preview and refresh.
+
 ## Backup integrity and compact evidence after 8c8f5c3
 
 - ROT-03 preserves newer JSON versions with unfamiliar fields as well as unrecognized framed versions. The fallback version check cannot admit a document for import. A local copy rejected during full preview remains flagged for this session until a fresh preview succeeds or the copy is no longer present. Rechecking never applies the archive.

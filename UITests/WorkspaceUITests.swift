@@ -744,18 +744,19 @@ private final class WorkspaceJourney {
         tap(button("workspace.checklist.add"))
         enter(input("workspace.checklist.item", label: "Название пункта"), "Seal")
         let required = app.switches["workspace.checklist.required"].firstMatch
-        toggle(required, before: "wsRequiredBefore", after: "wsRequiredChecked")
+        toggle(required, sheetBar: cancel, before: "wsRequiredBefore", after: "wsRequiredChecked")
         XCTAssertEqual(required.label, "Обязательный пункт 1 — Seal")
         commitOuter()
         startRun()
         let item = app.switches["workspace.run.item"].firstMatch
-        toggle(item, towardTop: true, before: "wsRunBefore", after: "wsRunChecked")
+        toggle(item, towardTop: true, sheetBar: cancel, before: "wsRunBefore", after: "wsRunChecked")
         XCTAssertEqual(item.label, "Обязательный пункт 1 — Seal")
         let complete = button("workspace.run.complete")
-        reveal(complete, inspect: true)
+        viewport.reveal(complete, inspect: true, sheetBar: cancel)
         XCTAssertTrue(complete.wait(for: \.isEnabled, toEqual: true, timeout: 8))
-        tap(complete)
-        reveal(button("workspace.run.reopen"))
+        viewport.reveal(complete, requireEnabled: true, sheetBar: cancel)
+        complete.tap()
+        viewport.reveal(button("workspace.run.reopen"), requireEnabled: true, sheetBar: cancel)
         XCTAssertFalse(item.isEnabled)
         capture("wsDone")
         commitOuter()
@@ -771,8 +772,13 @@ private final class WorkspaceJourney {
         XCTAssertTrue(item.isEnabled)
         XCTAssertEqual(item.value as? String, "0")
         let complete = button("workspace.run.complete")
-        reveal(complete, inspect: true)
+        viewport.reveal(complete, inspect: true, sheetBar: cancel)
         XCTAssertFalse(complete.isEnabled)
+        // Scrolling to the disabled action can leave only the bottom of
+        // the switch exposed under the toolbar at accessibility sizes.
+        // Restore its full frame for both the first and repeated runs.
+        viewport.reveal(item, up: true, centered: true, requireEnabled: true, sheetBar: cancel)
+        XCTAssertEqual(item.value as? String, "0")
     }
 
     func checkHistory() {
@@ -857,10 +863,10 @@ private final class WorkspaceJourney {
         tap(button("workspace.run.open"))
         visible(cancel)
         let item = app.switches["workspace.run.item"].firstMatch
-        reveal(item, inspect: true)
+        viewport.reveal(item, inspect: true, sheetBar: cancel)
         XCTAssertEqual(item.value as? String, "1")
         XCTAssertFalse(item.isEnabled)
-        reveal(button("workspace.run.reopen"))
+        viewport.reveal(button("workspace.run.reopen"), requireEnabled: true, sheetBar: cancel)
         command(cancel)
         waitForOuterDismissal()
         startRun()
