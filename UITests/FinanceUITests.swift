@@ -424,6 +424,7 @@ private final class FinanceFlow {
         var turned = false
         var reason = "check-row-missing"
         for attempt in 0..<40 {
+            reason = "check-row-missing"
             var knownY: CGFloat?
             if let row = Reading(element), !row.frame.isEmpty {
                 knownY = row.frame.midY

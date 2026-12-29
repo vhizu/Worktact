@@ -19721,6 +19721,23 @@
         }
       }
     },
+    "Введите название в одну строку без табуляции.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите название в одну строку без табуляции."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a name on one line without tabs."
+          }
+        }
+      }
+    },
     "Введите название в одну строку.": {
       "extractionState": "manual",
       "localizations": {

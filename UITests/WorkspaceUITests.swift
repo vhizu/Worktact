@@ -621,8 +621,10 @@ private final class WorkspaceJourney {
         startRun()
         let item = app.switches["workspace.run.item"].firstMatch
         toggle(item, towardTop: true, before: "wsRunBefore", after: "wsRunChecked")
-        XCTAssertTrue(button("workspace.run.complete").wait(for: \.isEnabled, toEqual: true, timeout: 8))
-        tap(button("workspace.run.complete"))
+        let complete = button("workspace.run.complete")
+        reveal(complete, inspect: true)
+        XCTAssertTrue(complete.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        tap(complete)
         reveal(button("workspace.run.reopen"))
         XCTAssertFalse(item.isEnabled)
         capture("wsDone")
@@ -801,10 +803,22 @@ private final class WorkspaceJourney {
             XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "check-keyboard")
             let done = viewport.keyboardDone()
             let deadline = Date.now.addingTimeInterval(8)
-            while field.frame.maxY > min(done.frame.minY, keyboard.frame.minY) && Date.now < deadline {
+            // The validation message and keyboard can complete layout in
+            // either order. Require both to be clear in the same reading.
+            func ready() -> Bool {
+                let frame = field.frame
+                guard !frame.isEmpty, frame.maxY <= min(done.frame.minY, keyboard.frame.minY) else { return false }
+                guard evidence == "wsInvalidWeight" else { return true }
+                let warning = precisionWarning
+                guard warning.exists else { return false }
+                let notice = warning.frame
+                return !notice.isEmpty && notice.minY >= entrySave.frame.maxY && notice.maxY <= frame.minY
+            }
+            while !ready() && Date.now < deadline {
                 RunLoop.current.run(until: Date.now.addingTimeInterval(0.1))
             }
             capture(evidence)
+            XCTAssertTrue(ready(), "check-clearance")
             if evidence == "wsInvalidWeight" {
                 let warning = precisionWarning
                 XCTAssertTrue(warning.waitForExistence(timeout: 8))
