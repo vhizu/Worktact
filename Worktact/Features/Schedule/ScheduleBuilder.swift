@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ScheduleBuilder: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
@@ -31,7 +32,7 @@ struct ScheduleBuilder: View {
     private var title: LocalizedStringKey { editing == nil ? "Новый график" : "Изменить график" }
 
     private var profile: String {
-        session.state.active.first { $0.id == source.policy.profile }?.name ?? ""
+        profileLabels[source.policy.profile] ?? session.state.active.first { $0.id == source.policy.profile }?.name ?? ""
     }
 
     private var query: BuilderQuery {

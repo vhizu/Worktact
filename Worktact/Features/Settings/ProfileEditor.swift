@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ProfileEditor: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     let original: WorkProfile
     let revision: Int
@@ -18,6 +19,9 @@ struct ProfileEditor: View {
                         hasChanges: draft != original, isValid: !blank,
                         save: { await session.save(.save(draft), revision: revision) }) {
             Section {
+                if let title = profileLabels[original.id], title != original.name {
+                    LabeledContent("Профиль") { Text(verbatim: title) }
+                }
                 MonoField("Название", text: $draft.name,
                           issue: blank && draft != original ? "Введите название" : nil)
                 MonoField("Описание", text: $draft.notes)

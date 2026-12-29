@@ -196,7 +196,7 @@ struct ScheduleHome: View {
     }
 
     private func owner(_ id: UUID) -> String {
-        session.state.profiles.first { $0.id == id }?.name ?? ""
+        profileLabels[id] ?? session.state.profiles.first { $0.id == id }?.name ?? ""
     }
 
     private func period(_ row: PlannedPeriod, page: TrackingPage) -> some View {
@@ -329,7 +329,7 @@ struct ScheduleHome: View {
             ForEach(session.state.active.filter { slice.ids.contains($0.id) }) { item in
                 if let summary = try? slice.page.summary(profile: item.id, coverage: slice.coverage) {
                     VStack(alignment: .leading, spacing: Mono.Space.small) {
-                        Text(verbatim: item.name).font(.headline)
+                        Text(verbatim: owner(item.id)).font(.headline)
                         LabeledContent("Начало смен по плану", value: String(summary.plan.starts))
                         LabeledContent("По плану", value: workDuration(summary.plan.seconds))
                         LabeledContent("Отработано", value: summary.displayedWorkSeconds.map(workDuration) ?? "—")
@@ -343,6 +343,7 @@ struct ScheduleHome: View {
 }
 
 private struct CancelVersion: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     let source: EditorSource
     let version: PlanVersion
@@ -354,7 +355,11 @@ private struct CancelVersion: View {
 
     var body: some View {
         MonoEditorSheet("Отменить версию", hasChanges: confirm, isValid: confirm && (!needsReview || accept), save: save) {
+            if let title = profileLabels[source.policy.profile] {
+                MonoRow(title: Text(verbatim: title), symbol: "briefcase", detail: Text(verbatim: source.policy.zone))
+            }
             Text(proposal.previewRange.start, format: .dateTime.year().month().day())
+                .environment(\.timeZone, TimeZone(identifier: source.policy.zone) ?? .gmt)
             LabeledContent("Убрано из плана", value: String(proposal.replaced.count))
             LabeledContent("Возвращено в план", value: String(proposal.added.count))
             LabeledContent("Пересечения", value: String(proposal.conflicts.count))
