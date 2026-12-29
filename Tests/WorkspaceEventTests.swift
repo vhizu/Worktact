@@ -6,6 +6,42 @@ struct WorkspaceEventTests {
     private let owner = UUID()
     private let now = Date(timeIntervalSinceReferenceDate: 500)
 
+    @Test @MainActor func replacingOnePhotoKeepsTheOuterSelectionUntilTheSheetIsAccepted() {
+        let edits = DraftPhotoSelections()
+        let field = UUID(), initial = UUID(), unrelated = UUID()
+        let interval = edits.interval
+        #expect(edits.selected(initial, field: field).isEmpty)
+        #expect(edits.finish(keeping: [initial, unrelated]).isEmpty)
+        #expect(edits.interval != interval)
+
+        var pending = UUID()
+        #expect(edits.selected(pending, field: field).isEmpty)
+        for _ in 0..<1000 {
+            let next = UUID()
+            #expect(edits.selected(next, field: field) == [pending])
+            pending = next
+        }
+        // Discard nested changes. Even a different field with an existing
+        // photo must never be released unless this editor picked it.
+        #expect(edits.finish(keeping: [initial]) == [pending])
+        let accepted = UUID()
+        #expect(edits.selected(accepted, field: field).isEmpty)
+        #expect(edits.finish(keeping: [accepted]) == [initial])
+        #expect(edits.finish(keeping: []) == [accepted])
+        #expect(edits.finish(keeping: []).isEmpty)
+    }
+
+    @Test @MainActor func sharedPhotoIsKeptUntilTheLastReferenceIsRemoved() {
+        let edits = DraftPhotoSelections()
+        let one = UUID(), two = UUID(), shared = UUID(), next = UUID()
+        #expect(edits.selected(shared, field: one).isEmpty)
+        #expect(edits.selected(shared, field: two).isEmpty)
+        #expect(edits.selected(next, field: one).isEmpty)
+        #expect(edits.finish(keeping: [shared, next]).isEmpty)
+        #expect(edits.finish(keeping: [next]) == [shared])
+        #expect(edits.finish(keeping: []) == [next])
+    }
+
     @Test func replayDerivesTheSameRevisionAndRejectsAChangedOwnerOrHead() throws {
         let entry = UUID()
         let file = UUID()

@@ -45,9 +45,11 @@ final class WorkspacePhotoSession {
                 thumbnail: { [weak self] id in self?.thumbnail(id, includePreview: true) },
                 preview: { [weak self] id in
                     self?.preview(id, includePreview: true) ?? .unavailable(retry: nil)
-                }
+                },
+                discard: { [weak self] ids in self?.discard(ids) }
             ),
-            preview: { [weak self] id in self?.preview(id) ?? .unavailable(retry: nil) }
+            preview: { [weak self] id in self?.preview(id) ?? .unavailable(retry: nil) },
+            discard: { [weak self] ids in self?.discard(ids) }
         )
     }
 
@@ -64,6 +66,17 @@ final class WorkspacePhotoSession {
         guard live else { return }
         for id in ids {
             if let bytes = staged.removeValue(forKey: id), read == nil { saved[id] = bytes }
+        }
+    }
+
+    /// Only the editor's uncommitted bytes can be released here. Persisted
+    /// history, previews and other selections retain their own lifetime.
+    private func discard(_ ids: Set<UUID>) {
+        guard live else { return }
+        for id in ids where staged[id] != nil {
+            staged.removeValue(forKey: id)
+            unresolved.removeValue(forKey: id)?.job?.cancel()
+            cache.removeObject(forKey: id as NSUUID)
         }
     }
 

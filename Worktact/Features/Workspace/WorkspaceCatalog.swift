@@ -174,7 +174,10 @@ struct WorkspaceAttachmentPicker: View {
         .confirmationDialog("Убрать фотографию из черновика?", isPresented: Binding(
             get: { remove != nil }, set: { if !$0 { remove = nil } }
         ), titleVisibility: .visible, presenting: remove) { id in
-            Button("Убрать фотографию", role: .destructive) { files.removeAll { $0 == id } }
+            Button("Убрать фотографию", role: .destructive) {
+                files.removeAll { $0 == id }
+                adapter?.discard?([id])
+            }
             Button("Отмена", role: .cancel) {}
         } message: { _ in
             Text("Файл в прежних версиях останется без изменений.")

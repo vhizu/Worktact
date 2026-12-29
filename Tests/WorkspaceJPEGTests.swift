@@ -439,6 +439,42 @@ extension WorkspaceJPEGTests {
         #expect(session.staged.isEmpty)
     }
 
+    @Test @MainActor func pickerReplacementsReleaseOnlyUnreferencedStagedImages() async throws {
+        let session = WorkspacePhotoSession(profile: UUID())
+        let access = session.access
+        let image = try await WorkspaceJPEG.encode(pixels(), turns: 0)
+        let first = try #require(session.stage(image, for: session.profile, preview: false))
+        let next = try #require(session.stage(image, for: session.profile, preview: false))
+        let saved = try #require(session.stage(image, for: session.profile, preview: false))
+        session.markSaved([saved])
+        let preview = try #require(session.stage(image, for: session.profile, preview: true))
+        let edits = DraftPhotoSelections()
+        let field = UUID()
+        let picker = FormPhotoAccess(choose: { _, _ in .selected(first) }, discard: access.discard)
+        let replacement = FormPhotoAccess(choose: { _, _ in .selected(next) }, discard: access.discard)
+        let stale = picker.tracking(edits)
+        guard case .selected = await stale.choose(.entry, field),
+              case .selected = await replacement.tracking(edits).choose(.entry, field) else {
+            Issue.record("A synthetic selection failed")
+            return
+        }
+        #expect(Set(session.staged.keys) == [next])
+        access.forms?.discard?(edits.finish(keeping: [next]))
+        guard case .cancelled = await stale.choose(.entry, field) else {
+            Issue.record("A dismissed editor reopened the picker")
+            return
+        }
+        access.discard?([saved, preview, next])
+        #expect(session.staged.isEmpty)
+        guard case .unavailable(nil)? = access.preview?(first),
+              case .unavailable(nil)? = access.preview?(next),
+              case .ready? = access.preview?(saved),
+              case .ready? = access.forms?.preview?(preview) else {
+            Issue.record("Removal changed the wrong photo or left a discarded thumbnail")
+            return
+        }
+    }
+
     @Test @MainActor func stagedAndTrialPreviewsRespectDiscardAndCommit() async throws {
         let session = WorkspacePhotoSession(profile: UUID())
         let access = session.access

@@ -10,6 +10,7 @@ struct WorkspaceAttachments {
     let thumbnail: @MainActor (UUID) -> Image?
     var forms: FormPhotoAccess?
     var preview: (@MainActor (UUID) -> PhotoThumbnailState)? = nil
+    var discard: (@MainActor (Set<UUID>) -> Void)? = nil
 }
 
 typealias WorkspaceSave = @MainActor (WorkspaceChange) async -> LocalizedStringKey?

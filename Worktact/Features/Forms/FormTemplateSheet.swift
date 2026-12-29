@@ -58,6 +58,7 @@ struct FormTemplateSheet: View {
     @State private var zone: TimeZone
     @State private var draft: FormDraft
     @State private var target: Target?
+    @State private var photoEdits = DraftPhotoSelections()
     @State private var preview = false
     @State private var ordering: EditMode = .inactive
     private let photos: FormPhotoAccess?
@@ -153,8 +154,12 @@ struct FormTemplateSheet: View {
             }
         }
         .environment(\.editMode, $ordering)
-        .sheet(item: $target) { selected in
-            FormFieldSheet(field: selected.field, isNew: selected.isNew, locale: locale, zone: zone, photos: photos) { proposed in
+        .sheet(item: $target, onDismiss: {
+            let unused = photoEdits.finish(keeping: draft.defaultPhotoIDs)
+            photos?.discard?(unused)
+        }) { selected in
+            FormFieldSheet(field: selected.field, isNew: selected.isNew, locale: locale, zone: zone,
+                           photos: photos?.tracking(photoEdits)) { proposed in
                 apply(proposed, to: selected)
             }
         }

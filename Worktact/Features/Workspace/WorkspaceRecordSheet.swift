@@ -18,6 +18,8 @@ struct WorkspaceRecordSheet: View {
     @State private var selectedTemplate: FormTemplate?
     @State private var opened = false
     @State private var capture: Capture?
+    @State private var entryPhotos = DraftPhotoSelections()
+    @State private var transferPhotos = DraftPhotoSelections()
     @State private var transfer: WorkspaceFormTransfer?
     @State private var transferred = false
     @State private var transferFailure: LocalizedStringKey?
@@ -73,17 +75,19 @@ struct WorkspaceRecordSheet: View {
         }
         .disabled(picking || deleting)
         .interactiveDismissDisabled(changed || picking || deleting)
-        .sheet(item: $capture) { target in
+        .sheet(item: $capture, onDismiss: finishEntryPhotos) { target in
             FormEntrySheet(profileName: snapshot.profileName, zone: draft.zone, source: target.source,
                            sourceTitle: snapshot.templateTitles.title(target.source.version),
-                           locale: locale, photos: attachments?.forms, save: acceptForm)
+                           locale: locale, photos: attachments?.forms?.tracking(entryPhotos), save: acceptForm)
         }
         .sheet(item: $transfer, onDismiss: {
+            let unused = transferPhotos.finish(keeping: [])
+            attachments?.forms?.discard?(unused)
             if transferred { dismiss() }
         }) { review in
             WorkspaceTransferSheet(review: review, profileName: snapshot.profileName,
                                    titles: snapshot.templateTitles, zone: draft.zone,
-                                   photos: attachments?.forms) { change in
+                                   photos: attachments?.forms?.tracking(transferPhotos)) { change in
                 guard !changed, !deleting, !picking else { return WorkspaceProblem.stale.message }
                 let failure = await save(change)
                 transferred = failure == nil
@@ -165,6 +169,7 @@ struct WorkspaceRecordSheet: View {
         .confirmationDialog("Убрать форму и её значения?", isPresented: $askRemoveForm, titleVisibility: .visible) {
             Button("Убрать форму", role: .destructive) {
                 draft.value.form = nil
+                finishEntryPhotos()
                 selectedTemplate = nil
             }
             Button("Отмена", role: .cancel) {}
@@ -240,6 +245,11 @@ struct WorkspaceRecordSheet: View {
         } message: {
             Text("Запись исчезнет из журнала. Связанные справочники и прежние версии сохранятся.")
         }
+    }
+
+    private func finishEntryPhotos() {
+        let unused = entryPhotos.finish(keeping: draft.value.attachmentIDs)
+        attachments?.forms?.discard?(unused)
     }
 
     private func acceptForm(_ source: FormEntrySource, answers: [FormAnswer]) async -> LocalizedStringKey? {

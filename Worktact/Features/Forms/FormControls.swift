@@ -9,6 +9,22 @@ struct FormPhotoAccess {
     let choose: @MainActor (Purpose, UUID) async -> Outcome
     var thumbnail: (@MainActor (UUID) -> Image?)? = nil
     var preview: (@MainActor (UUID) -> PhotoThumbnailState)? = nil
+    var discard: (@MainActor (Set<UUID>) -> Void)? = nil
+
+    func tracking(_ edits: DraftPhotoSelections) -> Self {
+        let interval = edits.interval
+        return Self(choose: { purpose, field in
+            guard interval == edits.interval else { return .cancelled }
+            let result = await choose(purpose, field)
+            guard purpose != .preview, case .selected(let id) = result else { return result }
+            guard interval == edits.interval, !Task.isCancelled else {
+                discard?([id])
+                return .cancelled
+            }
+            discard?(edits.selected(id, field: field))
+            return result
+        }, thumbnail: thumbnail, preview: preview, discard: discard)
+    }
 }
 
 enum PhotoThumbnailState {

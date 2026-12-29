@@ -86,7 +86,13 @@ extension FormVersion {
     /// Defaults belong to the immutable schema even when the answer is
     /// omitted or was explicitly cleared. Do not count them as answers.
     var defaultPhotoIDs: Set<UUID> {
-        Set(schema.fields.compactMap {
+        schema.defaultPhotoIDs
+    }
+}
+
+extension FormDraft {
+    var defaultPhotoIDs: Set<UUID> {
+        Set(fields.compactMap {
             if case .photo(let id) = $0.initial { return id }
             return nil
         })
