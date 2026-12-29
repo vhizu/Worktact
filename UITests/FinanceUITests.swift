@@ -1138,9 +1138,9 @@ private final class FinanceFlow {
         XCTAssertFalse(item("today.income.periodOnly").exists)
         frameForEvidence(amount, includingPrevious: item("today.income.shift"), stayAboveTabs: true)
         capture("todayHourlyShift")
-        money("today.income.gross", "1")
+        money("today.income.gross", "3")
         XCTAssertTrue(item("today.income.gross").label.contains("За период до удержаний"))
-        money("today.income.net", "1")
+        money("today.income.net", "3")
         XCTAssertTrue(item("today.income.net").label.contains("За период на руки"))
     }
 
