@@ -74,10 +74,24 @@ struct SnapshotFiles: Sendable {
         try rotate(revision: state.revision, now: now) { try FoundationArchive.encode(state) }
     }
 
-    func rotate(revision: Int, now: Date, snapshot: () throws -> Data) throws {
+    func rotate(revision: Int, now: Date,
+                validateForCleanup: (Data) throws -> Void = { _ = try FoundationArchive.decode($0) },
+                snapshot: () throws -> Data) throws {
         guard revision > 0 else { return }
-        guard let expired = try Self.rotation(among: list(), at: now) else { return }
-        try protect(snapshot(), kind: .automatic)
+        let history = try list()
+        let expired: [LocalSnapshot]
+        if let afterWrite = try Self.rotation(among: history, at: now) {
+            try protect(snapshot(), kind: .automatic)
+            expired = afterWrite
+        } else {
+            // The last write may have succeeded while pruning failed. Retry
+            // without writing again, but first verify the newest retained copy.
+            let automatic = history.filter { $0.kind == .automatic }
+            guard automatic.count > 7 else { return }
+            let prior = Self.ordered(automatic, at: now)
+            try validateForCleanup(read(prior[0]))
+            expired = Array(prior.dropFirst(7))
+        }
         for item in expired {
             try FileManager.default.removeItem(at: url(item.kind, item.id))
         }
@@ -99,14 +113,18 @@ struct SnapshotFiles: Sendable {
 
         // Fill the six prior slots with the newest plausible dates first.
         // Use a stable order for equal creation timestamps.
-        let prior = automatic.sorted { left, right in
+        return Array(ordered(automatic, at: now).dropFirst(6))
+    }
+
+    private static func ordered(_ automatic: [LocalSnapshot], at now: Date) -> [LocalSnapshot] {
+        let latest = now.addingTimeInterval(60)
+        return automatic.sorted { left, right in
             let l = left.created <= latest
             let r = right.created <= latest
             if l != r { return l }
             if left.created != right.created { return left.created > right.created }
             return left.id.uuidString < right.id.uuidString
         }
-        return Array(prior.dropFirst(6))
     }
 
     func protect(_ state: FoundationState, kind: LocalSnapshot.Kind = .safety) throws {

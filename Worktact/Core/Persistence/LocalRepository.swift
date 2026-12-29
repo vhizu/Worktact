@@ -71,7 +71,9 @@ actor LocalRepository: FoundationRepository {
     func data(for snapshot: LocalSnapshot) throws -> Data { try files.read(snapshot) }
     func maintainBackups() throws {
         let revision = try open().revision
-        try files.rotate(revision: revision, now: clock.now()) { try export() }
+        try files.rotate(revision: revision, now: clock.now(), validateForCleanup: { data in
+            _ = try report(data)
+        }) { try export() }
     }
 
     func preview(_ data: Data) throws -> FoundationState {

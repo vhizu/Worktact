@@ -155,6 +155,42 @@ struct StorageTests {
         #expect(try FoundationArchive.decode(files.read(saved)) == state)
     }
 
+    @Test func retryPrunesOnlyAfterRevalidatingTheLastSuccessfulWrite() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        _ = try await store.open()
+        let state = try await store.commit(.save(WorkProfile(name: "Synthetic")), revision: 0)
+        let files = SnapshotFiles(directory: root.appending(path: "Snapshots"))
+        let archive = try await store.export()
+        try files.protect(archive)
+        for _ in 0..<9 { try files.protect(archive, kind: .automatic) }
+        let manual = files.directory.appending(path: "Manual.worktact")
+        try archive.write(to: manual)
+        let before = try files.list()
+        let safety = try #require(before.first { $0.kind == .safety })
+        var checks = 0
+        #expect(throws: StoreFailure.damaged) {
+            try files.rotate(revision: state.revision, now: .now, validateForCleanup: { data in
+                checks += 1
+                #expect(data == archive)
+                throw StoreFailure.damaged
+            }) {
+                Issue.record("Unexpected export during cleanup")
+                return archive
+            }
+        }
+        #expect(checks == 1)
+        #expect(Set(try files.list().map(\.id)) == Set(before.map(\.id)))
+        try await store.maintainBackups()
+        let kept = try await store.snapshots()
+        #expect(kept.count == 8 && kept.contains(safety))
+        #expect(kept.allSatisfy { before.contains($0) })
+        #expect(try Data(contentsOf: manual) == archive)
+        try await store.maintainBackups()
+        let stable = try await store.snapshots()
+        #expect(Set(stable.map(\.id)) == Set(kept.map(\.id)))
+    }
+
     @Test func dailyRotationSeparatesSafetyAndSkewedDatesAtExactBoundaries() throws {
         let clock = Date(timeIntervalSinceReferenceDate: 1_000_000)
         func copy(_ seconds: TimeInterval, kind: LocalSnapshot.Kind = .automatic) -> LocalSnapshot {
