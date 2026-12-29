@@ -1025,9 +1025,10 @@ private final class FinanceFlow {
             let choice = app.switches[key].firstMatch
             guard let current = reveal(choice, nearby: true) else { return }
             XCTAssertEqual(current.value, value ? "0" : "1")
+            frameForEvidence(choice, stayAboveTabs: true)
             showFullRow(choice)
             XCTAssertTrue(choice.isEnabled)
-            choice.tap()
+            choice.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
             XCTAssertTrue(until { choice.exists && choice.value as? String == (value ? "1" : "0") },
                           "check-switch-state")
         }
@@ -1039,6 +1040,8 @@ private final class FinanceFlow {
         app.launch()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "check-foreground")
         hiddenIncome("todayIncomePrivateRestart")
+        tab("Заработок")
+        money("pay.total.gross", "15")
         hide(false)
         visibleIncome("todayIncomeRestored")
         tab("Заработок")
