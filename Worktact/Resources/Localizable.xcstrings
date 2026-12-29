@@ -1106,6 +1106,23 @@
         }
       }
     },
+    "Других смен нет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Других смен нет."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No other shifts."
+          }
+        }
+      }
+    },
     "Смен нет.": {
       "extractionState": "manual",
       "localizations": {

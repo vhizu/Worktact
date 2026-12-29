@@ -254,6 +254,7 @@ private struct WorkspaceShiftList: View {
     @State private var selectionError: WorkspaceProblem?
     @State private var pageID = UUID()
     @State private var refreshing = false
+    @State private var retryReview = false
     @State private var review: WorkspaceShiftReview?
     @State private var conflict = false
 
@@ -274,7 +275,8 @@ private struct WorkspaceShiftList: View {
                             Section("Текущая привязка") { option(linked, page: nil) }
                         }
                     }
-                    WorkspaceHistoryRows(profile: owner, generation: version, empty: "Смен нет.",
+                    WorkspaceHistoryRows(profile: owner, generation: version,
+                                         empty: review?.linked == nil ? "Смен нет." : "Других смен нет.",
                                          owner: { (row: WorkspaceShift) in row.profile },
                                          onStale: model == nil ? nil : { refreshing = true },
                                          load: { cursor in
@@ -290,7 +292,7 @@ private struct WorkspaceShiftList: View {
             }
             .alert(selectionError?.message ?? "Не удалось загрузить рабочие записи.",
                    isPresented: Binding(get: { selectionError != nil }, set: { if !$0 { selectionError = nil } })) {
-                if selectionError == .stale && model != nil {
+                if model != nil && (retryReview || selectionError == .stale) {
                     Button("Сверить список смен") { refreshing = true }
                 } else {
                     Button("Повторить загрузку") { pageID = UUID() }
@@ -312,6 +314,7 @@ private struct WorkspaceShiftList: View {
         defer { refreshing = false }
         guard let model else { return }
         let previous = selection
+        retryReview = false
         do {
             let fresh = try await model.reviewShifts(in: presentation, selection: previous)
             guard !Task.isCancelled, previous == selection else { return }
@@ -321,13 +324,17 @@ private struct WorkspaceShiftList: View {
             guard !Task.isCancelled else { return }
             let problem = WorkspaceProblem.explain(error)
             if problem == .stale { conflict = true }
-            else { selectionError = problem }
+            else {
+                retryReview = true
+                selectionError = problem
+            }
         }
     }
 
     private func option(_ row: WorkspaceShift, page: WorkspaceHistoryPage<WorkspaceShift>?) -> some View {
         let selected = review == nil && row.id == selection
         return Button {
+            retryReview = false
             do {
                 if let review, let model {
                     try model.acceptShift(row, page: page, review: review, in: presentation, selection: selection)

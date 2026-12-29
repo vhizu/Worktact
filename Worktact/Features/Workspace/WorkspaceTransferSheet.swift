@@ -3,6 +3,7 @@ import SwiftUI
 /// Transfer only the persisted form. Nothing is written until the user has
 /// verified the target and saved this sheet. The regular editor stays pinned.
 struct WorkspaceTransferSheet: View {
+    @Environment(\.locale) private var locale
     @State private var draft: WorkspaceFormTransfer
     @State private var picking: UUID?
     private let profileName: String
@@ -58,9 +59,11 @@ struct WorkspaceTransferSheet: View {
         Section {
             Text("Заполненные значения сохранятся. Пустые поля не заполняются автоматически.")
         }
+        let responseTitles = draft.target.current.schema.responseTitles(locale: locale)
         ForEach(draft.target.current.schema.fields) { field in
+            let title = responseTitles[field.id] ?? field.label
             Section {
-                Text(verbatim: field.label).font(Mono.action).accessibilityAddTraits(.isHeader)
+                Text(verbatim: title).font(Mono.action).accessibilityAddTraits(.isHeader)
                 if let original = draft.originals[field.id], original.label != field.label {
                     LabeledContent("Прежнее название") { Text(verbatim: original.label).foregroundStyle(Mono.muted) }
                 }
@@ -78,7 +81,7 @@ struct WorkspaceTransferSheet: View {
                     if !field.hint.isEmpty { Text(verbatim: field.hint).font(Mono.detail) }
                     FormValueControl(field: field, input: Binding(
                         get: { draft[field.id] }, set: { draft[field.id] = $0 }
-                    ), zone: zone, purpose: .entry, photos: photos, picking: $picking)
+                    ), zone: zone, purpose: .entry, photos: photos, picking: $picking, responseTitle: title)
                     if let issue = draft.issues[field.id], issue != .missing || draft[field.id] != .missing {
                         MonoNotice(.error, issue.message)
                     }
