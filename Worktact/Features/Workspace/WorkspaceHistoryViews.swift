@@ -149,7 +149,15 @@ struct WorkspaceShiftPicker: View {
     var original: UUID?
     var filterGeneration: Int?
     @State private var browsing = false
-    @State private var failed = false
+    @State private var selectionError: WorkspaceProblem?
+    @State private var pageID = UUID()
+    @State private var retryID = UUID()
+
+    private struct Lookup: Equatable {
+        let selection: UUID?
+        let generation: Int
+        let attempt: UUID
+    }
 
     private var snapshot: WorkspaceSnapshot { presentation.snapshot }
     private var generation: Int { filterGeneration ?? snapshot.generation }
@@ -198,7 +206,11 @@ struct WorkspaceShiftPicker: View {
         .accessibilityValue(selectedTitle)
         .accessibilityIdentifier(filtering ? "workspace.filters.shift" : "workspace.record.shift")
         if let history {
-            Button("Все смены", systemImage: "calendar") { browsing = true }
+            let request = Lookup(selection: selection, generation: generation, attempt: retryID)
+            Button("Все смены", systemImage: "calendar") {
+                selectionError = nil
+                browsing = true
+            }
                 .accessibilityIdentifier("workspace.history.shifts")
                 .sheet(isPresented: $browsing) {
                     NavigationStack {
@@ -214,9 +226,9 @@ struct WorkspaceShiftPicker: View {
                                     do {
                                         try presentation.select(row, from: page)
                                         selection = row.id
-                                        failed = false
+                                        selectionError = nil
                                         browsing = false
-                                    } catch { failed = true }
+                                    } catch { selectionError = WorkspaceProblem.explain(error) }
                                 } label: {
                                     HStack {
                                         Text(verbatim: row.title).fixedSize(horizontal: false, vertical: true)
@@ -230,6 +242,12 @@ struct WorkspaceShiftPicker: View {
                                 .accessibilityAddTraits(row.id == selection ? .isSelected : [])
                                 .accessibilityIdentifier("workspace.history.shift")
                             }
+                            .id(pageID)
+                        }
+                        .alert(selectionError?.message ?? "Не удалось загрузить рабочие записи.",
+                               isPresented: Binding(get: { selectionError != nil }, set: { if !$0 { selectionError = nil } })) {
+                            Button("Повторить загрузку") { pageID = UUID() }
+                            Button("Отмена", role: .cancel) {}
                         }
                         .navigationTitle("Все смены")
                         .navigationBarTitleDisplayMode(.inline)
@@ -241,18 +259,17 @@ struct WorkspaceShiftPicker: View {
                     }
                     .privacySensitive()
                 }
-                .task(id: selection) {
-                    guard let id = selection, !snapshot.shifts.contains(where: { $0.id == id }) else { return }
-                    do {
-                        let row = try await history.shiftChoice(snapshot.profile, generation: generation, id: id)
-                        try Task.checkCancellation()
-                        if selection == row.id { try presentation.loadMissingChoice(row, generation: generation) }
-                    } catch {
-                        if !Task.isCancelled { failed = true }
+                .task(id: request) {
+                    await presentation.resolveChoice(request.selection, generation: request.generation) { owner, version, id in
+                        try await history.shiftChoice(owner, generation: version, id: id)
                     }
                 }
+            if let selection, presentation.unavailableChoice == selection {
+                MonoWarning("Не удалось загрузить рабочие записи.")
+                Button("Повторить загрузку") { retryID = UUID() }
+                    .accessibilityIdentifier("workspace.history.retryShift")
+            }
         }
-        if failed { MonoWarning("Не удалось загрузить рабочие записи.") }
     }
 }
 

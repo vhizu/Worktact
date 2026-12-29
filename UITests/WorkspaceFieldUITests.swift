@@ -225,6 +225,7 @@ private struct FieldEditor {
             if clearFirst {
                 let clear = button("forms.clear." + owner)
                 reveal(clear, line: line)
+                XCTAssertEqual(clear.value as? String, name, "check-picker-owner", line: line)
                 XCTAssertGreaterThanOrEqual(clear.frame.height, 44, "check-target-height", line: line)
                 clear.tap()
                 XCTAssertTrue(cancel.waitForNonExistence(timeout: 8), line: line)

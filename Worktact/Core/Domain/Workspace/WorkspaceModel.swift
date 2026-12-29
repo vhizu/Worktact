@@ -25,6 +25,8 @@ protocol WorkspaceDraftReading: Sendable {
     nonisolated let id = UUID()
     private var base: WorkspaceSnapshot
     private var choiceGeneration: Int
+    private var lookup: UUID?
+    private(set) var unavailableChoice: UUID?
     private(set) var snapshot: WorkspaceSnapshot
     let initial: Date
     let editor: Editor
@@ -41,6 +43,7 @@ protocol WorkspaceDraftReading: Sendable {
         guard case .filters = editor, next.profile == base.profile, next.archived == base.archived,
               next.generation > choiceGeneration else { return }
         choiceGeneration = next.generation
+        clearLookup()
     }
 
     /// Only a deliberate selection on the refreshed filter page can replace
@@ -50,9 +53,7 @@ protocol WorkspaceDraftReading: Sendable {
             guard page.profile == base.profile, page.generation == choiceGeneration, page.rows.contains(row)
             else { throw JournalIssue.stale }
         }
-        if case .record(let prior, _, _) = editor, row.skipped, prior?.draft.shift != row.id {
-            throw JournalIssue.missingLink
-        }
+        try checkLink(row)
         // A reopened filter may still contain a pinned label from an older
         // generation even when this page is as new as the editor.
         let replacing: Bool
@@ -65,12 +66,47 @@ protocol WorkspaceDraftReading: Sendable {
         let next = try base.including(shift: row, replacingFilterChoice: replacing)
         if replacing && next.shifts.count == base.shifts.count { base = next }
         snapshot = next
+        clearLookup()
+    }
+
+    private func checkLink(_ row: WorkspaceShift) throws {
+        if case .record(let prior, _, _) = editor, row.skipped, prior?.draft.shift != row.id {
+            throw JournalIssue.missingLink
+        }
+    }
+
+    private func clearLookup() {
+        lookup = nil
+        unavailableChoice = nil
+    }
+
+    /// A late label read must never replace the row explicitly selected in
+    /// the history sheet, or display an error for a different selection.
+    func resolveChoice(_ id: UUID?, generation: Int,
+                       load: @MainActor (UUID, Int, UUID) async throws -> WorkspaceShift) async {
+        guard generation == choiceGeneration, !Task.isCancelled else { return }
+        clearLookup()
+        guard let id, !snapshot.shifts.contains(where: { $0.id == id }) else { return }
+        let requestID = UUID()
+        lookup = requestID
+        defer { if lookup == requestID { lookup = nil } }
+        do {
+            let row = try await load(snapshot.profile, generation, id)
+            guard lookup == requestID, !Task.isCancelled else { return }
+            guard row.id == id else { throw JournalIssue.missingLink }
+            try loadMissingChoice(row, generation: generation)
+        } catch {
+            guard lookup == requestID, !Task.isCancelled else { return }
+            unavailableChoice = id
+        }
     }
 
     func loadMissingChoice(_ row: WorkspaceShift, generation: Int) throws {
         guard generation == choiceGeneration else { throw JournalIssue.stale }
         guard !snapshot.shifts.contains(where: { $0.id == row.id }) else { return }
+        try checkLink(row)
         snapshot = try base.including(shift: row)
+        clearLookup()
     }
 
     /// Restrict a retry to the open editor and its original object. Never

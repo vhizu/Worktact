@@ -135,6 +135,7 @@ struct FormNumericDetails: View {
 
 struct FormClearAction: View {
     @Environment(\.colorScheme) private var scheme
+    let fieldName: Text
     let action: () -> Void
 
     var body: some View {
@@ -148,6 +149,7 @@ struct FormClearAction: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+        .accessibilityValue(fieldName)
     }
 }
 
@@ -191,7 +193,7 @@ struct FormValueControl: View {
             // Response forms place the number's clear action in the following
             // row so it cannot push the active field behind the keyboard.
             if input != .missing && !(isNumber && numberReader != nil) {
-                FormClearAction {
+                FormClearAction(fieldName: accessibleLabel) {
                     input = .missing
                     photoFailure = nil
                 }
@@ -353,7 +355,7 @@ private struct FormSelectionSheet: View {
                 // Clearing is a separate action and cannot select a choice.
                 if value != nil {
                     Section {
-                        FormClearAction {
+                        FormClearAction(fieldName: title) {
                             value = nil
                             dismiss()
                         }

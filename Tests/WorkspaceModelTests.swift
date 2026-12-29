@@ -159,6 +159,58 @@ struct WorkspaceModelTests {
         }
     }
 
+    @Test @MainActor func historyLookupFailureIsScopedAndRetryCannotChangeTheDraft() async throws {
+        let source = try snapshot(9)
+        let gateway = WorkspaceTestGateway(profile: profile)
+        let model = WorkspaceModel(snapshot: source, gateway: gateway, clock: clock)
+        model.open(.filters)
+        let sheet = try #require(model.sheet)
+        let row = WorkspaceShift(id: UUID(), profile: profile, title: "History", skipped: true)
+        await sheet.resolveChoice(row.id, generation: 9) { owner, generation, id in
+            #expect(owner == profile && generation == 9 && id == row.id)
+            throw JournalIssue.stale
+        }
+        #expect(sheet.unavailableChoice == row.id && sheet.snapshot == source)
+        await sheet.resolveChoice(nil, generation: 9) { _, _, _ in
+            Issue.record("An unlinked selection needs no read")
+            return row
+        }
+        #expect(sheet.unavailableChoice == nil)
+        for invalid in [WorkspaceShift(id: UUID(), profile: profile, title: "Other"),
+                        WorkspaceShift(id: row.id, profile: UUID(), title: "Other")] {
+            await sheet.resolveChoice(row.id, generation: 9) { _, _, _ in invalid }
+            #expect(sheet.unavailableChoice == row.id && sheet.snapshot == source)
+        }
+        await sheet.resolveChoice(row.id, generation: 9) { _, _, _ in row }
+        #expect(sheet.unavailableChoice == nil && sheet.snapshot.shifts.last == row)
+        let retry = WorkspaceShift(id: UUID(), profile: profile, title: "Later")
+        let before = sheet.snapshot
+        await sheet.resolveChoice(retry.id, generation: 9) { _, _, _ in
+            await sheet.resolveChoice(nil, generation: 9) { _, _, _ in row }
+            return retry
+        }
+        #expect(sheet.snapshot == before && sheet.unavailableChoice == nil)
+        await sheet.resolveChoice(retry.id, generation: 9) { _, _, _ in
+            try sheet.select(row)
+            throw JournalIssue.missingLink
+        }
+        #expect(sheet.snapshot == before && sheet.unavailableChoice == nil)
+        let next = try snapshot(10)
+        await sheet.resolveChoice(retry.id, generation: 9) { _, _, _ in
+            model.receive(next)
+            return retry
+        }
+        let stalePage = WorkspaceHistoryPage(profile: profile, generation: 9, rows: [retry], next: nil)
+        #expect(throws: JournalIssue.stale) { try sheet.select(retry, from: stalePage) }
+        #expect(sheet.snapshot == before && sheet.unavailableChoice == nil)
+        let page = WorkspaceHistoryPage(profile: profile, generation: 10, rows: [retry], next: nil)
+        try sheet.select(retry, from: page)
+        #expect(sheet.snapshot.shifts.last == retry && sheet.snapshot.generation == 9)
+        #expect(model.sheet === sheet && model.filters.shift == nil)
+        let writes = await gateway.writes
+        #expect(writes.isEmpty)
+    }
+
     @Test @MainActor func reselectingAChangedShiftRefreshesOnlyTheExplicitFilterChoice() async throws {
         let original = WorkspaceShift(id: UUID(), profile: profile, title: "08:00 – 17:00")
         let updated = WorkspaceShift(id: original.id, profile: profile, title: "08:00 – 18:00")

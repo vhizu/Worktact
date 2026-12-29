@@ -372,6 +372,16 @@ private final class WorkspaceJourney {
         reveal(precision, inspect: true)
         capture("wsPrecision")
         enter(batch, "B17")
+        // A VoiceOver user navigating by buttons needs to distinguish both
+        // actions even with hints disabled. Keep the invalid value intact.
+        for name in ["Batch", "Weight"] {
+            let clear = app.buttons.matching(NSPredicate(
+                format: "label == %@ AND value == %@", "Очистить значение", name
+            )).firstMatch
+            reveal(clear, towardTop: name == "Weight")
+            XCTAssertTrue(clear.isHittable)
+            XCTAssertEqual(clear.value as? String, name)
+        }
         // The extra digit must not be silently rounded, even when all
         // required fields have an answer.
         XCTAssertFalse(entrySave.isEnabled)

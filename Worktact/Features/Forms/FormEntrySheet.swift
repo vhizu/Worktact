@@ -164,10 +164,9 @@ private struct FormResponseRows: View {
                 }
                 .id(field.id)
                 if case .number = field.kind, draft[field.id] != .missing {
-                    FormClearAction {
+                    FormClearAction(fieldName: Text(verbatim: field.label)) {
                         input(field.id).wrappedValue = .missing
                     }
-                    .accessibilityHint(Text(verbatim: field.label))
                 }
             }
         }
