@@ -29,6 +29,7 @@ final class Session {
     private(set) var backupListUnavailable = false
     private(set) var refreshingCopies = false
     private var refreshRequested = false
+    private(set) var rejectedCopies = Set<UUID>()
     private(set) var successfulWrites = 0
 
     init(repository: any FoundationRepository & TrackingRepository & PayStorage & WorkspaceStorage & ModuleReminderStorage) {
@@ -292,7 +293,18 @@ final class Session {
                 backupListUnavailable = true
                 issue = true
             }
-            backupIssue = issue
+            if !backupListUnavailable {
+                // A valid digest alone cannot clear a failed full preview.
+                rejectedCopies.formIntersection(localCopies.map(\.id))
+                for copy in localCopies where rejectedCopies.contains(copy.id) {
+                    do {
+                        let bytes = try await repository.data(for: copy)
+                        _ = try await repository.report(bytes)
+                        rejectedCopies.remove(copy.id)
+                    } catch { issue = true }
+                }
+            }
+            backupIssue = issue || !rejectedCopies.isEmpty
         } while refreshRequested
     }
 
@@ -303,8 +315,13 @@ final class Session {
         do {
             let data = try await repository.data(for: local)
             let report = try await repository.report(data)
+            rejectedCopies.remove(local.id)
             incoming = IncomingSnapshot(data: data, report: report, revision: state.revision)
-        } catch { failure = "Не удалось проверить копию. Данные не изменены." }
+        } catch {
+            rejectedCopies.insert(local.id)
+            backupIssue = true
+            failure = "Не удалось проверить копию. Данные не изменены."
+        }
     }
 
     func restore(_ snapshot: IncomingSnapshot) async {

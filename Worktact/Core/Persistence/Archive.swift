@@ -116,6 +116,23 @@ struct SnapshotFiles: Sendable {
         return Stamp(id: copy.id, created: copy.created, modified: modified, size: size)
     }
 
+    // Read only the discriminator after strict decoding fails. A future
+    // envelope can have new fields that the current schema rejects before
+    // reaching its version check. Never use this permissive read for import.
+    private struct VersionTag: Decodable {
+        private enum Key: String, CodingKey { case format, version, schema }
+        let format: String?
+        let version: Int?
+        let schema: Int?
+
+        init(from decoder: Decoder) throws {
+            let keys = try decoder.container(keyedBy: Key.self)
+            format = try? keys.decode(String.self, forKey: .format)
+            version = try? keys.decode(Int.self, forKey: .version)
+            schema = try? keys.decode(Int.self, forKey: .schema)
+        }
+    }
+
     private func intact(_ current: Stamp, at path: URL) throws -> Bool {
         guard current.size <= ArchiveBuffer.maximumBytes else { throw StoreFailure.tooLarge }
         guard current.size > 0 else { return false }
@@ -132,6 +149,13 @@ struct SnapshotFiles: Sendable {
             _ = try WorkArchive(data: bytes)
             return true
         } catch StoreFailure.damaged, StoreFailure.invalid, is DecodingError {
+            if !bytes.starts(with: ArchiveFrames.marker), !bytes.starts(with: ArchiveFrames.extended) {
+                guard bytes.count <= FoundationArchive.maximumBytes else { throw StoreFailure.tooLarge }
+                if let tag = try? JSONDecoder().decode(VersionTag.self, from: bytes),
+                   tag.format != "Worktact" || tag.version != 1 || tag.schema != 1 {
+                    throw StoreFailure.unsupported
+                }
+            }
             return false
         }
     }

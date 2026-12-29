@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Копия не прошла проверку": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия не прошла проверку"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup verification failed"
+          }
+        }
+      }
+    },
     "Список копий недоступен. Повторите проверку.": {
       "extractionState": "manual",
       "localizations": {

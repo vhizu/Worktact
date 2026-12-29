@@ -53,9 +53,16 @@ struct BackupView: View {
                 }
                 ForEach(session.localCopies) { copy in
                     Button { Task { await session.inspect(copy) } } label: {
-                        MonoRow(title: copy.kind == .safety ? Text("Защитная копия") : Text("Автоматическая копия"),
-                                symbol: "clock.arrow.circlepath",
-                                detail: Text(copy.created, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits)))
+                        VStack(alignment: .leading, spacing: Mono.Space.small) {
+                            MonoRow(title: copy.kind == .safety ? Text("Защитная копия") : Text("Автоматическая копия"),
+                                    symbol: "clock.arrow.circlepath",
+                                    detail: Text(copy.created, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits)))
+                            if session.rejectedCopies.contains(copy.id) {
+                                Text("Копия не прошла проверку")
+                                    .font(Mono.detail)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                     }
                 }
             } header: {

@@ -168,6 +168,22 @@ struct StorageTests {
         #expect(throws: StoreFailure.unsupported) { try files.rotate(state, now: .now) }
         #expect(try Data(contentsOf: path) == future)
         #expect(Set(try files.list().map(\.id)) == Set(before.map(\.id)))
+        var extended = try #require(try JSONSerialization.jsonObject(with: valid) as? [String: Any])
+        extended["schemaExtension"] = "Sample"
+        for (version, schema) in [(2, 1), (1, 2), (2, 2)] {
+            extended["version"] = version
+            extended["schema"] = schema
+            let newer = try JSONSerialization.data(withJSONObject: extended)
+            try newer.write(to: path)
+            #expect(throws: StoreFailure.unsupported) { try files.rotate(state, now: .now) }
+            #expect(try Data(contentsOf: path) == newer)
+            #expect(Set(try files.list().map(\.id)) == Set(before.map(\.id)))
+        }
+        extended["version"] = "next"
+        let alternate = try JSONSerialization.data(withJSONObject: extended)
+        try alternate.write(to: path)
+        #expect(throws: StoreFailure.unsupported) { try files.rotate(state, now: .now) }
+        #expect(try Data(contentsOf: path) == alternate)
         let partial = Data(valid.prefix(7))
         try partial.write(to: path)
         let failed = SnapshotFiles(directory: root) { path in
@@ -211,6 +227,37 @@ struct StorageTests {
         await session.refreshCopies()
         #expect(!session.backupIssue && !session.backupListUnavailable)
         #expect(session.localCopies == [first] && !session.refreshingCopies)
+    }
+
+    @Test @MainActor func validChecksumCannotClearARejectedPreview() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        _ = try await store.open()
+        let state = try await store.commit(.save(WorkProfile(name: "Sample")), revision: 0)
+        let original = try await store.export()
+        var source = try WorkArchive(data: original)
+        let mismatched = try WorkArchive.encode(FoundationState()) { append in
+            while let record = try source.next() { try append(record) }
+        }
+        let directory = root.appending(path: "Snapshots")
+        let files = SnapshotFiles(directory: directory)
+        try files.protect(mismatched, kind: .automatic)
+        let copy = try #require(try files.list().first)
+        let session = Session(repository: store)
+        await session.load()
+        await session.inspect(copy)
+        #expect(session.incoming == nil && session.failure != nil && session.backupIssue)
+        await session.refreshCopies()
+        #expect(session.backupIssue && session.rejectedCopies.contains(copy.id))
+        #expect(try files.read(copy) == mismatched)
+        #expect(session.state == state)
+        let path = directory.appending(path: "Automatic-\(copy.id.uuidString).worktact")
+        try original.write(to: path)
+        await session.refreshCopies()
+        #expect(!session.backupIssue && session.rejectedCopies.isEmpty)
+        let ready = try #require(session.localCopies.first)
+        await session.inspect(ready)
+        #expect(session.incoming?.report.state == state)
     }
 
     @Test func cleanupRecognizesOnlyReservedStagingFiles() throws {
