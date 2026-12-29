@@ -15,7 +15,7 @@ diagnostics = set(re.findall(r"'(check-[a-z-]+)'", Path("scripts/test-progress.p
 assert "check-option-reachable" in diagnostics
 
 
-def exercise(bundle, result, nodes=None, group=None):
+def exercise(bundle, result, nodes=None, group=None, expected_tags=None):
     def reply(argv):
         return json.dumps(result if argv[4] == "summary" else {"testNodes": nodes or []}).encode()
 
@@ -31,6 +31,8 @@ def exercise(bundle, result, nodes=None, group=None):
         else:
             status = 0
     assert "untrusted-line" not in output.getvalue()
+    if expected_tags is not None:
+        assert re.findall(r"^Failure type: (check-[a-z-]+)$", output.getvalue(), re.M) == expected_tags
     if nodes and result.get("failedTests") == 2 and len(result.get("testFailures", [])) == 2:
         assert "Test failure: testWorkspaceWorkflow" in output.getvalue()
         assert "Assertion location: WorkspaceUITests.swift:12" in output.getvalue()
@@ -70,6 +72,13 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
     cases = (unit_nodes if before else []) + leaves
     valid = [dict(nodeType="Test Suite", children=list(reversed(cases)))]
     assert exercise(bundle, ok, valid) == 0
+    for diagnostic in ["check-report-dismiss", "check-report-dismissed", "check-resume", "check-resumed",
+                       "check-profile-ready", "check-keyboard-action", "check-ready-b", "check-work-active"]:
+        failure = dict(testName="testWorkspaceWorkflow", failureText="untrusted-line (" + diagnostic + ").")
+        failed = dict(result="Failed", passedTests=expected - 1, failedTests=1, skippedTests=0, testFailures=[failure])
+        assert exercise(bundle, failed, valid, expected_tags=[diagnostic]) == 1
+        failure["failureText"] = "untrusted-line prefix-" + diagnostic + " " + diagnostic + "-unknown"
+        assert exercise(bundle, failed, valid, expected_tags=[]) == 1
     grouped = [dict(nodeType="UI test bundle", children=leaves)]
     if before:
         grouped.append(dict(nodeType="Unit test bundle", children=unit_nodes))
@@ -212,6 +221,9 @@ with redirect_stdout(progress):
         b"untrusted-line/FinanceUITests.swift:48: error: check-row-snapshot check-reveal untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:49: error: check-switch-state check-reveal untrusted-line\n",
         b"untrusted-line/FinanceUITests.swift:50: error: check-option-reachable untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:51: error: check-report-dismissed\n",
+        b"untrusted-line/FinanceUITests.swift:52: error: check-report-dismiss\n",
+        b"untrusted-line/FinanceUITests.swift:53: error: check-report-dismiss-unknown\n",
         b"untrusted-line/WorkspaceUITests.swift:9999: error: Failed to tap untrusted-line\n",
         b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
         b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n",
@@ -264,6 +276,11 @@ assert progress.getvalue().splitlines() == [
     "UI diagnostic switch-state",
     "Issue FinanceUITests.swift:50",
     "UI diagnostic option-covered",
+    "Issue FinanceUITests.swift:51",
+    "UI diagnostic report-still-open",
+    "Issue FinanceUITests.swift:52",
+    "UI diagnostic report-dismiss",
+    "Issue FinanceUITests.swift:53",
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
     "UI testWorkspaceWorkflow passed"
 ]

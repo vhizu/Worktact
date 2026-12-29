@@ -103,8 +103,9 @@ def monitor(lines):
                 if int(digits) <= locations.get(filename, 0):
                     emit("Issue " + filename + ":" + digits)
                     if filename.endswith('UITests.swift'):
+                        markers = set(re.findall(r'(?<![\w-])check-[a-z-]+(?![\w-])', line))
                         for pattern, category in diagnostics:
-                            if pattern in line:
+                            if pattern in (markers if pattern.startswith('check-') else line):
                                 emit("UI diagnostic " + category)
                                 break
 

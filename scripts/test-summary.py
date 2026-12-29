@@ -112,6 +112,8 @@ for failure in result.get('testFailures', []):
     for filename, line in re.findall(r'([A-Za-z0-9_]+[.]swift):([1-9][0-9]{0,3})\b', text):
         if int(line) <= locations.get(filename, 0):
             print('Assertion location:', filename + ':' + line)
+    # A longer assertion marker must not also report its shorter prefix.
+    markers = set(re.findall(r'(?<![\w-])check-[a-z-]+(?![\w-])', text))
     for condition in ('XCTAssertTrue', 'XCTAssertEqual', 'XCTAssertFalse', 'XCTAssertGreaterThanOrEqual',
                       'Expectation failed', 'Failed to tap', 'not hittable', 'Timed out', 'Caught error',
                       'waiting for application to quiesce', 'loading snapshot', 'launching', 'terminating',
@@ -138,7 +140,7 @@ for failure in result.get('testFailures', []):
                       'check-report-menu', 'check-report-picker', 'check-report-dismissed', 'check-report-dismiss',
                       'check-trial-discard', 'check-trial-forms', 'check-trial-field',
                       'check-profile-ready', 'Failed to scroll', 'Failed to synthesize event', 'Failed to get matching snapshot'):
-        if condition in text:
+        if condition in (markers if condition.startswith('check-') else text):
             print('Failure type:', condition)
 trees = report('tests').get('testNodes', [])
 cases = list(inspect_cases(trees))
