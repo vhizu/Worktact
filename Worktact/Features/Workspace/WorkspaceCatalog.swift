@@ -149,12 +149,21 @@ struct WorkspaceAttachmentPicker: View {
     @State private var remove: UUID?
     @State private var failure: LocalizedStringKey?
 
+    private var removalTitle: LocalizedStringKey {
+        guard let remove, let index = files.firstIndex(of: remove) else {
+            return "Убрать фотографию из черновика?"
+        }
+        return "Убрать фотографию \(index + 1) из \(files.count)?"
+    }
+
     var body: some View {
         Section("Фотографии") {
-            ForEach(files, id: \.self) { id in
+            ForEach(Array(files.enumerated()), id: \.element) { index, id in
+                let position = index + 1
                 VStack(alignment: .leading, spacing: Mono.Space.small) {
-                    FormPhotoPreview(id: id, preview: adapter?.preview, thumbnail: adapter?.thumbnail, height: 240)
-                    Button("Убрать фотографию", systemImage: "minus.circle", role: .destructive) {
+                    FormPhotoPreview(id: id, preview: adapter?.preview, thumbnail: adapter?.thumbnail,
+                                     height: 240, context: Text("Фотография \(position) из \(files.count)"))
+                    Button("Убрать фотографию \(position) из \(files.count)", systemImage: "minus.circle", role: .destructive) {
                         remove = id
                     }
                     .buttonStyle(.borderless)
@@ -171,12 +180,14 @@ struct WorkspaceAttachmentPicker: View {
             }
             if let failure { MonoNotice(.error, failure) }
         }
-        .confirmationDialog("Убрать фотографию из черновика?", isPresented: Binding(
+        .confirmationDialog(removalTitle, isPresented: Binding(
             get: { remove != nil }, set: { if !$0 { remove = nil } }
         ), titleVisibility: .visible, presenting: remove) { id in
-            Button("Убрать фотографию", role: .destructive) {
-                files.removeAll { $0 == id }
-                adapter?.discard?([id])
+            if let index = files.firstIndex(of: id) {
+                Button("Убрать фотографию \(index + 1) из \(files.count)", role: .destructive) {
+                    files.removeAll { $0 == id }
+                    adapter?.discard?([id])
+                }
             }
             Button("Отмена", role: .cancel) {}
         } message: { _ in

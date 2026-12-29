@@ -263,9 +263,13 @@ private struct FieldEditor {
     }
 
     func photoButton() {
-        let action = button("Выбрать фотографию")
+        let action = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ AND label == %@", "forms.photo.choose.", "Выбрать фотографию — Image"
+        )).firstMatch
         reveal(action)
         XCTAssertTrue(action.isEnabled)
+        XCTAssertTrue(action.isHittable)
+        XCTAssertGreaterThanOrEqual(action.frame.height, 44)
         // Do not open a photo chooser or request access to camera or library.
     }
 

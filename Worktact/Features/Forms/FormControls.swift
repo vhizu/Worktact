@@ -40,6 +40,17 @@ struct FormPhotoPreview: View {
     let preview: (@MainActor (UUID) -> PhotoThumbnailState)?
     let thumbnail: (@MainActor (UUID) -> Image?)?
     let height: CGFloat
+    var context: Text? = nil
+
+    private var photoLabel: Text {
+        if let context { return Text("Прикреплённая фотография — \(context)") }
+        return Text("Прикреплённая фотография")
+    }
+
+    private var retryLabel: Text {
+        if let context { return Text("Повторить загрузку — \(context)") }
+        return Text("Повторить загрузку")
+    }
 
     private var state: PhotoThumbnailState {
         if let preview { return preview(id) }
@@ -54,7 +65,7 @@ struct FormPhotoPreview: View {
                 .accessibilityIdentifier("workspace.photo.loading")
         case .ready(let image):
             image.resizable().scaledToFit().frame(maxHeight: height)
-                .accessibilityLabel("Прикреплённая фотография")
+                .accessibilityLabel(photoLabel)
                 .accessibilityIdentifier("workspace.photo.ready")
                 .privacySensitive()
         case .unavailable(let retry):
@@ -64,6 +75,7 @@ struct FormPhotoPreview: View {
                 Button("Повторить загрузку", systemImage: "arrow.clockwise") { retry() }
                     .buttonStyle(.borderless)
                     .frame(minHeight: Mono.minimumTarget)
+                    .accessibilityLabel(retryLabel)
                     .accessibilityIdentifier("workspace.photo.retry")
             }
         }
@@ -300,9 +312,15 @@ struct FormValueControl: View {
         let issue: FormInputIssue?
     }
 
+    private var photoAction: Text {
+        if case .photo = input.selection { return Text("Заменить фотографию — \(accessibleLabel)") }
+        return Text("Выбрать фотографию — \(accessibleLabel)")
+    }
+
     @ViewBuilder private var photoControl: some View {
         if case .photo(let id) = input.selection {
-            FormPhotoPreview(id: id, preview: photos?.preview, thumbnail: photos?.thumbnail, height: 200)
+            FormPhotoPreview(id: id, preview: photos?.preview, thumbnail: photos?.thumbnail,
+                             height: 200, context: accessibleLabel)
         }
         if let photos {
             if picking == field.id {
@@ -311,10 +329,20 @@ struct FormValueControl: View {
                 Button {
                     pick(photos)
                 } label: {
-                    Label("Выбрать фотографию", systemImage: "photo.on.rectangle")
+                    Group {
+                        if case .photo = input.selection {
+                            Label("Заменить фотографию", systemImage: "photo.on.rectangle")
+                        } else {
+                            Label("Выбрать фотографию", systemImage: "photo.on.rectangle")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .frame(minHeight: Mono.minimumTarget)
+                .accessibilityLabel(photoAction)
+                .accessibilityIdentifier("forms.photo.choose.\(field.id)")
             }
         } else {
             MonoWarning("Выбор фотографий недоступен.")
