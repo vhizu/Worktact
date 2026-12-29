@@ -46,6 +46,14 @@ struct WorkspaceViewport {
         action.tap()
     }
 
+    /// The close button can end above the bottom of its navigation bar.
+    /// Measure only the presented sheet, never an editor behind that sheet.
+    func sheetContentTop(below button: XCUIElement) -> CGFloat {
+        let bar = app.navigationBars.containing(.button, identifier: button.identifier).firstMatch
+        let clearance = button.frame.maxY + 12
+        return bar.exists ? max(clearance, bar.frame.maxY + 2) : clearance
+    }
+
     func reveal(_ item: XCUIElement, up: Bool = false, inspect: Bool = false, centered: Bool = false,
                 fieldEditor: Bool = false, requireEnabled: Bool = false, sheetBar: XCUIElement? = nil,
                 file: StaticString = #filePath, line: UInt = #line) {
@@ -55,7 +63,7 @@ struct WorkspaceViewport {
         // consent row can be fully visible below the root tab bar's cutoff.
         if let sheetBar {
             visible(sheetBar, file: file, line: line)
-            let top = sheetBar.frame.maxY + 6
+            let top = sheetContentTop(below: sheetBar)
             let bottom = bounds.maxY - (bounds.height < 750 ? 8 : 36)
             viewport = CGRect(x: bounds.minX, y: top, width: bounds.width, height: bottom - top)
         }
@@ -155,7 +163,7 @@ struct WorkspaceViewport {
         let open = app.buttons["forms.template.preview"].firstMatch
         reveal(open, up: true, centered: true, fieldEditor: true, requireEnabled: true, file: file, line: line)
         let cancel = app.buttons["editor.cancel"].firstMatch
-        let top = max(bounds.minY + 100, cancel.exists ? cancel.frame.maxY + 12 : bounds.minY + 100)
+        let top = max(bounds.minY + 100, cancel.exists ? sheetContentTop(below: cancel) : bounds.minY + 100)
         let bottom = bounds.maxY - 40
         for _ in 0..<10 {
             let frame = open.frame

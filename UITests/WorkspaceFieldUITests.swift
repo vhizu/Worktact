@@ -308,7 +308,7 @@ private struct FieldEditor {
             XCTFail("check-reveal", line: line)
             return
         }
-        let top = toolbar.frame.maxY + 6
+        let top = viewport.sheetContentTop(below: toolbar)
         let bottom = screen.maxY - (screen.height < 750 ? 8 : 36)
         for attempt in 0...6 {
             let frames = items.compactMap { try? $0.snapshot().frame }.filter { !$0.isEmpty }
@@ -363,7 +363,7 @@ private struct FieldEditor {
         reveal(offset, inspect: true, line: line)
         let close = button(preview ? "forms.preview.close" : "forms.field.cancel")
         XCTAssertTrue(close.waitForExistence(timeout: 8), "check-offset-visible", line: line)
-        let top = max(screen.minY + 100, close.frame.maxY + 12)
+        let top = max(screen.minY + 100, viewport.sheetContentTop(below: close))
         let bottom = screen.maxY - 40
         for _ in 0..<8 {
             let frame = offset.frame
