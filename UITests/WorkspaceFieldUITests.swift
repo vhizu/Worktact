@@ -139,11 +139,19 @@ private struct FieldEditor {
         tap("forms.field.type")
         selectFieldKind(type, in: app)
         if required {
-            let toggle = app.switches["Обязательное поле"].firstMatch
+            let kind = button("forms.field.type")
+            viewport.waitForValue(type, in: kind)
+            XCTAssertEqual(kind.value as? String, type, "check-picker-owner")
+            let toggle = app.switches["forms.field.required"].firstMatch
             reveal(toggle, centered: true)
+            XCTAssertEqual(toggle.label, "Обязательное поле")
+            XCTAssertTrue(toggle.isEnabled && toggle.isHittable)
             XCTAssertEqual(toggle.value as? String, "0")
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-            XCTAssertEqual(toggle.value as? String, "1")
+            if name == "Day" { capture("wsDayBefore") }
+            toggle.tap()
+            viewport.waitForValue("1", in: toggle)
+            if name == "Day" { capture("wsDayRequired") }
+            XCTAssertEqual(toggle.value as? String, "1", "check-switch-state")
         }
     }
 

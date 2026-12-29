@@ -10,7 +10,8 @@ Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51
 - Check the full shift interval, title, inventory code and version contrast. Repeated field titles include their positions in the entry, preview and transfer screens. The stored labels and field IDs stay unchanged. Check VoiceOver with hints disabled and verify the clear actions against two identically named fields.
 - Through b7b3029, the local independent retest passed 44 review scenarios on five runs and 41 further interruption checks. Separate UI source review closed the reported selection error and field naming defects. Native review of both sizes and VoiceOver is still required.
 - On SE, run 68 captured the empty journal description and equipment result behind the tab bar. Require both inside the viewport. Check the object name before and after keyboard layout, plus mandatory and completion switches before and after activation. Run 68 reached the completion switch before the failure.
-- For Finance and Workspace require [all five groups](SIMULATOR_MATRIX.md) on one revision, 588 ordinary methods, all 24 UI tests and 173 images per size. Both gates remain open. The counts below describe earlier revisions.
+- In run 69 on Pro, the required switch for the date field did not report the expected state. Verify the selected field kind, the accessible switch label and its transition from off to on after one tap. Keep both images. The earlier flag and choice flow still failed on this revision.
+- For Finance and Workspace require [all five groups](SIMULATOR_MATRIX.md) on one revision, 588 ordinary methods, all 24 UI tests and 175 images per size. Both gates remain open. The counts below describe earlier revisions.
 
 ## Pay exports, effective dates and pending reminders
 

@@ -566,7 +566,9 @@ private final class WorkspaceJourney {
         type(name, into: title, evidence: number ? nil : "wsFieldEditorKeyboard")
         if number {
             chooseNumber()
-            toggle(app.switches["Обязательное поле"].firstMatch)
+            let required = app.switches["forms.field.required"].firstMatch
+            toggle(required)
+            XCTAssertEqual(required.label, "Обязательное поле")
         }
         if !number { capture("wsFieldReady") }
         command(fieldSave)
