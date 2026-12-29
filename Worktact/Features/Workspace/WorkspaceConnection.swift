@@ -129,9 +129,12 @@ struct WorkspaceSurface: View {
                 } else if snapshot?.archived == true {
                     connection = WorkspaceConnection(owner: owner, storage: storage, commit: commit)
                 }
-                failed = false
+                // Keep the retry action visible until storage and the
+                // active session agree on the same published revision.
+                let current = value.generation == request.generation
+                failed = !current
                 snapshot = value
-                if value.generation == request.generation { loaded = request }
+                loaded = current ? request : nil
             } catch {
                 if !Task.isCancelled {
                     failed = true
