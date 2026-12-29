@@ -113,6 +113,8 @@ struct PayHome: View {
             } else if failed {
                 Section {
                     MonoWarning("Не удалось открыть период. Выберите актуальные условия и повторите попытку.")
+                    Button("Повторить загрузку") { retry = UUID() }
+                        .accessibilityIdentifier("pay.period.retry")
                     Button("Вернуться к текущему периоду") { request = PayRequest(); retry = UUID() }
                 }
             } else {
@@ -166,7 +168,9 @@ struct PayHome: View {
             let page = try await read(query.profile.id, query.request)
             let next = try await PayScreen.prepare(page)
             guard !Task.isCancelled else { return }
-            guard page.profile == query.profile else { throw PayBook.Issue.stale }
+            guard page.profile == query.profile, page.revision.workRevision == query.generation,
+                  session.storeIdentity == query.store, Int64(session.state.revision) == query.generation
+            else { throw PayBook.Issue.stale }
             screen = next
             loadedQuery = query
         } catch {
