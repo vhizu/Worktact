@@ -2687,6 +2687,108 @@
         }
       }
     },
+    "Заработок за смену": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заработок за смену"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shift earnings"
+          }
+        }
+      }
+    },
+    "Оценка за отработанное оплачиваемое время до удержаний": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оценка за отработанное оплачиваемое время до удержаний"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated pay for paid time worked, before deductions"
+          }
+        }
+      }
+    },
+    "Остальные начисления учитываются за период.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остальные начисления учитываются за период."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other earnings are calculated for the pay period."
+          }
+        }
+      }
+    },
+    "Начисления относятся ко всему периоду. Отдельной суммы за смену нет.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начисления относятся ко всему периоду. Отдельной суммы за смену нет."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earnings apply to the whole pay period. There is no separate amount for this shift."
+          }
+        }
+      }
+    },
+    "Пока нет оплачиваемого времени.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока нет оплачиваемого времени."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No paid time yet."
+          }
+        }
+      }
+    },
+    "Недостаточно данных для оценки за смену.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недостаточно данных для оценки за смену."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough data to estimate shift earnings."
+          }
+        }
+      }
+    },
     "Заработок за период": {
       "extractionState": "manual",
       "localizations": {

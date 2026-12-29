@@ -6,25 +6,32 @@ struct TodayIncome: View {
     @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var scene
     let profile: WorkProfile
-    let running: Bool
-    @State private var screen: PayScreen?
+    let shift: UUID?
+    @State private var screen: PayToday?
     @State private var failed = false
 
     private struct Read: Equatable {
         let owner: UUID
         let generation: Int
         let active: Bool
-        let running: Bool
+        let shift: UUID?
     }
 
     var body: some View {
-        let request = Read(owner: profile.id, generation: session.state.revision, active: scene == .active, running: running)
+        let request = Read(owner: profile.id, generation: session.state.revision, active: scene == .active, shift: shift)
         MonoCard {
-            Label("Заработок за период", systemImage: "chart.bar").font(Mono.action)
-                .accessibilityIdentifier("today.income.title")
+            if shift != nil {
+                Label("Заработок за смену", systemImage: "clock").font(Mono.action)
+                    .accessibilityIdentifier("today.income.shift")
+            } else { periodTitle }
             Text(verbatim: profile.name).font(Mono.detail)
-            if let screen, screen.page.profile == profile,
+            if let screen, screen.page.profile == profile, screen.selection == shift,
                screen.page.revision.workRevision == Int64(request.generation) {
+                if let estimate = screen.shift {
+                    shiftValue(estimate)
+                    Divider()
+                    periodTitle
+                }
                 content(screen)
             } else if failed {
                 MonoWarning("Не удалось открыть период. Выберите актуальные условия и повторите попытку.")
@@ -36,8 +43,11 @@ struct TodayIncome: View {
             guard request.active else { screen = nil; return }
             repeat {
                 do {
-                    let page = try await session.modules.payPage(profile.id, request: PayRequest())
-                    let next = try await PayScreen.prepare(page)
+                    let storage = session.modules
+                    let page = try await storage.payPage(profile.id, request: PayRequest())
+                    let next = try await PayToday.prepare(page, shift: request.shift) { owner, query in
+                        try await storage.payPage(owner, request: query)
+                    }
                     try Task.checkCancellation()
                     screen = next
                     failed = false
@@ -46,7 +56,7 @@ struct TodayIncome: View {
                     screen = nil
                     failed = true
                 }
-                var delay: TimeInterval = request.running ? 15 : 60
+                var delay: TimeInterval = request.shift == nil ? 60 : 15
                 if let page = screen?.page, let span = page.window.period?.coverage.spans.first(where: { $0.contains(page.now) }) {
                     delay = min(delay, max(0.1, span.end.timeIntervalSinceNow))
                 }
@@ -56,7 +66,34 @@ struct TodayIncome: View {
         }
     }
 
-    @ViewBuilder private func content(_ screen: PayScreen) -> some View {
+    private var periodTitle: some View {
+        Label("Заработок за период", systemImage: "chart.bar").font(Mono.action)
+            .accessibilityIdentifier("today.income.title")
+    }
+
+    @ViewBuilder private func shiftValue(_ estimate: PayToday.Shift) -> some View {
+        switch estimate {
+        case .time(let amounts, let other):
+            ForEach(amounts, id: \.currency.code) { amount in
+                PayOperationAmount(money: amount).font(Mono.display)
+                    .accessibilityIdentifier("today.income.time." + amount.currency.code)
+            }
+            Text("Оценка за отработанное оплачиваемое время до удержаний").font(Mono.detail)
+            if other {
+                Text("Остальные начисления учитываются за период.").font(Mono.detail)
+            }
+        case .periodOnly:
+            Text("Начисления относятся ко всему периоду. Отдельной суммы за смену нет.")
+                .font(Mono.detail)
+                .accessibilityIdentifier("today.income.periodOnly")
+        case .noPaidTime:
+            Text("Пока нет оплачиваемого времени.").font(Mono.detail)
+        case .unavailable:
+            Text("Недостаточно данных для оценки за смену.").font(Mono.detail)
+        }
+    }
+
+    @ViewBuilder private func content(_ screen: PayToday) -> some View {
         if !screen.page.window.isCurrent(at: screen.page.now) || !screen.page.window.isCurrent(at: Date.now) {
             Text("Выберите расчётный период")
         } else if !screen.page.work.pendingBreaks.isEmpty {

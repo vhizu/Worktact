@@ -1058,6 +1058,13 @@ private final class FinanceFlow {
         }
         func visibleIncome(_ evidence: String) {
             tab("Сегодня")
+            let scope = item("today.income.periodOnly")
+            XCTAssertTrue(scope.waitForExistence(timeout: 15))
+            guard let explanation = reveal(scope, nearby: true) else { return }
+            XCTAssertTrue(explanation.text.contains("Отдельной суммы за смену нет."))
+            XCTAssertFalse(item("today.income.time.RUB").exists)
+            frameForEvidence(scope, includingPrevious: item("today.income.shift"), stayAboveTabs: true)
+            if evidence == "todayIncomeShown" { capture("todayShiftScope") }
             let amount = item("today.income.gross")
             XCTAssertTrue(amount.waitForExistence(timeout: 15))
             money("today.income.gross", "15")
@@ -1072,7 +1079,8 @@ private final class FinanceFlow {
             guard reveal(history, nearby: true) != nil else { return }
             frameForEvidence(history, stayAboveTabs: true)
             XCTAssertTrue(app.tabBars.buttons["Заработок"].firstMatch.exists)
-            for id in ["today.income.title", "today.income.gross", "today.income.net"] {
+            for id in ["today.income.title", "today.income.gross", "today.income.net", "today.income.shift",
+                       "today.income.periodOnly", "today.income.time.RUB"] {
                 XCTAssertFalse(item(id).exists, "check-private-card")
             }
             let currency = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "RUB", "₽")

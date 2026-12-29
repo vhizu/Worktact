@@ -214,7 +214,7 @@ struct ShiftDashboard: View {
         case .mascot:
             MonoCard { Label("Спокойного дня", systemImage: "sun.max") }
         case .income:
-            TodayIncome(profile: actual, running: info.selected != nil).id(actual.id)
+            TodayIncome(profile: actual, shift: info.selected?.id).id(actual.id)
         case .entries:
             TodayEntries(profile: actual, shift: info.selected?.id).id(actual.id)
         }
