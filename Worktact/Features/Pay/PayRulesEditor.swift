@@ -27,6 +27,8 @@ struct PayRulesEditor: View {
     @State private var draft: PayVersionDraft
     @State private var sample: PayCheckSample
     @State private var outcome: PayCheckOutcome?
+    @AccessibilityFocusState(for: .voiceOver) private var dateFocused: Bool
+    @State private var dateFocusRequested = false
     @State private var pending: PayDraftKind?
     @State private var confirmSwitch = false
     @State private var newBaseID: UUID?
@@ -374,7 +376,15 @@ struct PayRulesEditor: View {
             DatePicker("Начало действия", selection: $draft.effective)
                 .accessibilityIdentifier("pay.effective")
                 .id(Anchor.effective)
-                .onChange(of: draft.effective) { draft.confirmed = false }
+                .accessibilityFocused($dateFocused)
+                .task(id: dateFocusRequested) {
+                    guard dateFocusRequested else { return }
+                    // Wait for the anchor to mount even in a lazy Form.
+                    await Task.yield()
+                    guard !Task.isCancelled, dateFocusRequested else { return }
+                    dateFocusRequested = false
+                    if UIAccessibility.isVoiceOverRunning { dateFocused = true }
+                }
             Text("Прошлые начисления сохранятся. Для их пересмотра нужна отдельная историческая корректировка.")
             Text("При смене правил внутри интервала время разделяется в момент начала действия. Проверьте распределение фиксированных сумм и единиц за период.")
             if !draft.isFuture(.now) { MonoWarning(PayDraftIssue.effective.message) }
@@ -400,6 +410,7 @@ struct PayRulesEditor: View {
             let stamp = PayEntryDisplay.instant(draft.effective, zone: zone, locale: locale)
             Button {
                 dismissKeyboard()
+                dateFocusRequested = UIAccessibility.isVoiceOverRunning
                 scroll.scrollTo(Anchor.effective, anchor: .center)
             } label: {
                 VStack(alignment: .leading, spacing: Mono.Space.tight) {

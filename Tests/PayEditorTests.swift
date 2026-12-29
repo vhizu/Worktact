@@ -31,6 +31,35 @@ import Testing
         return draft
     }
 
+    @Test func changingTheEffectiveInstantRequiresFreshConsentEvenWithinOneRepeatedHour() throws {
+        let zone = "America/New_York"
+        let calendar = WorkCalendar(timeZone: try #require(TimeZone(identifier: zone)))
+        let day = try #require(LocalDay(year: 2024, month: 11, day: 3))
+        let oneThirty = try #require(WallTime(hour: 1, minute: 30))
+        let first = try calendar.resolve(oneThirty, on: day)
+        let second = try #require(first.secondOccurrence)
+        let now = first.date.addingTimeInterval(-7200)
+        var draft = PayVersionDraft(zone: zone, currencyCode: "USD", source: nil, now: now)
+        draft.bases = [row(.hourly, "10")]
+        draft.rounding = .nearestEven
+        draft.scale = 2
+        draft.effective = first.date
+        draft.confirmed = true
+        let accepted = try draft.version(forSaveAt: now)
+        draft.effective = first.date
+        #expect(draft.confirmed)
+        draft.effective = second
+        #expect(!draft.confirmed)
+        #expect(throws: PayDraftIssue.effective) { try draft.version(forSaveAt: now) }
+        let preview = try draft.version()
+        #expect(preview.effective == second && preview.rules == accepted.rules)
+        #expect(!draft.confirmed)
+        draft.effective = first.date
+        #expect(!draft.confirmed)
+        draft.confirmed = true
+        #expect(try draft.version(forSaveAt: now) == accepted)
+    }
+
     @Test func emptyDraftHasNoFinancialDefaults() throws {
         var draft = PayVersionDraft(zone: "UTC", currencyCode: nil, source: nil, now: start)
         #expect(draft.bases.isEmpty && draft.currency.isEmpty)

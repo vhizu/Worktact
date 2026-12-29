@@ -144,6 +144,9 @@ struct PayFutureTests {
         // error must not mask a second conflict in the next version.
         var late = draft
         late.effective = hour(22).addingTimeInterval(1800)
+        #expect(!late.confirmed && draft.confirmed)
+        #expect(throws: PayDraftIssue.effective) { try late.version(forSaveAt: f.now) }
+        late.confirmed = true
         let delayed = try late.version(forSaveAt: f.now)
         do {
             _ = try await PayFutureReview.adding(delayed, to: page, read: f.reader)

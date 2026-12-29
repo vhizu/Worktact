@@ -22,7 +22,12 @@ struct PayVersionDraft: Equatable, Sendable {
     var nightStart = ""
     var nightEnd = ""
     var specialDays: Set<LocalDay> = []
-    var effective: Date
+    // A date edit invalidates consent before the UI can request a save.
+    var effective: Date {
+        didSet {
+            if effective != oldValue { confirmed = false }
+        }
+    }
     var confirmed = false
 
     init(zone: String, currencyCode: String?, source: PayTimeline.Version?, now: Date,
