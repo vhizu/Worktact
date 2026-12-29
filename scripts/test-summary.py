@@ -115,7 +115,7 @@ for failure in result.get('testFailures', []):
     for condition in ('XCTAssertTrue', 'XCTAssertEqual', 'XCTAssertFalse', 'XCTAssertGreaterThanOrEqual',
                       'Expectation failed', 'Failed to tap', 'not hittable', 'Timed out', 'Caught error',
                       'waiting for application to quiesce', 'loading snapshot', 'launching', 'terminating',
-                      'check-target-height', 'check-target-width', 'check-switch-state',
+                      'check-private-card', 'check-target-height', 'check-target-width', 'check-switch-state',
                       'check-row-covered', 'check-row-missing', 'check-row-snapshot',
                       'check-reveal', 'check-terminated', 'check-foreground', 'check-create', 'check-profile',
                       'check-draft', 'check-resume', 'check-resumed', 'check-discard', 'check-dismissed', 'check-appearance',

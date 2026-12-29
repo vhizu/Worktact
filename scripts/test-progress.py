@@ -29,6 +29,7 @@ diagnostics = (
     ('check-row-covered', 'row-covered'),
     ('check-row-missing', 'row-missing'),
     ('check-row-snapshot', 'row-snapshot'),
+    ('check-private-card', 'income-visible'),
     ('check-switch-state', 'switch-state'),
     ('check-picker-owner', 'picker-owner'),
     ('check-picker-selected', 'picker-selection'),

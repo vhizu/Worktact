@@ -21,6 +21,7 @@ struct TodayIncome: View {
         let request = Read(owner: profile.id, generation: session.state.revision, active: scene == .active, running: running)
         MonoCard {
             Label("Заработок за период", systemImage: "chart.bar").font(Mono.action)
+                .accessibilityIdentifier("today.income.title")
             Text(verbatim: profile.name).font(Mono.detail)
             if let screen, screen.page.profile == profile,
                screen.page.revision.workRevision == Int64(request.generation) {
@@ -76,7 +77,8 @@ struct TodayIncome: View {
                 .accessibilityIdentifier("today.income.gross")
             Text("Оценка до удержаний").font(Mono.detail)
             if let net = value.actual.settlement.net {
-                PayAmountRow("Ожидается на руки", net)
+                PayReviewLine("Ожидается на руки") { PayOperationAmount(money: net) }
+                    .accessibilityIdentifier("today.income.net")
             } else {
                 Text("Недостаточно данных")
             }

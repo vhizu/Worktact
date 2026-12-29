@@ -34,6 +34,7 @@ SCREENS = {
         'financePeriod financeHourly financeReceipt financeSalary financeEffective financeRestored'
         ' financeRestoredActual financeRestoredForecast'
         ' financeHistory financeFutureReplacement financeFutureWithdrawal financeNewForecast'
+        ' todayIncomeShown todayIncomeHidden todayIncomePrivateRestart todayIncomeRestored'
         ' financeReceiptAmount financeInputsBefore financeInputsActual financeInputsAfter financeInputsNet financeInputsReset financeInputsConsent'
     ).split(),
     'rates': (

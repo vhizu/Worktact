@@ -2,6 +2,10 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Today privacy
+
+Keep Earnings enabled with the settled production example. On both sizes check 15 RUB gross and 13.5 RUB net, hide the card, reopen the same container, and restore the card. No amount or heading may remain on Today while hidden. The three payment events must be unchanged. Require 563 ordinary tests, 24 UI methods and 164 images per size in the [paired matrix](SIMULATOR_MATRIX.md).
+
 ## Full backup disclosure
 
 The database export includes pay and journal history and photo attachments even when a module is hidden. The previous description listed only Core data. Require the unencrypted-file warning, complete scope, explicit choice and cancellation before invoking the exporter. Verify both languages and both screen sizes. The [paired matrix](SIMULATOR_MATRIX.md) now requires 563 ordinary methods, 24 UI methods and 160 images per size.

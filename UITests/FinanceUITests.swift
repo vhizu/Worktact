@@ -73,6 +73,7 @@ final class FinanceProductionUITests: XCTestCase {
         ui.money("pay.total.forecastDeductions", "2.5")
         ui.money("pay.total.forecastNet", "22.5")
         ui.checkEvents(3)
+        ui.checkTodayPrivacy()
     }
 }
 
@@ -965,7 +966,7 @@ private final class FinanceFlow {
     }
 
     private func frameForEvidence(_ row: XCUIElement, includingPrevious previous: XCUIElement? = nil,
-                                  lastRow: Bool = false) {
+                                  lastRow: Bool = false, stayAboveTabs: Bool = false) {
         let bar = app.navigationBars.firstMatch
         let top = max(bounds.minY + 100, bar.exists ? bar.frame.maxY + 8 : bounds.minY + 100)
         for _ in 0..<12 {
@@ -977,15 +978,71 @@ private final class FinanceFlow {
                 if foundPrevious { rect = rect.union(prior) }
             }
             let y = (rect.midY - bounds.minY) / bounds.height
-            let clearOfBottom = rect.maxY <= bounds.maxY - (lastRow ? 10 : 100)
+            let limit = stayAboveTabs ? app.tabBars.firstMatch.frame.minY - 8 : bounds.maxY - (lastRow ? 10 : 100)
+            let clearOfBottom = rect.maxY <= limit
             if foundPrevious, !rect.isEmpty, rect.minY >= top, clearOfBottom,
-               lastRow || (0.32...0.60).contains(y), row.isHittable, previous?.isHittable != false { return }
+               lastRow || stayAboveTabs || (0.32...0.60).contains(y), row.isHittable, previous?.isHittable != false { return }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.52))
             let earlier = !foundPrevious || rect.minY < top || y < 0.32
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: earlier ? 0.66 : 0.38))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.15)
         }
         XCTFail("check-reveal")
+    }
+
+    func checkTodayPrivacy() {
+        func tab(_ name: String) {
+            let button = app.tabBars.buttons[name].firstMatch
+            XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 12))
+            button.tap()
+        }
+        func visibleIncome(_ evidence: String) {
+            tab("Сегодня")
+            let amount = item("today.income.gross")
+            XCTAssertTrue(amount.waitForExistence(timeout: 15))
+            money("today.income.gross", "15")
+            money("today.income.net", "13.5")
+            frameForEvidence(item("today.income.net"), includingPrevious: amount, stayAboveTabs: true)
+            capture(evidence)
+        }
+        func hiddenIncome(_ evidence: String) {
+            tab("Сегодня")
+            XCTAssertTrue(app.buttons["shift.break.start"].firstMatch.waitForExistence(timeout: 15), "check-work-active")
+            let history = item("work.history")
+            guard reveal(history, nearby: true) != nil else { return }
+            frameForEvidence(history, stayAboveTabs: true)
+            XCTAssertTrue(app.tabBars.buttons["Заработок"].firstMatch.exists)
+            for id in ["today.income.title", "today.income.gross", "today.income.net"] {
+                XCTAssertFalse(item(id).exists, "check-private-card")
+            }
+            let currency = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "RUB", "₽")
+            XCTAssertFalse(app.staticTexts.matching(currency).firstMatch.exists, "check-private-card")
+            capture(evidence)
+        }
+        func hide(_ value: Bool) {
+            tab("Ещё")
+            let key = "privacy.today.income"
+            let choice = app.switches[key].firstMatch
+            guard let current = reveal(choice, nearby: true) else { return }
+            XCTAssertEqual(current.value, value ? "0" : "1")
+            showFullRow(choice)
+            XCTAssertTrue(choice.isEnabled)
+            choice.tap()
+            XCTAssertTrue(until { choice.exists && choice.value as? String == (value ? "1" : "0") },
+                          "check-switch-state")
+        }
+        visibleIncome("todayIncomeShown")
+        hide(true)
+        hiddenIncome("todayIncomeHidden")
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "check-terminated")
+        app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "check-foreground")
+        hiddenIncome("todayIncomePrivateRestart")
+        hide(false)
+        visibleIncome("todayIncomeRestored")
+        tab("Заработок")
+        checkEvents(3)
     }
 
     func checkSettlement(forecast: String, up: Bool, line: UInt = #line) {
