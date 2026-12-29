@@ -20,6 +20,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'custom', 'split', 'apply', 'consent', 'upcoming', 'totals', 'projection', 'intervals',
            'payRules', 'payInput', 'template', 'field', 'typeInput', 'typeBase', 'monthDetail', 'cycleMonth',
            'wsPreviewControl', 'wsPreviewSheet', 'wsWeightTyped',
+           'backupWarningEN', 'backupWarningRU',
            'payUnavailableEN', 'payUnavailableRU', 'financeOrderGuidance', 'financePeriodGuidance',
            'financeNight', 'financeUnpaid', 'financeDiscard', 'financeFixed', 'financePiece', 'financeCombined',
            'financeDeduction', 'financeVersions', 'financeConflict', 'financeResolved', 'financePeriod',

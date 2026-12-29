@@ -13091,19 +13091,87 @@
         }
       }
     },
-    "В копии без шифрования хранятся профили, настройки, график, смены и перерывы. Сохраните её в надёжном месте вне приложения. При удалении приложения локальные копии могут исчезнуть.": {
+    "Экспортировать файл без шифрования?": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В копии без шифрования хранятся профили, настройки, график, смены и перерывы. Сохраните её в надёжном месте вне приложения. При удалении приложения локальные копии могут исчезнуть."
+            "value": "Экспортировать файл без шифрования?"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The unencrypted backup includes profiles, preferences, schedules, shifts and breaks. Keep it somewhere safe outside the app. Deleting the app can remove local backups."
+            "value": "Export an unencrypted file?"
+          }
+        }
+      }
+    },
+    "В файл войдут все профили, финансы, рабочие записи и фото, даже из отключённых разделов.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файл войдут все профили, финансы, рабочие записи и фото, даже из отключённых разделов."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file includes all profiles, finances, work records and photos, even from disabled modules."
+          }
+        }
+      }
+    },
+    "Выбрать место": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать место"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose location"
+          }
+        }
+      }
+    },
+    "Копия не зашифрована. В неё входят также настройки, график, смены и перерывы.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия не зашифрована. В неё входят также настройки, график, смены и перерывы."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The backup is not encrypted. It also includes settings, schedules, shifts and breaks."
+          }
+        }
+      }
+    },
+    "Сохраните копию в надёжном месте вне приложения. При удалении приложения локальные копии могут исчезнуть.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохраните копию в надёжном месте вне приложения. При удалении приложения локальные копии могут исчезнуть."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save a copy somewhere safe outside the app. Deleting the app can remove local backups."
           }
         }
       }

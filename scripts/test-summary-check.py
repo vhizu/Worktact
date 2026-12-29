@@ -147,7 +147,7 @@ def check_matrix():
     def fetch(path, raw=False):
         return data[path]
 
-    assert validate("sample", runs, fetch) == (units, ui, 158)
+    assert validate("sample", runs, fetch) == (units, ui, 160)
     for bad in [runs[1:], runs + runs[:1], runs[:-1] + runs[:1]]:
         try:
             validate("sample", bad, fetch)

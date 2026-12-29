@@ -26,7 +26,7 @@ SCREENS = {
         ' summary builder review calendar multiple targetA actionA numberedLiteral numberedChoice numberedRest numberedResumed'
         ' restTarget readyB afterB selected returnedA history'
         ' correction custom split apply consent upcoming'
-        ' payUnavailableEN payUnavailableRU'
+        ' payUnavailableEN payUnavailableRU backupWarningEN backupWarningRU'
         ' totals projection intervals payRules payInput template'
         ' field typeInput typeBase monthDetail cycleMonth'
     ).split(),

@@ -2,6 +2,10 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Full backup disclosure
+
+The database export includes pay and journal history and photo attachments even when a module is hidden. The previous description listed only Core data. Require the unencrypted-file warning, complete scope, explicit choice and cancellation before invoking the exporter. Verify both languages and both screen sizes. The [paired matrix](SIMULATOR_MATRIX.md) now requires 563 ordinary methods, 24 UI methods and 160 images per size.
+
 ## Follow-up to 9ffafa4
 
 [Run 62](https://github.com/vhizu/Worktact/actions/runs/52390985705) on 0a7e3b8 passed the 563 ordinary tests on Pro. All three UI tests failed. The target height problem also affected SE. The Pro order guidance was visibly truncated although its accessibility label was complete.

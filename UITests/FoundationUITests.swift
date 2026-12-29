@@ -582,6 +582,44 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    func testUnencryptedBackupWarnsBeforeChoosingADestination() {
+        continueAfterFailure = false
+        for english in [false, true] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString, "-Editors",
+                                   "-AppleLanguages", english ? "(en)" : "(ru)",
+                                   "-AppleLocale", english ? "en_US" : "ru_RU"]
+            app.launch()
+            let more = app.tabBars.buttons[english ? "More" : "Ещё"].firstMatch
+            XCTAssertTrue(more.waitForExistence(timeout: 20))
+            more.tap()
+            tapAction("settings.backup", in: app)
+            let export = app.buttons["backup.export"].firstMatch
+            XCTAssertTrue(export.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            export.tap()
+            let alert = app.alerts.firstMatch
+            XCTAssertTrue(alert.waitForExistence(timeout: 10))
+            let title = english ? "Export an unencrypted file?" : "Экспортировать файл без шифрования?"
+            let warning = english
+                ? "The file includes all profiles, finances, work records and photos, even from disabled modules."
+                : "В файл войдут все профили, финансы, рабочие записи и фото, даже из отключённых разделов."
+            XCTAssertTrue(alert.staticTexts[title].firstMatch.exists)
+            XCTAssertTrue(alert.staticTexts[warning].firstMatch.exists)
+            let location = alert.buttons[english ? "Choose location" : "Выбрать место"].firstMatch
+            let cancel = alert.buttons[english ? "Cancel" : "Отмена"].firstMatch
+            XCTAssertTrue(location.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertTrue(cancel.isHittable)
+            if english { capture(app, "backupWarningEN") }
+            else { capture(app, "backupWarningRU") }
+            cancel.tap()
+            XCTAssertTrue(alert.waitForNonExistence(timeout: 8))
+            XCTAssertTrue(export.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            app.terminate()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 15), "check-terminated")
+        }
+    }
+
+    @MainActor
     func testTemporaryEditorsAreIsolatedFromSavedRecords() {
         continueAfterFailure = false
         let app = XCUIApplication()

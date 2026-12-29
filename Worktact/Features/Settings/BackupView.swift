@@ -16,13 +16,28 @@ struct BackupDocument: FileDocument {
 
 struct BackupView: View {
     @Environment(Session.self) private var session
+    @State private var reviewingExport = false
+
     var body: some View {
         List {
             Section {
-                Button("Экспортировать копию") { Task { await session.prepareExport() } }
+                Button("Экспортировать копию") { reviewingExport = true }
+                    .accessibilityIdentifier("backup.export")
+                    .alert("Экспортировать файл без шифрования?", isPresented: $reviewingExport) {
+                        Button("Выбрать место") { Task { await session.prepareExport() } }
+                        Button("Отмена", role: .cancel) {}
+                    } message: {
+                        Text("В файл войдут все профили, финансы, рабочие записи и фото, даже из отключённых разделов.")
+                    }
                 Button("Восстановить копию") { session.importing = true }
             } footer: {
-                Text("В копии без шифрования хранятся профили, настройки, график, смены и перерывы. Сохраните её в надёжном месте вне приложения. При удалении приложения локальные копии могут исчезнуть.")
+                VStack(alignment: .leading, spacing: Mono.Space.small) {
+                    Text("В файл войдут все профили, финансы, рабочие записи и фото, даже из отключённых разделов.")
+                    Text("Копия не зашифрована. В неё входят также настройки, график, смены и перерывы.")
+                    Text("Сохраните копию в надёжном месте вне приложения. При удалении приложения локальные копии могут исчезнуть.")
+                }
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
             }
             Section {
                 if session.backupIssue {

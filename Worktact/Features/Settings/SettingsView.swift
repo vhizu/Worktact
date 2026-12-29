@@ -52,6 +52,7 @@ struct SettingsView: View {
                     .tint(session.state.preferences.accent.switchTint)
                 }
                 NavigationLink("Резервные копии") { BackupView() }
+                    .accessibilityIdentifier("settings.backup")
                 NavigationLink("Диагностика") { DiagnosticsView() }
             }
         }
