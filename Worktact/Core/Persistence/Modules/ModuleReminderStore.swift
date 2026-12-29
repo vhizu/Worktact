@@ -27,7 +27,9 @@ extension LocalRepository: ModuleReminderStorage {
             let state = try FoundationDatabase.read(db)
             guard state == input.state else { throw StoreFailure.stale }
             let tracking = input.snapshot
-            var replay = tracking
+            var shifts = tracking.shifts
+            let now = tracking.asOf.timeIntervalSinceReferenceDate
+            let second = now.rounded(.down)
             let options = tracking.policies.compactMapValues { $0.reminders.modules }
             var workspaces = [UUID: WorkspaceSnapshot]()
             var books = [UUID: PayBook]()
@@ -49,19 +51,36 @@ extension LocalRepository: ModuleReminderStorage {
                     books[id] = try PayLedger(db: db).reminderCalendars(id)
                 }
                 if modules.contains(.workspace), choice.tasks || choice.checklists {
-                    if let tap, let linked = try Self.reminderShift(tap, owner: id, db: db),
-                       !tracking.shifts.contains(where: { $0.id == linked.id }) {
-                        replay = TrackingSnapshot(policies: tracking.policies, shifts: tracking.shifts + [linked],
-                            periods: tracking.periods, conflicts: tracking.conflicts, reminders: tracking.reminders,
-                            asOf: tracking.asOf, refreshAt: tracking.refreshAt)
+                    var linked = Set(shifts.lazy.filter { $0.profile == id }.map(\.id))
+                    // Today's latest finished shift is insufficient when several
+                    // shifts finish between the same two system seconds. Scope
+                    // the extra read to this profile and the elapsed fraction.
+                    if second < now {
+                        let rows = try Row.fetchAll(db, sql: """
+                            SELECT * FROM actualShift INDEXED BY actual_by_end
+                            WHERE profile=? AND status='finished' AND finish>? AND finish<=?
+                            """, arguments: [id, second, now])
+                        for row in rows {
+                            try Task.checkCancellation()
+                            let key: UUID = try row.decode(forColumn: "id")
+                            if linked.insert(key).inserted {
+                                shifts.append(try ShiftDatabase.unpack(row, in: db))
+                            }
+                        }
                     }
-                    let linked = Set(replay.shifts.lazy.filter { $0.profile == id }.map(\.id))
+                    if let tap, let shift = try Self.reminderShift(tap, owner: id, db: db),
+                       linked.insert(shift.id).inserted {
+                        shifts.append(shift)
+                    }
                     workspaces[id] = try ledger.snapshot(
                         profile: profile, shifts: [], suggested: nil,
                         scope: .reminders(shifts: linked), published: state.revision)
                 }
             }
-            let batch = try ModuleReminders.project(state: state, tracking: tracking, workspaces: workspaces,
+            let replay = TrackingSnapshot(policies: tracking.policies, shifts: shifts, periods: tracking.periods,
+                                          conflicts: tracking.conflicts, reminders: tracking.reminders,
+                                          asOf: tracking.asOf, refreshAt: tracking.refreshAt)
+            let batch = try ModuleReminders.project(state: state, tracking: replay, workspaces: workspaces,
                 books: books, options: options, until: tracking.asOf.addingTimeInterval(35 * 86_400),
                 purpose: .scheduling, scheduledRun: scheduledRun)
             let route = try tap.flatMap {

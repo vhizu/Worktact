@@ -250,7 +250,9 @@ enum ModuleReminders {
         var retainThrough: Date?
 
         var requests: [ModuleReminderRequest] {
-            Self.nearest(pending, limit: limit) + Self.nearest(candidates, limit: limit)
+            // Every elapsed candidate needs an exact ID match in the OS
+            // inventory. Only the strictly future list consumes new slots.
+            Self.nearest(pending, limit: pending.count) + Self.nearest(candidates, limit: limit)
         }
 
         private static func nearest(_ values: [String: ModuleReminderRequest], limit: Int) -> [ModuleReminderRequest] {
@@ -267,7 +269,9 @@ enum ModuleReminders {
             }
             if let retainThrough, request.fire <= retainThrough {
                 guard request.tap.fire > retainThrough else { return }
-                Self.record(request, key: key, in: &pending, limit: limit)
+                // Two rules can target one action. Only the later rule may
+                // have been permitted when the device last scheduled it.
+                pending[request.id] = request
             } else {
                 Self.record(request, key: key, in: &candidates, limit: limit)
             }

@@ -8,6 +8,52 @@ struct ModuleReminderStoreTests {
         func now() -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
     }
 
+    @Test func matchingShiftEndsWithinOneSystemSecondKeepIndependentActions() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let owner = WorkProfile(name: "Example", zone: "UTC")
+        let template = try FormTemplate(profileID: owner.id, schema: .init(
+            title: "Example", fields: [.init(label: "Text", kind: .line)]))
+        let rule = WorkspaceReminder.Rule(id: UUID(), profile: owner.id, enabled: true,
+            destination: .form(template.id), timing: .beforeEnd(seconds: 0))
+        let initial = LocalRepository(root: root, clock: Fixed(seconds: 0.25))
+        _ = try await initial.open()
+        var state = try await initial.commit(.save(owner), revision: 0)
+        state = try await initial.commit(.configure(Preferences(modules: [.workspace])), revision: state.revision)
+        for change in [WorkspaceChange.form(previous: nil, value: template), .reminder(previous: nil, value: rule)] {
+            state = try await initial.saveWorkspace(change, owner: owner.id, generation: state.revision, staged: [:]).state
+        }
+        let ready = try await initial.refreshTracking()
+        let policy = try #require(ready.snapshot.policies[owner.id])
+        var reminders = policy.reminders
+        reminders.modules = .init(tasks: true)
+        _ = try await initial.perform(.init(policy: policy, operation: .settings(policy.breaks, reminders)),
+                                      revision: ready.state.revision)
+        var alerts = [ModuleReminderRequest]()
+        for (start, end) in [(0.25, 60.25), (1.5, 60.5)] {
+            let store = LocalRepository(root: root, clock: Fixed(seconds: start))
+            _ = try await store.open()
+            let current = try await store.refreshTracking()
+            let config = try #require(current.snapshot.policies[owner.id])
+            let operation = TrackingOperation.start(plan: nil, at: nil, until: Fixed(seconds: end).now())
+            let active = try await store.perform(.init(policy: config, operation: operation, conflictsAccepted: true),
+                                                 revision: current.state.revision)
+            alerts = try await store.reminderPlan(active, respondingTo: nil).batch.requests
+        }
+        let queued = try ModuleReminderDelta(tracking: [], modules: alerts, pending: [], allowed: true,
+                                             now: Fixed(seconds: 2).now())
+        let pending = queued.replace.map(\.pending)
+        #expect(pending.count == 2 && pending.allSatisfy { $0.fire == Fixed(seconds: 61).now() })
+        let now = Fixed(seconds: 60.875)
+        let store = LocalRepository(root: root, clock: now)
+        _ = try await store.open()
+        let current = try await store.refreshTracking()
+        let plan = try await store.reminderPlan(current, respondingTo: nil)
+        let delta = try ModuleReminderDelta(tracking: [], modules: plan.batch.requests, pending: pending,
+                                            allowed: true, now: now.now())
+        #expect(delta.remove.isEmpty && delta.replace.isEmpty)
+    }
+
     @Test func refreshDuringTheLastFractionOfASecondKeepsOnlyTheOriginalSystemTrigger() async throws {
         for end in [true, false] {
             let root = URL.temporaryDirectory.appending(path: UUID().uuidString)

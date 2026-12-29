@@ -104,6 +104,41 @@ struct ModuleReminderTests {
                                     options: enabled ? [owner: all] : [:])
     }
 
+    @Test func latePermissionRetainsTheExactQueuedRuleEvenWhenEarlierRulesHaveElapsed() throws {
+        let form = try form()
+        let active = try shift(at: clock(0.25), end: clock(180.75))
+        let target = WorkspaceReminder.Destination.form(form.id)
+        let earlier = (0..<65).map { _ in rule(target, .afterStart(seconds: 60)) }
+        let later = rule(target, .beforeEnd(seconds: 120))
+        for rules in [earlier + [later], [later] + earlier] {
+            let source = try snapshot(forms: [form], rules: rules)
+            func requests(_ seconds: Double) throws -> [ModuleReminderRequest] {
+                try ModuleReminders.project(state: state(), tracking: tracking(clock(seconds), [active]),
+                    workspaces: [owner: source], books: [:], options: [owner: all], until: clock(500),
+                    purpose: .scheduling).requests
+            }
+            let original = try requests(0.25)
+            let first = try ModuleReminderDelta(tracking: [], modules: original, pending: [], allowed: true, now: clock(0.25))
+            let early = try #require(first.replace.first?.pending)
+            let allowed = try requests(60.5)
+            let late = try ModuleReminderDelta(tracking: [], modules: allowed, pending: [], allowed: true, now: clock(60.5))
+            let queued = try #require(late.replace.first?.pending)
+            #expect(late.replace.count == 1 && early.id != queued.id)
+            #expect(queued.id.contains(later.id.uuidString) && queued.fire == clock(61))
+            for now in [60.75, 60.99] {
+                let fresh = try requests(now)
+                for plan in [allowed, fresh] {
+                    let delta = try ModuleReminderDelta(tracking: [], modules: plan, pending: [queued],
+                                                        allowed: true, now: clock(now))
+                    #expect(delta.remove.isEmpty && delta.replace.isEmpty)
+                    let both = try ModuleReminderDelta(tracking: [], modules: plan, pending: [queued, early],
+                                                       allowed: true, now: clock(now))
+                    #expect(both.remove == [queued.id] && both.replace.isEmpty)
+                }
+            }
+        }
+    }
+
     @Test func retainedRequestAndNewRuleForOneSecondShareOneDeliveryWithoutConsumingFutureSlots() throws {
         let template = try form()
         let target = WorkspaceReminder.Destination.form(template.id)
