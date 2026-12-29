@@ -229,6 +229,7 @@ struct FormValueControl: View {
                 HStack(alignment: .firstTextBaseline, spacing: Mono.Space.small) {
                     VStack(alignment: .leading, spacing: Mono.Space.tight) {
                         if case .flag = field.kind { Text("Значение").font(Mono.detail) }
+                        else if input.selection != nil { Text("Выбрано").font(Mono.detail) }
                         else { Text("Выберите вариант").font(Mono.detail) }
                         selectedValue.font(Mono.action)
                     }
@@ -244,6 +245,7 @@ struct FormValueControl: View {
             .buttonStyle(.plain)
             .accessibilityLabel(accessibleLabel)
             .accessibilityValue(selectedValue)
+            .accessibilityAddTraits(input.selection == nil ? [] : .isSelected)
             .accessibilityIdentifier("forms.selection.\(field.id)")
             .sheet(isPresented: $choosing) {
                 FormSelectionSheet(field: field, title: accessibleLabel, value: $input.selection)
@@ -316,17 +318,34 @@ private struct FormSelectionSheet: View {
                     .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                option(nil, label: Text("Не указано"), key: "none")
-                switch field.kind {
-                case .flag:
-                    option(.flag(true), label: Text("Да"), key: "yes")
-                    option(.flag(false), label: Text("Нет"), key: "no")
-                case .choice(let choices):
-                    ForEach(choices) { choice in
-                        option(.choice(choice.id), label: Text(verbatim: choice.label), key: choice.id.uuidString)
+                Section {
+                    switch field.kind {
+                    case .flag:
+                        option(.flag(true), label: Text("Да"), key: "yes")
+                        option(.flag(false), label: Text("Нет"), key: "no")
+                    case .choice(let choices):
+                        ForEach(choices) { choice in
+                            option(.choice(choice.id), label: Text(verbatim: choice.label), key: choice.id.uuidString)
+                        }
+                    default:
+                        EmptyView()
                     }
-                default:
-                    EmptyView()
+                }
+                // An arbitrary user label can match the localized placeholder.
+                // Clearing is a separate action and cannot select a choice.
+                if value != nil {
+                    Section {
+                        Button(role: .destructive) {
+                            value = nil
+                            dismiss()
+                        } label: {
+                            Label("Очистить значение", systemImage: "eraser")
+                                .lineLimit(nil)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(minHeight: Mono.minimumTarget)
+                        }
+                        .accessibilityIdentifier("forms.clear.\(field.id)")
+                    }
                 }
             }
             .navigationTitle("Значение")
@@ -340,7 +359,7 @@ private struct FormSelectionSheet: View {
         }
     }
 
-    private func option(_ next: FormValue?, label: Text, key: String) -> some View {
+    private func option(_ next: FormValue, label: Text, key: String) -> some View {
         Button {
             value = next
             dismiss()
