@@ -43,6 +43,15 @@ private enum PostingFocus: Hashable {
 }
 
 private struct PayPostingEditor: View {
+    private struct Removal {
+        let row: PayPostingDraft.Allocation
+        let position: Int
+        let detail: String
+    }
+
+    @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var scheme
+    @State private var removal: Removal?
     let mode: PayPostingDraft.Mode
     let scope: PayPostingScope
     let save: @MainActor (PayPostingDraft.Review) async -> LocalizedStringKey?
@@ -110,6 +119,21 @@ private struct PayPostingEditor: View {
         }
         .onChange(of: draft) { reviewed = nil }
         .onChange(of: conflict) { reviewed = nil }
+        .alert("Убрать часть выплаты?", isPresented: Binding(
+            get: { removal != nil }, set: { if !$0 { removal = nil } }
+        ), presenting: removal) { request in
+            Button("Убрать", role: .destructive) {
+                // A delayed confirmation must still refer to the same row and values.
+                let index = request.position - 1
+                guard draft.allocations.indices.contains(index),
+                      draft.allocations[index] == request.row else { return }
+                reviewed = nil
+                draft.allocations.remove(at: index)
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: { request in
+            Text("Часть \(request.position) — \(request.detail). Общая сумма выплаты не изменится.")
+        }
     }
 
     private var operation: some View {
@@ -148,21 +172,9 @@ private struct PayPostingEditor: View {
                 Text("Периодов пока нет. Сумма останется без распределения.")
             } else {
                 ForEach($draft.allocations) { $row in
-                    let id = row.id
-                    PayTargetPicker(selection: $row.period, periods: initialScope.periods)
-                    PayAmountField(title: "Сумма за период", text: $row.amount)
-                        .focused($focus, equals: .allocation(id))
-                        .id(PostingFocus.allocation(id))
-                    if let selected = row.period, draft.allocations.contains(where: {
-                        $0.id != id && $0.period == selected
-                    }) {
-                        MonoWarning(PayPostingIssue.duplicatedPeriod.message)
+                    if let index = draft.allocations.firstIndex(where: { $0.id == row.id }) {
+                        allocation($row, position: index + 1)
                     }
-                    Button("Убрать часть", role: .destructive) {
-                        draft.allocations.removeAll { $0.id == id }
-                    }
-                    .buttonStyle(.borderless)
-                    .frame(minHeight: Mono.minimumTarget)
                 }
                 if draft.allocations.count < initialScope.periods.count {
                     Button("Добавить период", systemImage: "plus") {
@@ -177,6 +189,55 @@ private struct PayPostingEditor: View {
         } footer: {
             Text("В остатке каждого периода учитывается только отнесённая к нему часть выплаты.")
         }
+    }
+
+    @ViewBuilder private func allocation(_ binding: Binding<PayPostingDraft.Allocation>, position: Int) -> some View {
+        let row = binding.wrappedValue
+        let split = draft.allocations.count > 1
+        let periodTitle: LocalizedStringKey = split ? "Период для части \(position)" : "Расчётный период"
+        let amountTitle: LocalizedStringKey = split ? "Сумма части \(position)" : "Сумма за период"
+        let detail = allocationDetail(row)
+        PayTargetPicker(selection: binding.period, periods: initialScope.periods, title: periodTitle)
+        PayAmountField(title: amountTitle, text: binding.amount, inputID: "posting.part." + row.id.uuidString)
+            .focused($focus, equals: .allocation(row.id))
+            .id(PostingFocus.allocation(row.id))
+        if let selected = row.period, draft.allocations.contains(where: {
+            $0.id != row.id && $0.period == selected
+        }) {
+            MonoWarning(PayPostingIssue.duplicatedPeriod.message)
+        }
+        Button(role: .destructive) {
+            focus = nil
+            removal = Removal(row: row, position: position, detail: detail)
+        } label: {
+            VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                Label("Убрать часть \(position)", systemImage: "trash")
+                    .foregroundStyle(Mono.Status.error.color(in: scheme))
+                Text(verbatim: detail)
+                    .font(Mono.detail)
+                    .foregroundStyle(Mono.muted)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(Text("Убрать часть \(position) — \(detail)"))
+        .accessibilityIdentifier("posting.part.remove." + row.id.uuidString)
+    }
+
+    private func allocationDetail(_ row: PayPostingDraft.Allocation) -> String {
+        let period = initialScope.periods.first { $0.id == row.period }?.title
+            ?? String(localized: "Период не выбран", locale: locale)
+        let amount: String
+        if let value = try? PayPostingDraft.positive(row.amount) {
+            amount = PayEntryDisplay.amount(PayMoney(amount: value, currency: initialScope.currency), locale: locale)
+        } else if row.amount.isEmpty {
+            amount = String(localized: "Сумма не указана", locale: locale)
+        } else {
+            amount = String(localized: "Проверьте сумму", locale: locale)
+        }
+        return period + " · " + amount
     }
 
     private func commit() async -> LocalizedStringKey? {
@@ -251,9 +312,10 @@ private struct PayAmountField: View {
 private struct PayTargetPicker: View {
     @Binding var selection: UUID?
     let periods: [PayPeriodOption]
+    var title: LocalizedStringKey = "Расчётный период"
 
     var body: some View {
-        Picker("Расчётный период", selection: $selection) {
+        Picker(title, selection: $selection) {
             Text("Выберите").tag(UUID?.none)
             ForEach(periods) { choice in
                 Text(verbatim: choice.title).tag(Optional(choice.id))

@@ -311,6 +311,7 @@ final class FinanceCalendarUITests: XCTestCase {
         ui.tap("receipt.allocate")
         ui.selectPeriod(anchored: anchor)
         ui.enter("125,5", label: "Сумма за период")
+        ui.cancelAllocationRemoval()
         ui.money("posting.unallocated", "0")
         XCTAssertFalse(ui.save.isEnabled)
         ui.turnOn("posting.confirm")
@@ -1114,6 +1115,30 @@ private final class FinanceFlow {
         visibleIncome("todayIncomeRestored")
         tab("Заработок")
         checkEvents(3)
+    }
+
+    func cancelAllocationRemoval() {
+        let prefix = "posting.part.remove."
+        let remove = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
+        guard let action = reveal(remove, nearby: true) else { return }
+        let owner = String(action.identifier.dropFirst(prefix.count))
+        XCTAssertNotNil(UUID(uuidString: owner))
+        XCTAssertTrue(action.text.contains("Убрать часть 1") && action.text.contains("125,5 RUB"))
+        XCTAssertFalse(action.text.contains("Период не выбран"))
+        XCTAssertGreaterThanOrEqual(action.frame.height, 44, "check-target-height")
+        remove.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 8))
+        let cancel = alert.buttons["Отмена"].firstMatch
+        XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertTrue(alert.buttons["Убрать"].isHittable)
+        capture("financeKeepAllocation")
+        cancel.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(item(action.identifier).waitForExistence(timeout: 8))
+        let field = input(matching: "identifier", key: "posting.part." + owner)
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "125,5")
     }
 
     func checkSettlement(forecast: String, up: Bool, line: UInt = #line) {

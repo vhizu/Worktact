@@ -31,7 +31,7 @@ SCREENS = {
         ' field typeInput typeBase monthDetail cycleMonth'
     ).split(),
     'settlement': (
-        'financePeriod financeHourly financeReceipt financeSalary financeEffective financeRestored'
+        'financePeriod financeHourly financeReceipt financeKeepAllocation financeSalary financeEffective financeRestored'
         ' financeRestoredActual financeRestoredForecast financeReviewEffective financeEditEffective'
         ' financeHistory financeFutureReplacement financeFutureWithdrawal financeNewForecast'
         ' todayShiftScope todayIncomeShown todayIncomeHidden todayIncomePrivateRestart todayIncomeRestored'
