@@ -158,10 +158,20 @@ private struct FormResponseRows: View {
                     FormValueControl(
                         field: field, input: input(field.id), zone: zone,
                         purpose: version == nil ? .preview : .entry, photos: photos, picking: $picking,
-                        issue: reviewed || draft[field.id] != .missing ? draft.issues[field.id] : nil
+                        issue: reviewed || draft[field.id] != .missing ? draft.issues[field.id] : nil,
+                        numberReader: reader
                     )
                 }
                 .id(field.id)
+                if case .number = field.kind, draft[field.id] != .missing {
+                    Button("Очистить значение", role: .destructive) {
+                        input(field.id).wrappedValue = .missing
+                    }
+                    .accessibilityHint(Text(verbatim: field.label))
+                    .font(Mono.detail)
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: Mono.minimumTarget)
+                }
             }
         }
         if draft.schema.fields.count > 3 { Section { reviewButton } }

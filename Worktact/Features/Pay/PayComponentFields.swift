@@ -25,6 +25,41 @@ private struct PayFocus: ViewModifier {
     }
 }
 
+/// The native editing surface itself occupies the whole outlined area.
+/// A minimum frame outside a vertical TextField only enlarges its wrapper.
+private struct ComponentNameField: View {
+    @Binding var name: String
+    let inputID: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Mono.Space.tight) {
+            Text("Название")
+                .font(Mono.detail)
+                .foregroundStyle(Mono.muted)
+                .accessibilityHidden(true)
+            Text(verbatim: name.isEmpty ? " " : name)
+                .font(.body)
+                .lineLimit(1...5)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .hidden()
+                .accessibilityHidden(true)
+                .overlay {
+                    TextEditor(text: $name)
+                        .font(.body)
+                        .scrollContentBackground(.hidden)
+                        .accessibilityLabel(Text("Название"))
+                        .accessibilityIdentifier(inputID)
+                }
+                .background(Mono.background, in: RoundedRectangle(cornerRadius: 6))
+                .overlay { MonoFieldBorder() }
+            if !name.hasPayLabel { MonoNotice(.error, PayDraftIssue.label.message) }
+        }
+    }
+}
+
 struct PayComponentFields: View {
     @Binding var row: PayComponentDraft
     let group: PayLine.Group
@@ -51,9 +86,8 @@ struct PayComponentFields: View {
                 .accessibilityIdentifier(prefix + row.id.uuidString)
         }
         if row.enabled {
-            MonoField("Название", text: $row.name, issue: row.name.hasPayLabel ? nil : PayDraftIssue.label.message,
-                      inputID: group == .base ? "pay.base.name" :
-                          group == .addition ? "pay.addition.name" : "pay.deduction.name")
+            ComponentNameField(name: $row.name, inputID: group == .base ? "pay.base.name" :
+                group == .addition ? "pay.addition.name" : "pay.deduction.name")
                 .modifier(PayFocus(scroll: scroll, anchor: Self.nameAnchor(row.id)))
             HStack(alignment: .firstTextBaseline) {
                 MonoField(row.kind.valueTitle, text: $row.amount,

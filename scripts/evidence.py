@@ -30,6 +30,8 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'financeFutureReplacement', 'financeFutureWithdrawal', 'financeNewForecast',
            'financeBasis', 'financeSetup', 'financeRounding', 'financeBreakChoice',
            'financeAddBreak', 'financeFixedRetained', 'financePieceSelected', 'financeTimeSelected', 'financeHoursSelected',
+           'financeReceiptAmount', 'financeInputsActual', 'financeInputsNet',
+           'financeAddDeduction', 'financeBreakUnpaid', 'wsRunBefore', 'wsRunChecked',
            'financeInputsBefore', 'financeInputsAfter', 'financeInputsReset', 'financeInputsConsent',
            'wsTemplates', 'wsTemplateName', 'wsFields',
            'wsStructure', 'wsTrial', 'wsEmpty', 'wsTyping', 'wsBinding', 'wsRevision', 'wsDone', 'wsOld',

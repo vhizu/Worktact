@@ -93,10 +93,13 @@ enum SimulatorScenarios {
         let currency = try PayCurrency("RUB")
         let price = try PayMoney(amount: PayNumber("5"), currency: currency)
         let line = try PayComponent<PayBase>(id: UUID(), formula: .piece(price, unit: "Q"))
+        // Distinct gross and net values expose swapped rows in the consent sheet.
+        let tax = try PayComponent<PayDeduction>(id: UUID(), formula: .percent(PayNumber("10"), of: .gross))
         let rules = try PayRules(currency: currency, rounding: .init(scale: 2, mode: .nearestEven),
-                                 overlap: .reject, bases: [line], additions: [], deductions: [])
+                                 overlap: .reject, bases: [line], additions: [], deductions: [tax])
         let version = PayTimeline.Version(id: UUID(), effective: page.now, rules: rules, zone: "UTC", night: nil,
-                                          specialDays: [], labels: [.init(component: line.id, text: "Sample Q")])
+                                          specialDays: [], labels: [.init(component: line.id, text: "Sample Q"),
+                                                                     .init(component: tax.id, text: "Sample tax")])
         let change = PayTimeline.Change(id: UUID(), recorded: page.now, retiring: nil, replacement: version, historicalReason: nil)
         let event = PayEvent(id: change.id, profile: profile, recorded: page.now, entry: .change(change))
         _ = try await repository.savePay(event, expected: page.revision)

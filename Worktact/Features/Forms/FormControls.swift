@@ -142,6 +142,8 @@ struct FormValueControl: View {
     let photos: FormPhotoAccess?
     @Binding var picking: UUID?
     var issue: FormInputIssue? = nil
+    var numberReader: ScrollViewProxy? = nil
+    @FocusState private var editingNumber: Bool
     @State private var photoFailure: LocalizedStringKey?
 
     private var accessibleLabel: Text {
@@ -167,7 +169,9 @@ struct FormValueControl: View {
         VStack(alignment: .leading, spacing: Mono.Space.small) {
             control
             if let issue, !isNumber { MonoNotice(.error, issue.message) }
-            if input != .missing {
+            // Response forms place the number's clear action in the following
+            // row so it cannot push the active field behind the keyboard.
+            if input != .missing && !(isNumber && numberReader != nil) {
                 Button("Очистить значение", role: .destructive) {
                     input = .missing
                     photoFailure = nil
@@ -191,13 +195,13 @@ struct FormValueControl: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(minHeight: Mono.minimumTarget)
                 .accessibilityLabel(accessibleLabel)
-            .accessibilityIdentifier("forms.input.\(field.id)")
+                .accessibilityIdentifier("forms.input.\(field.id)")
         case .paragraph:
             TextField("Введите текст", text: $input.text, axis: .vertical)
                 .lineLimit(3...12)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel(accessibleLabel)
-            .accessibilityIdentifier("forms.input.\(field.id)")
+                .accessibilityIdentifier("forms.input.\(field.id)")
         case .number(let rule):
             FormNumericDetails(rule: rule)
             // Keep the reason beside the focused value, above the keyboard.
@@ -209,7 +213,16 @@ struct FormValueControl: View {
                 .autocorrectionDisabled()
                 .frame(minHeight: Mono.minimumTarget)
                 .accessibilityLabel(accessibleLabel)
-            .accessibilityIdentifier("forms.input.\(field.id)")
+                .accessibilityIdentifier("forms.input.\(field.id)")
+                .focused($editingNumber)
+                .task(id: NumberLayout(focused: editingNumber, issue: issue)) { @MainActor in
+                    guard editingNumber, let numberReader else { return }
+                    // Wait for the keyboard and the Form cell to lay out. The
+                    // trigger excludes the clock, typed digits and other rows.
+                    do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                    guard editingNumber, !Task.isCancelled else { return }
+                    numberReader.scrollTo(field.id, anchor: .bottom)
+                }
         case .flag:
             Picker("Значение", selection: flag) {
                 Text("Не указано").tag(nil as Bool?)
@@ -238,6 +251,11 @@ struct FormValueControl: View {
         case .photo:
             photoControl
         }
+    }
+
+    private struct NumberLayout: Equatable {
+        let focused: Bool
+        let issue: FormInputIssue?
     }
 
     private var flag: Binding<Bool?> {

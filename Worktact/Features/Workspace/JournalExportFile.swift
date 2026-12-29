@@ -44,12 +44,13 @@ struct WorkspaceExport: ViewModifier {
             } message: {
                 Text("Сузьте период или выберите один шаблон в фильтрах. Если ошибка повторится, проверьте длину названий и число полей.")
             }
-            .confirmationDialog("Экспорт журнала", isPresented: Binding(
+            .alert("Экспорт журнала", isPresented: Binding(
                 get: { candidate != nil }, set: { if !$0 { candidate = nil } }
-            ), titleVisibility: .visible, presenting: candidate) { file in
+            ), presenting: candidate) { file in
                 Button("Сохранить CSV") { document = file }
                     .accessibilityIdentifier("workspace.export.ready")
                 Button("Отмена", role: .cancel) {}
+                    .accessibilityIdentifier("workspace.export.cancel")
             } message: { _ in
                 Text("Файл содержит найденные записи, значения полей и идентификаторы вложений. Фотографии в него не входят. Выберите надёжное место для хранения.")
             }

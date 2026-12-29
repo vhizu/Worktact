@@ -151,7 +151,7 @@ struct PayFuturePeriod: View {
         Text(title).font(Mono.action)
         PayAmountRow("Начислено до удержаний", earned.gross)
         PayAmountRow("Остаток к выплате", earned.balance)
-        PayAmountRow("Прогноз с учётом факта", forecast?.gross)
+        PayAmountRow("Прогноз до удержаний с учётом факта", forecast?.gross)
         PayAmountRow("Прогноз удержаний", forecast?.deductions)
         PayAmountRow("Прогноз на руки", forecast?.net)
     }

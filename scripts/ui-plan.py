@@ -34,21 +34,21 @@ SCREENS = {
         'financePeriod financeHourly financeReceipt financeSalary financeEffective financeRestored'
         ' financeRestoredActual financeRestoredForecast'
         ' financeHistory financeFutureReplacement financeFutureWithdrawal financeNewForecast'
-        ' financeInputsBefore financeInputsAfter financeInputsReset financeInputsConsent'
+        ' financeReceiptAmount financeInputsBefore financeInputsActual financeInputsAfter financeInputsNet financeInputsReset financeInputsConsent'
     ).split(),
     'rates': (
         'financeNight financeUnpaid financeDiscard financeFixed financePiece financeCombined'
         ' financeDeduction financeVersions financeConflict financeResolved financeBasis financeSetup'
         ' financeConflictNames financeConflictReason financeDeductionPaused'
         ' financeConflictConfirmed financeRuleBefore financeRulePaused financeRuleResumed'
-        ' financeOrderGuidance financePeriodGuidance'
+        ' financeAddDeduction financeBreakUnpaid financeOrderGuidance financePeriodGuidance'
         ' financeRounding financeBreakChoice financeAddBreak financeFixedRetained financePieceSelected financeTimeSelected financeHoursSelected'
     ).split(),
     'journal': (
         'wsTemplates wsTemplateName wsFields wsStructure wsTrial wsEmpty wsTyping'
         ' wsPreviewControl wsPreviewSheet wsWeightTyped'
         ' wsFieldEditorKeyboard wsFieldReady wsInvalidWeight wsPrecision'
-        ' wsBinding wsRevision wsDone wsOld wsFilter wsExport'
+        ' wsBinding wsRevision wsRunBefore wsRunChecked wsDone wsOld wsFilter wsExport'
         ' wsRepeat wsIncompatible wsToday wsSigned wsTransfer wsTransferred'
         ' wsItemTitle wsItemCode wsItemOptions wsItemIdentity wsItemResult'
     ).split(),

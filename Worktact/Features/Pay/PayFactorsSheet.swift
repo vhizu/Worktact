@@ -99,9 +99,15 @@ struct PayFactorsSheet: View {
         PayAmountRow("Начислено до удержаний", value.actual.settlement.gross)
             .accessibilityIdentifier("pay.inputs.\(id).gross")
         PayAmountRow("Удержано", value.actual.settlement.deductions)
+            .accessibilityIdentifier("pay.inputs.\(id).deductions")
         PayAmountRow("Ожидается на руки", value.actual.settlement.net)
-        PayAmountRow("Прогноз с учётом факта", value.combined?.settlement.gross)
+            .accessibilityIdentifier("pay.inputs.\(id).net")
+        PayAmountRow("Прогноз до удержаний с учётом факта", value.combined?.settlement.gross)
             .accessibilityIdentifier("pay.inputs.\(id).forecast")
+        PayAmountRow("Прогноз удержаний", value.combined?.settlement.deductions)
+            .accessibilityIdentifier("pay.inputs.\(id).forecastDeductions")
+        PayAmountRow("Прогноз на руки", value.combined?.settlement.net)
+            .accessibilityIdentifier("pay.inputs.\(id).forecastNet")
     }
 
     private func dismissKeyboard() {

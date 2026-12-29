@@ -130,16 +130,15 @@ private struct PayPostingEditor: View {
                 .pickerStyle(.navigationLink)
                 .accessibilityIdentifier("adjustment.direction")
             }
-            PayAmountField(title: "Сумма", text: $draft.amount)
+            PayAmountField(title: "Сумма", text: $draft.amount, inputID: "posting.amount")
                 .focused($focus, equals: .amount)
                 .id(PostingFocus.amount)
-                .accessibilityIdentifier("posting.amount")
             MonoField(isReceipt ? "Назначение выплаты" : "Основание корректировки", text: $draft.note,
                       issue: draft.note.isEmpty || draft.note.hasPayReason ? nil :
-                        (isReceipt ? PayPostingIssue.purpose.message : PayPostingIssue.reason.message))
+                        (isReceipt ? PayPostingIssue.purpose.message : PayPostingIssue.reason.message),
+                      inputID: "posting.note")
                 .focused($focus, equals: .note)
                 .id(PostingFocus.note)
-                .accessibilityIdentifier("posting.note")
         }
     }
 
@@ -240,10 +239,11 @@ private struct PostingTimeFields: View {
 private struct PayAmountField: View {
     let title: LocalizedStringKey
     @Binding var text: String
+    var inputID: String? = nil
 
     var body: some View {
         let valid = text.isEmpty || (try? PayPostingDraft.positive(text)) != nil
-        MonoField(title, text: $text, issue: valid ? nil : PayPostingIssue.amount.message)
+        MonoField(title, text: $text, issue: valid ? nil : PayPostingIssue.amount.message, inputID: inputID)
             .keyboardType(.decimalPad)
     }
 }

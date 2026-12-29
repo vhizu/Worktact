@@ -57,7 +57,15 @@ struct PayComponentList: View {
         }
         .onMove { rows.move(fromOffsets: $0, toOffset: $1) }
 
-        Button(action, systemImage: "plus") { adding = true }
+        Button { adding = true } label: {
+            Label {
+                Text(action).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "plus")
+            }
+            .labelStyle(MonoActionLabelStyle())
+        }
+            .accessibilityLabel(Text(action))
             .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
             .onChange(of: rows.map(\.id)) { previous, current in
                 if let expanded, current.count > previous.count, current.contains(expanded), !previous.contains(expanded) {

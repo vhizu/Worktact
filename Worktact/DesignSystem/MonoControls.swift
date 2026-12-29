@@ -82,6 +82,7 @@ struct MonoField: View {
             let field = TextField("", text: $text, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...5)
+                .overlay { MonoFieldBorder() }
                 .frame(minHeight: Mono.minimumTarget)
                 .accessibilityLabel(Text(label))
             if let inputID { field.accessibilityIdentifier(inputID) }
@@ -90,6 +91,17 @@ struct MonoField: View {
                 MonoNotice(.error, issue)
             }
         }
+    }
+}
+
+struct MonoFieldBorder: View {
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .strokeBorder(Mono.ink.opacity(contrast == .increased ? 0.9 : 0.58))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

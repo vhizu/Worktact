@@ -10983,6 +10983,23 @@
         }
       }
     },
+    "Прогноз до удержаний с учётом факта": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прогноз до удержаний с учётом факта"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forecast before deductions, including actuals"
+          }
+        }
+      }
+    },
     "Прогноз с учётом факта": {
       "extractionState": "manual",
       "localizations": {

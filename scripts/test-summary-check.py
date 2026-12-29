@@ -139,7 +139,7 @@ def check_matrix():
     def fetch(path, raw=False):
         return data[path]
 
-    assert validate("sample", runs, fetch) == (units, ui, 146)
+    assert validate("sample", runs, fetch) == (units, ui, 153)
     for bad in [runs[1:], runs + runs[:1], runs[:-1] + runs[:1]]:
         try:
             validate("sample", bad, fetch)
@@ -197,6 +197,12 @@ with redirect_stdout(progress):
         b"untrusted-line/WorkspaceFieldUITests.swift:41: error: XCTAssertTrue failed - check-offset-value untrusted-line\n",
         b"untrusted-line/WorkspaceFieldUITests.swift:42: error: XCTAssertTrue failed - check-offset-visible untrusted-line\n",
         b"untrusted-line/WorkspaceFieldUITests.swift:43: error: XCTAssertTrue failed - check-option-present untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:44: error: check-target-height check-reveal untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:45: error: check-target-width check-reveal untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:46: error: check-row-covered check-reveal untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:47: error: check-row-missing check-reveal untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:48: error: check-row-snapshot check-reveal untrusted-line\n",
+        b"untrusted-line/WorkspaceUITests.swift:49: error: check-switch-state check-reveal untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:9999: error: Failed to tap untrusted-line\n",
         b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
         b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n",
@@ -235,6 +241,18 @@ assert progress.getvalue().splitlines() == [
     "UI diagnostic clock-visibility",
     "Issue WorkspaceFieldUITests.swift:43",
     "UI diagnostic option-missing",
+    "Issue FinanceUITests.swift:44",
+    "UI diagnostic target-height",
+    "Issue FinanceUITests.swift:45",
+    "UI diagnostic target-width",
+    "Issue FinanceUITests.swift:46",
+    "UI diagnostic row-covered",
+    "Issue FinanceUITests.swift:47",
+    "UI diagnostic row-missing",
+    "Issue FinanceUITests.swift:48",
+    "UI diagnostic row-snapshot",
+    "Issue WorkspaceUITests.swift:49",
+    "UI diagnostic switch-state",
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
     "UI testWorkspaceWorkflow passed"
 ]

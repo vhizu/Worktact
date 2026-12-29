@@ -24,6 +24,12 @@ def emit(message):
 # Emit a source-defined category even when a runner timeout later prevents
 # the xcresult export. No runner-supplied descriptions or UI values.
 diagnostics = (
+    ('check-target-height', 'target-height'),
+    ('check-target-width', 'target-width'),
+    ('check-row-covered', 'row-covered'),
+    ('check-row-missing', 'row-missing'),
+    ('check-row-snapshot', 'row-snapshot'),
+    ('check-switch-state', 'switch-state'),
     ('check-picker-owner', 'picker-owner'),
     ('check-picker-selected', 'picker-selection'),
     ('check-offset-visible', 'clock-visibility'),

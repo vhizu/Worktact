@@ -45,10 +45,18 @@ final class FinanceProductionUITests: XCTestCase {
         ui.expectUnknown("pay.inputs.before.gross")
         ui.capture("financeInputsBefore")
         ui.expectUnknown("pay.inputs.before.forecast")
+        ui.expectUnknown("pay.inputs.before.forecastNet")
         ui.findLabel("После изменения")
         ui.money("pay.inputs.after.gross", "15")
+        ui.money("pay.inputs.after.deductions", "1.5")
+        ui.money("pay.inputs.after.net", "13.5")
+        ui.capture("financeInputsActual")
         ui.money("pay.inputs.after.forecast", "25")
+        ui.checkGrossCaption()
         ui.capture("financeInputsAfter")
+        ui.money("pay.inputs.after.forecastDeductions", "2.5")
+        ui.money("pay.inputs.after.forecastNet", "22.5")
+        ui.capture("financeInputsNet")
         XCTAssertFalse(ui.save.isEnabled)
         ui.turnOn("pay.inputs.confirm")
         XCTAssertTrue(ui.save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
@@ -62,6 +70,8 @@ final class FinanceProductionUITests: XCTestCase {
         try openPayHome(app, restarting: true)
         ui.money("pay.total.gross", "15")
         ui.money("pay.total.forecast", "25")
+        ui.money("pay.total.forecastDeductions", "2.5")
+        ui.money("pay.total.forecastNet", "22.5")
         ui.checkEvents(3)
     }
 }
@@ -294,6 +304,7 @@ final class FinanceCalendarUITests: XCTestCase {
 
         ui.open("pay.receipt")
         ui.enter("125,5", id: "posting.amount")
+        ui.capture("financeReceiptAmount")
         ui.enter("Advance", id: "posting.note")
         ui.tap("posting.now")
         ui.tap("receipt.allocate")
@@ -411,8 +422,12 @@ private final class FinanceFlow {
         var earlier = up
         var previous = [String]()
         var turned = false
+        var reason = "check-row-missing"
         for attempt in 0..<40 {
+            var knownY: CGFloat?
             if let row = Reading(element), !row.frame.isEmpty {
+                knownY = row.frame.midY
+                reason = "check-row-covered"
                 let y = row.frame.midY
                 if y >= bounds.minY + 86, y < bounds.maxY - 36, element.isHittable {
                     // Hittable can mean only the top edge cleared the floating tab bar.
@@ -422,6 +437,14 @@ private final class FinanceFlow {
                 }
                 earlier = y < bounds.midY
                 previous.removeAll()
+            } else if element.exists {
+                // During a transition a live row can temporarily lose its
+                // snapshot. Do not pan away from it on the first failed read.
+                reason = "check-row-snapshot"
+                if attempt.isMultiple(of: 2) {
+                    RunLoop.current.run(until: Date.now.addingTimeInterval(0.15))
+                    continue
+                }
             } else if !turned && (attempt == 20 || (attempt > 0 && attempt.isMultiple(of: 3))) {
                 let current = landmarks()
                 if attempt == 20 || (!current.isEmpty && current == previous) {
@@ -434,7 +457,16 @@ private final class FinanceFlow {
                     previous = current
                 }
             }
-            if nearby && attempt < 8 {
+            if let y = knownY {
+                // Move a clipped row towards the middle without skipping it
+                // or dragging past the opposite edge of a small screen.
+                let distance = min(bounds.height * 0.36, max(70, abs(y - bounds.midY) * 0.65))
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: earlier ? 0.32 : 0.68))
+                let end = start.withOffset(CGVector(dx: 0, dy: earlier ? distance : -distance))
+                start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.18)
+                continue
+            }
+            if (nearby && attempt < 8) || turned || bounds.width <= 375 {
                 // The first fields after a menu may be only one row outside
                 // the viewport. A full fling can skip this row on SE.
                 let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: earlier ? 0.34 : 0.63))
@@ -446,7 +478,7 @@ private final class FinanceFlow {
             start.press(forDuration: 0.05, thenDragTo: earlier ? bottom : top,
                         withVelocity: .fast, thenHoldForDuration: 0.2)
         }
-        XCTFail("check-reveal FinanceUITests.swift:\(line)", file: file, line: line)
+        XCTFail("\(reason) check-reveal FinanceUITests.swift:\(line)", file: file, line: line)
         return nil
     }
 
@@ -493,21 +525,24 @@ private final class FinanceFlow {
         select(label(option), line: line)
     }
 
-    private func showFullRow(_ control: XCUIElement) {
+    private func showFullRow(_ control: XCUIElement, evidence: String? = nil, line: UInt = #line) {
         let navigation = app.navigationBars.firstMatch
         let upper = navigation.exists ? max(bounds.minY + 86, navigation.frame.maxY) : bounds.minY + 104
         let lower = bounds.maxY - 30
         for _ in 0..<10 {
             let rect = control.frame
             if rect.minY >= upper, rect.maxY <= lower, control.isHittable {
-                XCTAssertGreaterThanOrEqual(rect.height, 44)
+                if let evidence { capture(evidence) }
+                XCTAssertGreaterThanOrEqual(rect.height, 44, "check-target-height", line: line)
+                XCTAssertGreaterThanOrEqual(rect.width, 44, "check-target-width", line: line)
                 return
             }
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: 0.52))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.23, dy: rect.minY < upper ? 0.65 : 0.39))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.15)
         }
-        XCTFail("check-reveal")
+        if let evidence { capture(evidence) }
+        XCTFail("check-reveal", line: line)
     }
 
     func verifySystem(_ system: String) {
@@ -521,8 +556,7 @@ private final class FinanceFlow {
         guard let row = reveal(field, nearby: true) else { return }
         XCTAssertTrue(row.enabled)
         XCTAssertTrue((row.value ?? "").isEmpty)
-        showFullRow(field)
-        capture(screen)
+        showFullRow(field, evidence: screen)
     }
 
     func checkMissingForecast(english: Bool) {
@@ -536,9 +570,18 @@ private final class FinanceFlow {
         else { capture("payUnavailableRU") }
     }
 
+    func checkGrossCaption() {
+        let gross = item("pay.inputs.after.forecast")
+        check(gross, up: true, line: #line) { $0.contains("Прогноз до удержаний с учётом факта") }
+        frameForEvidence(gross)
+    }
+
     func capturePayGuidance() {
         let order = label("Сначала складываются основные суммы, затем надбавки сверху вниз. После них применяются удержания в указанном порядке.")
         let calendar = label("Расчётный период и даты выплат задаются отдельно. Оплата перерыва берётся из его записи.")
+        let addTax = app.buttons["Добавить удержание"].firstMatch
+        guard reveal(addTax, nearby: true) != nil else { return }
+        showFullRow(addTax, evidence: "financeAddDeduction")
         guard reveal(order, nearby: true) != nil else { return }
         frameForEvidence(order)
         capture("financeOrderGuidance")
@@ -585,8 +628,7 @@ private final class FinanceFlow {
         let field = input(matching: "identifier", key: "pay.base.name")
         guard let current = reveal(field, nearby: true) else { return }
         XCTAssertEqual(current.value, name)
-        showFullRow(field)
-        capture("financeFixedRetained")
+        showFullRow(field, evidence: "financeFixedRetained")
         let amount = input(matching: "label", key: "Сумма")
         XCTAssertEqual(reveal(amount, nearby: true)?.value, "350")
         let unit = input(matching: "label", key: "Название единицы")
@@ -604,10 +646,11 @@ private final class FinanceFlow {
                                 "pay.sample.breakPaid", "Оплата перерыва", "Оплата перерыва,")
         let picker = app.buttons.matching(match).firstMatch
         check(picker, up: false, line: #line) { $0.contains("Выберите") }
-        capture("financeBreakChoice")
+        showFullRow(picker, evidence: "financeBreakChoice")
         press(picker)
         select(label("Не оплачивается"), line: #line)
         check(picker, up: false, line: #line) { $0.contains("Не оплачивается") }
+        showFullRow(picker, evidence: "financeBreakUnpaid")
     }
 
     func add(_ title: String, _ kind: String, line: UInt = #line) {
@@ -733,7 +776,9 @@ private final class FinanceFlow {
 
     private func type(_ text: String, matching property: String, key: String, up: Bool, line: UInt) {
         let field = input(matching: property, key: key)
-        if key == "pay.base.name" {
+        if key == "pay.base.name" || key.hasPrefix("posting.") {
+            // A sheet's toolbar can be hittable before its fields are materialized.
+            _ = field.waitForExistence(timeout: 3)
             guard let row = reveal(field, up: up, nearby: true, line: line) else { return }
             XCTAssertTrue(row.enabled, line: line)
             field.tap()
@@ -744,9 +789,12 @@ private final class FinanceFlow {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 12), "check-editor-keyboard", line: line)
         XCTAssertTrue(field.isHittable, "check-editor-focus", line: line)
         field.typeText(text)
+        WorkspaceViewport(app).waitForValue(text, in: field)
         if keyboard.exists {
             let done = WorkspaceViewport(app).keyboardDone(line: line)
-            if key == "pay.base.name" {
+            if key == "pay.base.name" || key.hasPrefix("posting.") {
+                XCTAssertTrue(until { field.frame.maxY <= min(done.frame.minY, keyboard.frame.minY) },
+                              "check-editor-clearance", line: line)
                 XCTAssertLessThanOrEqual(field.frame.maxY, done.frame.minY, line: line)
             }
             XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 8))

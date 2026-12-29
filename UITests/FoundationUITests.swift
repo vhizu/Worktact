@@ -89,12 +89,13 @@ final class FoundationUITests: XCTestCase {
         )).firstMatch
         if id != nil { reveal(field, in: app) }
         XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-editor-focus")
         field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 12), "check-editor-keyboard")
         if id != nil {
             // The editor moves the focused field when the keyboard appears.
             // Wait for its actual position before sending text to the control.
-            let keyboard = app.keyboards.firstMatch
-            XCTAssertTrue(keyboard.waitForExistence(timeout: 12), "check-editor-keyboard")
             let done = WorkspaceViewport(app).keyboardDone()
             let deadline = Date.now.addingTimeInterval(8)
             while field.frame.maxY > min(done.frame.minY, keyboard.frame.minY) && Date.now < deadline {
@@ -120,6 +121,8 @@ final class FoundationUITests: XCTestCase {
         create.tap()
         let field = openNameField(in: app)
         field.typeText("Draft")
+        WorkspaceViewport(app).waitForValue("Draft", in: field)
+        XCTAssertEqual(field.value as? String, "Draft")
         XCTAssertTrue(app.buttons["editor.save"].wait(for: \.isEnabled, toEqual: true, timeout: 8), "check-draft")
         tapAction("editor.cancel", in: app)
         let discard = app.buttons["Не сохранять"]

@@ -2,6 +2,14 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to 6a69d82
+
+The SE review of [41](https://github.com/vhizu/Worktact/actions/runs/52369722354), [56](https://github.com/vhizu/Worktact/actions/runs/52386101723) and [62](https://github.com/vhizu/Worktact/actions/runs/52390985705) found a clipped deduction action, an ambiguous gross forecast and two failures at the 44 pt height check. The posting amount also failed to appear in two tests. The [58](https://github.com/vhizu/Worktact/actions/runs/52388705266) keyboard covered Weight and part of the precision warning. The Pro export confirmation in [43](https://github.com/vhizu/Worktact/actions/runs/52371260267) lacked a visible cancel action.
+
+- UI-FIN-62. Verify the editable component name itself on both sizes. Check the full add action and unpaid break selection. Compare gross, deductions and net with 10% withheld on actual and projected production. Confirm the restored forecast. Repeat entry, allocation and confirmation of the receipt.
+- UI-WS-58. Scroll the numeric answer into view after a focus or validation change. Verify the warning and value above the keyboard, then recheck after correcting the extra digit. Check the required switch and completed state across restart. Cancel CSV export inside the alert and verify the filter and single matching row.
+- Require all 563 ordinary methods, all 23 UI methods and 153 screenshots per size in the [paired matrix](SIMULATOR_MATRIX.md). Do not combine results from different commits. Both modules still require independent native acceptance.
+
 ## Follow-up to 0a7e3b8
 
 [Run 44](https://github.com/vhizu/Worktact/actions/runs/52373074903) tested 10e517e on SE. Archive, date clearing, saving and time controls progressed. Both menu choices stopped in a shared assertion and the combined date and time test could not locate the offset. The failing states have no screenshots. The causes remain unconfirmed.

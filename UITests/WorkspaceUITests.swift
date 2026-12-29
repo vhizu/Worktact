@@ -620,7 +620,8 @@ private final class WorkspaceJourney {
         commitOuter()
         startRun()
         let item = app.switches["workspace.run.item"].firstMatch
-        toggle(item, towardTop: true)
+        toggle(item, towardTop: true, before: "wsRunBefore", after: "wsRunChecked")
+        XCTAssertTrue(button("workspace.run.complete").wait(for: \.isEnabled, toEqual: true, timeout: 8))
         tap(button("workspace.run.complete"))
         reveal(button("workspace.run.reopen"))
         XCTAssertFalse(item.isEnabled)
@@ -691,14 +692,23 @@ private final class WorkspaceJourney {
         XCTAssertEqual(rows.count, 1)
         capture("wsFilter")
         tap(button("workspace.export"), towardTop: true)
-        let prepared = button("workspace.export.ready", label: "Сохранить CSV")
+        let review = app.alerts.firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 10))
+        let prepared = review.buttons["Сохранить CSV"].firstMatch
+        let dismiss = review.buttons["Отмена"].firstMatch
         visible(prepared)
+        visible(dismiss)
         XCTAssertTrue(prepared.isEnabled)
         capture("wsExport")
         // Stop at the app's confirmation. Never open a system save or share destination.
-        command(button("Отмена"))
+        command(dismiss)
+        XCTAssertTrue(review.waitForNonExistence(timeout: 8))
         XCTAssertTrue(prepared.waitForNonExistence(timeout: 8))
         reveal(button("workspace.export"))
+        reveal(search, towardTop: true)
+        XCTAssertEqual(search.value as? String, "Q52")
+        reveal(row("Q52"))
+        XCTAssertEqual(rows.count, 1)
     }
 
     func repeatChecklist() {
@@ -811,11 +821,18 @@ private final class WorkspaceJourney {
         }
     }
 
-    private func toggle(_ item: XCUIElement, towardTop: Bool = false) {
-        reveal(item, towardTop: towardTop, centered: true)
-        XCTAssertEqual(item.value as? String, "0")
-        item.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertEqual(item.value as? String, "1")
+    private func toggle(_ item: XCUIElement, towardTop: Bool = false,
+                        before: String? = nil, after: String? = nil, line: UInt = #line) {
+        reveal(item, towardTop: towardTop, centered: true, line: line)
+        XCTAssertTrue(item.isEnabled && item.isHittable, line: line)
+        XCTAssertEqual(item.value as? String, "0", line: line)
+        if let before { capture(before) }
+        // In a multi-line row the trailing edge of the label is not
+        // necessarily the switch. Use its native accessibility activation.
+        item.tap()
+        viewport.waitForValue("1", in: item)
+        if let after { capture(after) }
+        XCTAssertEqual(item.value as? String, "1", "check-switch-state", line: line)
     }
 
     private func commitOuter() {

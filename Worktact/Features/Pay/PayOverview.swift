@@ -77,8 +77,10 @@ struct PayOverview: View {
             if let estimate = value.combined {
                 duration("Осталось по плану", estimate.milliseconds - value.actual.milliseconds)
                 PayAmountRow("Ещё до удержаний", value.remainingGross)
-                PayAmountRow("Прогноз с учётом факта", estimate.settlement.gross)
+                PayAmountRow("Прогноз до удержаний с учётом факта", estimate.settlement.gross)
                     .accessibilityIdentifier("pay.total.forecast")
+                PayAmountRow("Прогноз удержаний", estimate.settlement.deductions)
+                    .accessibilityIdentifier("pay.total.forecastDeductions")
                 PayAmountRow("Прогноз на руки", estimate.settlement.net)
                     .accessibilityIdentifier("pay.total.forecastNet")
                 if estimate.settlement.gross == nil {

@@ -109,7 +109,8 @@ private struct PayCorrectionPeriodView: View {
         PayAmountRow("Выплачено за период", sums.actual.paid)
         PayAmountRow("Остаток к выплате", sums.actual.balance)
         if let forecast = sums.forecast {
-            PayAmountRow("Прогноз с учётом факта", forecast.gross)
+            PayAmountRow("Прогноз до удержаний с учётом факта", forecast.gross)
+            PayAmountRow("Прогноз удержаний", forecast.deductions)
             PayAmountRow("Прогноз на руки", forecast.net)
         }
         if !sums.estimates.isEmpty {
