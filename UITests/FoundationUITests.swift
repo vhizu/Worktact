@@ -323,6 +323,13 @@ final class FoundationUITests: XCTestCase {
         showEntireAction(end)
         checkOwner(end, duplicate[0], excluding: duplicate[1])
         capture(app, "numberedRest")
+        let finish = reviewFinish(in: app, owner: duplicate[0], resting: true)
+        capture(app, "finishRest")
+        finish.cancel.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
+        showEntireAction(end)
+        checkOwner(end, duplicate[0], excluding: duplicate[1])
+        XCTAssertFalse(start.exists)
         relaunch(app)
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 25))
         XCTAssertEqual((0..<3).map { rows.element(boundBy: $0).label }, labels)
@@ -401,6 +408,31 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
+    private func reviewFinish(in app: XCUIApplication, owner: String, resting: Bool)
+        -> (confirm: XCUIElement, cancel: XCUIElement) {
+        tapAction("shift.finish", in: app)
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 8))
+        let title = resting ? "Завершить смену с открытым перерывом?" : "Завершить смену?"
+        XCTAssertTrue(alert.staticTexts[title].firstMatch.exists)
+        let message = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", owner)).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 8), "check-action-owner")
+        XCTAssertTrue(message.label.contains("Время окончания зафиксировано при нажатии кнопки."))
+        if resting { XCTAssertTrue(message.label.contains("Время окончания перерыва нужно будет указать вручную.")) }
+        let confirm = alert.buttons.matching(NSPredicate(
+            format: "identifier == %@ OR (label == %@ AND identifier != %@)",
+            "shift.confirm", "Завершить смену", "shift.finish")).firstMatch
+        let cancel = alert.buttons["Отмена"].firstMatch
+        for action in [confirm, cancel] {
+            XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            XCTAssertTrue(action.isEnabled)
+            XCTAssertTrue(app.frame.contains(action.frame))
+            XCTAssertGreaterThanOrEqual(action.frame.height, 44, "check-target-height")
+        }
+        return (confirm, cancel)
+    }
+
+    @MainActor
     func testManualWorkRestRestartAndEnd() {
         let app = syntheticProfile()
         XCTAssertFalse(app.tabBars.buttons["График"].exists)
@@ -414,13 +446,15 @@ final class FoundationUITests: XCTestCase {
         capture(app, "break")
         tapAction("shift.break.end", in: app)
         XCTAssertTrue(app.buttons["shift.break.start"].waitForExistence(timeout: 12))
-        tapAction("shift.finish", in: app)
-        let confirm = app.buttons.matching(NSPredicate(
-            format: "identifier == %@ OR (label == %@ AND identifier != %@)",
-            "shift.confirm", "Завершить смену", "shift.finish")).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        let first = reviewFinish(in: app, owner: "Sample", resting: false)
         capture(app, "finish")
-        confirm.tap()
+        first.cancel.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["shift.break.start"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["shift.summary"].exists)
+        let second = reviewFinish(in: app, owner: "Sample", resting: false)
+        capture(app, "finishAgain")
+        second.confirm.tap()
         XCTAssertTrue(app.buttons["shift.summary"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["shift.break.end"].exists)
         app.swipeDown()
