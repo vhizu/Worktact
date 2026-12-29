@@ -15,8 +15,13 @@ final class Session {
     var failure: LocalizedStringKey?
     var editor: WorkProfile?
     var importing = false
-    var exporting = false
-    var exportFile: BackupDocument?
+    private(set) var exportFile: BackupDocument?
+    // The system dismisses the exporter on cancellation without necessarily
+    // delivering a completion result. Tie the document to that presentation.
+    var exporting: Bool {
+        get { exportFile != nil }
+        set { if !newValue { exportFile = nil } }
+    }
     var incoming: IncomingSnapshot?
     private(set) var localCopies: [LocalSnapshot] = []
     private(set) var backupIssue = false
@@ -229,12 +234,11 @@ final class Session {
     }
 
     func prepareExport() async {
-        guard !busy else { return }
+        guard !busy, !exporting else { return }
         busy = true
         defer { busy = false }
         do {
             exportFile = try await BackupDocument(data: repository.export())
-            exporting = true
         } catch { failure = "Не удалось подготовить копию" }
     }
 

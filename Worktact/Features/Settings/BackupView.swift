@@ -68,8 +68,9 @@ struct BackupActions: ViewModifier {
         content
             .fileExporter(isPresented: $session.exporting, document: session.exportFile, contentType: .data,
                           defaultFilename: "Worktact.worktact") { result in
-                if case .failure = result { session.failure = "Не удалось записать копию" }
-                session.exportFile = nil
+                if case .failure(let error) = result, (error as? CocoaError)?.code != .userCancelled {
+                    session.failure = "Не удалось записать копию"
+                }
             }
             .fileImporter(isPresented: $session.importing, allowedContentTypes: [.data]) { result in
                 switch result {

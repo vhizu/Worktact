@@ -369,6 +369,36 @@ struct MigrationTests {
         }
     }
 
+    @Test @MainActor func dismissingBackupReleasesTheFullArchiveAndCannotReopenIt() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        _ = try await store.open()
+        let first = try await store.commit(.save(WorkProfile(name: "Synthetic A")), revision: 0)
+        let session = Session(repository: store)
+        await session.load()
+        await session.prepareExport()
+        #expect(session.exporting)
+        let original = try #require(session.exportFile)
+        let preview = try await store.preview(original.data)
+        #expect(preview == first)
+
+        let second = try await store.commit(.save(WorkProfile(name: "Synthetic B")), revision: first.revision)
+        await session.prepareExport()
+        #expect(session.exportFile?.data == original.data)
+        session.exporting = false
+        #expect(!session.exporting)
+        #expect(session.exportFile == nil)
+        session.exporting = true
+        #expect(!session.exporting)
+        await session.prepareExport()
+        let next = try #require(session.exportFile)
+        let refreshed = try await store.preview(next.data)
+        #expect(refreshed == second)
+        session.exporting = false
+        #expect(session.exportFile == nil)
+        #expect(session.failure == nil)
+    }
+
     @Test @MainActor func retryAfterTemporaryStorageErrorClearsAlert() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try Data().write(to: root)
