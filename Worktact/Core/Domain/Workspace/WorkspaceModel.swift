@@ -242,7 +242,20 @@ final class WorkspaceModel {
     private(set) var readFailure: WorkspaceProblem?
     var notice: WorkspaceProblem?
     var section = WorkspaceSection.journal
-    var sheet: WorkspaceSheet?
+    var sheet: WorkspaceSheet? {
+        didSet {
+            if sheet !== oldValue { invalidatePendingActions() }
+        }
+    }
+
+    /// A suspended operation cannot assume the user stayed in this profile
+    /// and editor just because both are visible again when it resumes.
+    private var actionScope = UUID()
+
+    private func invalidatePendingActions() {
+        actionScope = UUID()
+        shiftReviewID = nil
+    }
     var search = ""
     let clock: any WorkClock
     private let gateway: any WorkspaceGateway
@@ -343,6 +356,7 @@ final class WorkspaceModel {
         guard page.profile == snapshot.profile, run.version.profile == page.profile,
               page.generation == snapshot.generation, page.rows.contains(run)
         else { notice = .stale; return }
+        let scope = actionScope
         do {
             var linked: WorkspaceShift?
             switch run.source {
@@ -355,6 +369,7 @@ final class WorkspaceModel {
             default: break
             }
             try Task.checkCancellation()
+            guard actionScope == scope else { throw JournalIssue.stale }
             presentRun(run, from: page, linked: linked)
         } catch {
             if !Task.isCancelled && profileActive && sheet == nil { notice = WorkspaceProblem.explain(error) }
@@ -437,7 +452,7 @@ final class WorkspaceModel {
     func selecting(_ profile: UUID) {
         profileActive = profile == snapshot.profile
         if !profileActive {
-            shiftReviewID = nil
+            invalidatePendingActions()
             activeRead = nil
             reading = false
         }
@@ -491,6 +506,7 @@ final class WorkspaceModel {
     func apply(_ proposed: WorkspaceFilters, from editor: WorkspaceSheet, locale: Locale,
                loading: @MainActor (UUID, Int, UUID) async throws -> WorkspaceShift) async -> WorkspaceProblem? {
         let shown = editor.snapshot
+        let scope = actionScope
         let current = snapshot
         guard profileActive, current.profile == shown.profile else { return .missing }
         guard sheet === editor, case .filters = editor.editor, shown.archived == current.archived,
@@ -521,7 +537,7 @@ final class WorkspaceModel {
                 selected = fresh
             }
             try Task.checkCancellation()
-            guard profileActive, sheet === editor, snapshot.generation == current.generation
+            guard actionScope == scope, profileActive, sheet === editor, snapshot.generation == current.generation
             else { throw JournalIssue.stale }
             try replaceFilters(proposed, locale: locale, selected: selected)
             return nil
@@ -620,12 +636,13 @@ final class WorkspaceModel {
         defer { saving = false }
         do {
             let original = editor.snapshot
+            let approvalScope = actionScope
             let scope = try editor.reviewScope(for: change)
             try change.validate(in: original)
             let review = try await reader.reviewDraft(original.profile, launch: scope.launch, record: scope.record)
             try Task.checkCancellation()
             let fresh = review.snapshot
-            guard profileActive, sheet === editor, original == editor.snapshot,
+            guard approvalScope == actionScope, profileActive, sheet === editor, original == editor.snapshot,
                   fresh.generation >= snapshot.generation, fresh.generation > original.generation,
                   fresh.generation < Int.max else { throw JournalIssue.stale }
             try editor.check(change, against: review)

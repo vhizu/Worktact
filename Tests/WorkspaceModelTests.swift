@@ -399,7 +399,7 @@ struct WorkspaceModelTests {
 
     @Test @MainActor func oldShiftFiltersVerifyTheSelectedRowAtTheCurrentRevisionBeforeApplying() async throws {
         let old = WorkspaceShift(id: UUID(), profile: profile, title: "Historical", skipped: true)
-        for test in ["success", "renamed", "missing", "different", "switched", "dismissed", "refreshed"] {
+        for test in ["success", "renamed", "missing", "different", "switched", "returned", "dismissed", "refreshed"] {
             let model = try WorkspaceModel(snapshot: snapshot(12), gateway: WorkspaceTestGateway(profile: profile), clock: clock)
             model.open(.filters)
             let sheet = try #require(model.sheet)
@@ -415,6 +415,9 @@ struct WorkspaceModelTests {
                 case "missing": throw JournalIssue.missingLink
                 case "different": return WorkspaceShift(id: UUID(), profile: owner, title: old.title, skipped: true)
                 case "switched": model.selecting(UUID())
+                case "returned":
+                    model.selecting(UUID())
+                    model.selecting(profile)
                 case "dismissed": model.sheet = nil
                 case "refreshed": model.receive(try snapshot(14))
                 default: break
@@ -624,7 +627,7 @@ struct WorkspaceModelTests {
     }
 
     @Test @MainActor func reviewIsExclusiveAndCannotOutliveOwnerSheetOrObservedGeneration() async throws {
-        for interruption in ["owner", "sheet", "generation"] {
+        for interruption in ["owner", "owner-return", "sheet", "sheet-return", "generation"] {
             let original = try snapshot(1)
             let fresh = try snapshot(2)
             let gateway = try WorkspaceTestGateway(profile: profile, reply: snapshot(3),
@@ -643,13 +646,29 @@ struct WorkspaceModelTests {
             #expect(duplicate == .stale && model.saving)
             switch interruption {
             case "owner": model.selecting(UUID())
+            case "owner-return":
+                model.selecting(UUID())
+                model.selecting(profile)
             case "sheet": model.sheet = nil
+            case "sheet-return":
+                model.sheet = nil
+                model.sheet = editor
             default: model.receive(try snapshot(3))
             }
             await gateway.release()
             let outcome = await reviewing.value
             let writes = await gateway.writes
             #expect(outcome == .stale && writes.isEmpty && !model.saving)
+            if interruption == "owner-return" {
+                try #require(writes.isEmpty && model.profileActive && !model.saving)
+                try #require(model.sheet === editor && model.snapshot == fresh)
+                let deliberate = Task { @MainActor in await model.recheckAndSave(change, in: editor) }
+                await gateway.waitForRequest()
+                await gateway.release()
+                let success = await deliberate.value
+                let confirmed = await gateway.writes
+                #expect(success == nil && confirmed.count == 1 && model.snapshot.generation == 3)
+            }
         }
     }
 
@@ -739,7 +758,7 @@ struct WorkspaceModelTests {
         let template = try ChecklistTemplate(profile: profile, schema: .init(title: "List", items: [task], atShiftStart: true))
         let key = ChecklistKey(profile: profile, template: template.id, source: .shift(shift.id))
         let run = try template.start(key, at: clock.now(), basedOn: template.current.id, existing: nil)
-        for scenario in ["old", "foreign", "wrongID", "wrongOwner", "changed", "current", "alreadyLoaded"] {
+        for scenario in ["old", "foreign", "wrongID", "wrongOwner", "changed", "owner-return", "current", "alreadyLoaded"] {
             let owner = scenario == "foreign" ? UUID() : profile
             let page = WorkspaceHistoryPage(profile: owner, generation: scenario == "old" ? 3 : 4, rows: [run], next: nil)
             let original = try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt, generation: 4,
@@ -750,6 +769,10 @@ struct WorkspaceModelTests {
                 #expect(user == profile && generation == 4 && id == shift.id)
                 reads += 1
                 if scenario == "changed" { model.receive(try snapshot(5)) }
+                if scenario == "owner-return" {
+                    model.selecting(UUID())
+                    model.selecting(profile)
+                }
                 return WorkspaceShift(id: scenario == "wrongID" ? UUID() : id,
                                       profile: scenario == "wrongOwner" ? UUID() : user, title: shift.title)
             }
