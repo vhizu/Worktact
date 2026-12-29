@@ -47,9 +47,33 @@ struct SnapshotFiles: Sendable {
         directory.appending(path: "\(kind.rawValue)-\(id.uuidString).worktact")
     }
 
+    private func checkDirectory() throws {
+        let info = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard info.isDirectory == true, info.isSymbolicLink != true else { throw StoreFailure.damaged }
+    }
+
+    // Called only by the serialized repository between writes. A crash
+    // before rename leaves the live database and published copies intact.
+    private func discardStaging() throws {
+        let manager = FileManager.default
+        guard manager.fileExists(atPath: directory.path) else { return }
+        try checkDirectory()
+        let prefix = ".Worktact-", suffix = ".pending"
+        for name in try manager.contentsOfDirectory(atPath: directory.path) {
+            guard name.hasPrefix(prefix), name.hasSuffix(suffix),
+                  let id = UUID(uuidString: String(name.dropFirst(prefix.count).dropLast(suffix.count))),
+                  prefix + id.uuidString + suffix == name else { continue }
+            let file = directory.appending(path: name)
+            let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true else { continue }
+            try manager.removeItem(at: file)
+        }
+    }
+
     func list() throws -> [LocalSnapshot] {
         let manager = FileManager.default
         guard manager.fileExists(atPath: directory.path) else { return [] }
+        try checkDirectory()
         let keys: Set<URLResourceKey> = [.creationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
         let urls = try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))
         return try urls.compactMap { path -> LocalSnapshot? in
@@ -74,10 +98,50 @@ struct SnapshotFiles: Sendable {
         try rotate(revision: state.revision, now: now) { try FoundationArchive.encode(state) }
     }
 
-    func rotate(revision: Int, now: Date,
+    /// Only cache verification in this process. Never use this stamp for
+    /// import or to authorize pruning older generations.
+    struct Stamp: Equatable, Sendable {
+        let id: UUID
+        let created: Date
+        let modified: Date
+        let size: Int
+    }
+
+    private func stamp(_ copy: LocalSnapshot) throws -> Stamp {
+        let path = url(copy.kind, copy.id)
+        let info = try path.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey,
+                                                      .contentModificationDateKey, .fileSizeKey])
+        guard info.isRegularFile == true, info.isSymbolicLink != true,
+              let modified = info.contentModificationDate, let size = info.fileSize else { throw StoreFailure.damaged }
+        return Stamp(id: copy.id, created: copy.created, modified: modified, size: size)
+    }
+
+    private func intact(_ current: Stamp, at path: URL) throws -> Bool {
+        guard current.size <= ArchiveBuffer.maximumBytes else { throw StoreFailure.tooLarge }
+        guard current.size > 0 else { return false }
+        // I/O errors and unsupported versions must not authorize removal.
+        let bytes = try readBack(path)
+        guard bytes.count == current.size else { throw StoreFailure.damaged }
+        // An unknown framed version is not a malformed legacy JSON archive.
+        if bytes.starts(with: Data("Worktact\nformat=".utf8)),
+           bytes.count >= ArchiveFrames.marker.count,
+           !bytes.starts(with: ArchiveFrames.marker), !bytes.starts(with: ArchiveFrames.extended) {
+            throw StoreFailure.unsupported
+        }
+        do {
+            _ = try WorkArchive(data: bytes)
+            return true
+        } catch StoreFailure.damaged, StoreFailure.invalid, is DecodingError {
+            return false
+        }
+    }
+
+    @discardableResult
+    func rotate(revision: Int, now: Date, verified: Stamp? = nil,
                 validateForCleanup: (Data) throws -> Void = { _ = try FoundationArchive.decode($0) },
-                snapshot: () throws -> Data) throws {
-        guard revision > 0 else { return }
+                snapshot: () throws -> Data) throws -> Stamp? {
+        try discardStaging()
+        guard revision > 0 else { return nil }
         let history = try list()
         let expired: [LocalSnapshot]
         if let afterWrite = try Self.rotation(among: history, at: now) {
@@ -87,14 +151,30 @@ struct SnapshotFiles: Sendable {
             // The last write may have succeeded while pruning failed. Retry
             // without writing again, but first verify the newest retained copy.
             let automatic = history.filter { $0.kind == .automatic }
-            guard automatic.count > 7 else { return }
             let prior = Self.ordered(automatic, at: now)
+            if prior.count <= 7 {
+                // A date alone cannot establish that a daily copy is intact.
+                let latest = prior[0]
+                let current = try stamp(latest)
+                if current == verified { return current }
+                let path = url(latest.kind, latest.id)
+                if try intact(current, at: path) { return current }
+                try Task.checkCancellation()
+                let replacement = try snapshot()
+                try validateForCleanup(replacement)
+                try protect(replacement, kind: .automatic)
+                try Task.checkCancellation()
+                guard try stamp(latest) == current else { throw StoreFailure.stale }
+                try FileManager.default.removeItem(at: path)
+                return nil
+            }
             try validateForCleanup(read(prior[0]))
             expired = Array(prior.dropFirst(7))
         }
         for item in expired {
             try FileManager.default.removeItem(at: url(item.kind, item.id))
         }
+        return nil
     }
 
     /// nil means no write is due. Only delete the returned files after a
@@ -134,11 +214,12 @@ struct SnapshotFiles: Sendable {
     func protect(_ data: Data, kind: LocalSnapshot.Kind = .safety) throws {
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        try discardStaging()
         // Only a verified file may become visible to list() or delay rotation.
         // Keep the protected staging file on the same volume for the rename.
         let id = UUID()
-        let pending = directory.appending(path: ".\(id.uuidString).pending")
-        try data.write(to: pending, options: [.atomic, .completeFileProtection])
+        let pending = directory.appending(path: ".Worktact-\(id.uuidString).pending")
+        try data.write(to: pending, options: [.withoutOverwriting, .completeFileProtection])
         do {
             guard try readBack(pending) == data else { throw StoreFailure.damaged }
             try manager.moveItem(at: pending, to: url(kind, id))

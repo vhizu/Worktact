@@ -26,6 +26,9 @@ final class Session {
     var incoming: IncomingSnapshot?
     private(set) var localCopies: [LocalSnapshot] = []
     private(set) var backupIssue = false
+    private(set) var backupListUnavailable = false
+    private(set) var refreshingCopies = false
+    private var refreshRequested = false
     private(set) var successfulWrites = 0
 
     init(repository: any FoundationRepository & TrackingRepository & PayStorage & WorkspaceStorage & ModuleReminderStorage) {
@@ -271,12 +274,26 @@ final class Session {
 
     func refreshCopies() async {
         guard loaded else { return }
-        do {
-            try await repository.maintainBackups()
-            backupIssue = false
-        } catch { backupIssue = true }
-        do { localCopies = try await repository.snapshots() }
-        catch { backupIssue = true }
+        // A restore can finish while the previous listing is suspended.
+        // Coalesce concurrent requests but still observe the final state.
+        guard !refreshingCopies else { refreshRequested = true; return }
+        refreshingCopies = true
+        defer { refreshingCopies = false }
+        repeat {
+            refreshRequested = false
+            var issue = false
+            do { try await repository.maintainBackups() }
+            catch { issue = true }
+            do {
+                localCopies = try await repository.snapshots()
+                backupListUnavailable = false
+            } catch {
+                localCopies = []
+                backupListUnavailable = true
+                issue = true
+            }
+            backupIssue = issue
+        } while refreshRequested
     }
 
     func inspect(_ local: LocalSnapshot) async {

@@ -106,6 +106,135 @@ struct StorageTests {
         #expect(after == original)
     }
 
+    @Test func damagedRecentCopyIsReplacedByCurrentDataWithoutWaitingADay() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let initial = LocalRepository(root: root)
+        _ = try await initial.open()
+        var state = try await initial.commit(.save(WorkProfile(name: "Sample A")), revision: 0)
+        let directory = root.appending(path: "Snapshots")
+        let files = SnapshotFiles(directory: directory)
+        let manual = directory.appending(path: "Manual.worktact")
+        let origin = try await initial.export()
+        try files.protect(origin)
+        try origin.write(to: manual)
+        try await initial.maintainBackups()
+        let safety = try #require(try files.list().first { $0.kind == .safety })
+        for size in [0, 7, -1] {
+            let previous = try #require(try files.list().first { $0.kind == .automatic })
+            let path = directory.appending(path: "Automatic-\(previous.id.uuidString).worktact")
+            var data = try Data(contentsOf: path)
+            if size < 0 { data[data.startIndex] ^= 1 }
+            else { data = Data(data.prefix(size)) }
+            try data.write(to: path)
+            state = try await initial.commit(.save(WorkProfile(name: "Sample B")), revision: state.revision)
+            let current = LocalRepository(root: root)
+            try await current.maintainBackups()
+            let after = try await current.snapshots()
+            let replacement = try #require(after.first { $0.kind == .automatic })
+            #expect(after.count == 2 && after.contains(safety))
+            #expect(previous.id != replacement.id)
+            let bytes = try await current.data(for: replacement)
+            let recovered = try await current.report(bytes)
+            #expect(recovered.state == state)
+            #expect(try files.read(safety) == origin)
+            #expect(try Data(contentsOf: manual) == origin)
+            try await current.maintainBackups()
+            try await current.maintainBackups()
+            let sameDay = try await current.snapshots()
+            #expect(sameDay.count == 2 && sameDay.contains(replacement))
+        }
+    }
+
+    @Test func transientReadsAndFailedRecoveryKeepEveryPreviousFile() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        var state = FoundationState()
+        try state.apply(.save(WorkProfile(name: "Sample")))
+        let valid = try FoundationArchive.encode(state)
+        let files = SnapshotFiles(directory: root)
+        try files.protect(valid)
+        try files.protect(valid, kind: .automatic)
+        let before = try files.list()
+        let unreadable = SnapshotFiles(directory: root) { _ in throw CocoaError(.fileReadNoPermission) }
+        #expect(throws: CocoaError.self) {
+            try unreadable.rotate(revision: state.revision, now: .now) {
+                Issue.record("An I/O error cannot authorize removal")
+                return valid
+            }
+        }
+        let automatic = try #require(before.first { $0.kind == .automatic })
+        let path = root.appending(path: "Automatic-\(automatic.id.uuidString).worktact")
+        let future = Data("Worktact\nformat=4\nschema=5\nexample".utf8)
+        try future.write(to: path)
+        #expect(throws: StoreFailure.unsupported) { try files.rotate(state, now: .now) }
+        #expect(try Data(contentsOf: path) == future)
+        #expect(Set(try files.list().map(\.id)) == Set(before.map(\.id)))
+        let partial = Data(valid.prefix(7))
+        try partial.write(to: path)
+        let failed = SnapshotFiles(directory: root) { path in
+            if path.pathExtension == "pending" { return Data() }
+            return try Data(contentsOf: path)
+        }
+        #expect(throws: StoreFailure.damaged) { try failed.rotate(state, now: .now) }
+        #expect(throws: StoreFailure.stale) {
+            try files.rotate(revision: state.revision, now: .now) { throw StoreFailure.stale }
+        }
+        #expect(throws: StoreFailure.invalid) {
+            try files.rotate(revision: state.revision, now: .now,
+                             validateForCleanup: { _ in throw StoreFailure.invalid }) { valid }
+        }
+        #expect(try Data(contentsOf: path) == partial)
+        #expect(Set(try files.list().map(\.id)) == Set(before.map(\.id)))
+        try files.rotate(state, now: .now)
+        let renewed = try #require(try files.list().first { $0.kind == .automatic })
+        #expect(renewed.id != automatic.id)
+        #expect(try FoundationArchive.decode(files.read(renewed)) == state)
+    }
+
+    @Test @MainActor func unreadableBackupListIsClearedUntilRetrySucceeds() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = LocalRepository(root: root)
+        _ = try await store.open()
+        _ = try await store.commit(.save(WorkProfile(name: "Sample")), revision: 0)
+        let session = Session(repository: store)
+        await session.load()
+        let first = try #require(session.localCopies.first)
+        let directory = root.appending(path: "Snapshots")
+        let held = root.appending(path: "Held")
+        let manager = FileManager.default
+        try manager.moveItem(at: directory, to: held)
+        try Data([1]).write(to: directory, options: .withoutOverwriting)
+        await session.refreshCopies()
+        #expect(session.backupIssue && session.backupListUnavailable)
+        #expect(session.localCopies.isEmpty && !session.refreshingCopies)
+        try manager.removeItem(at: directory)
+        try manager.moveItem(at: held, to: directory)
+        await session.refreshCopies()
+        #expect(!session.backupIssue && !session.backupListUnavailable)
+        #expect(session.localCopies == [first] && !session.refreshingCopies)
+    }
+
+    @Test func cleanupRecognizesOnlyReservedStagingFiles() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = SnapshotFiles(directory: root)
+        var state = FoundationState()
+        try state.apply(.save(WorkProfile(name: "Sample")))
+        try files.protect(state)
+        let safety = try #require(try files.list().first)
+        let id = UUID().uuidString
+        let abandoned = root.appending(path: ".Worktact-\(id).pending")
+        let folder = root.appending(path: ".Worktact-\(UUID().uuidString).pending")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let sample = Data([1, 2, 3])
+        let names = [".\(id).pending", ".Worktact-\(id).pending.keep", ".Worktact-other.pending", "Manual.worktact"]
+        for name in names { try sample.write(to: root.appending(path: name)) }
+        try sample.write(to: abandoned)
+        try files.rotate(FoundationState(), now: .now)
+        #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+        #expect(FileManager.default.fileExists(atPath: folder.path))
+        for name in names { #expect(try Data(contentsOf: root.appending(path: name)) == sample) }
+        #expect(try files.list() == [safety])
+    }
+
     @Test func rotationRetainsSevenAndNeverRemovesProtection() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         var state = FoundationState()

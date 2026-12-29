@@ -234,6 +234,7 @@ struct MonoExitReview: ViewModifier {
     let canSave: Bool
     var previewOnly = false
     var saveTitle: LocalizedStringKey = "Сохранить"
+    var issue: LocalizedStringKey? = nil
     let save: @MainActor () -> Void
     let discard: @MainActor () -> Void
     @State private var decision: Decision? = nil
@@ -250,6 +251,12 @@ struct MonoExitReview: ViewModifier {
                     // Async preview validation can change while the sheet
                     // is open. Never move a destructive action under a finger.
                     if !previewOnly {
+                        if !canSave, let issue {
+                            Text(issue)
+                                .font(.body)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("editor.exit.issue")
+                        }
                         Button(saveTitle) { choose(.save) }
                             .buttonStyle(MonoPrimaryStyle(minimumHeight: 52))
                             .disabled(!canSave)
@@ -301,6 +308,7 @@ struct MonoEditorSheet<Content: View>: View {
     private let hasChanges: Bool
     private let isValid: Bool
     private let previewOnly: Bool
+    private let exitIssue: LocalizedStringKey?
     // A child sheet and its presenter can coexist in the accessibility tree.
     private let actionID: String
     private let ordering: Binding<EditMode>?
@@ -313,6 +321,7 @@ struct MonoEditorSheet<Content: View>: View {
         hasChanges: Bool,
         isValid: Bool,
         previewOnly: Bool = false,
+        exitIssue: LocalizedStringKey? = nil,
         actionID: String = "editor",
         ordering: Binding<EditMode>? = nil,
         keyboardDone: (() -> Void)? = nil,
@@ -323,6 +332,7 @@ struct MonoEditorSheet<Content: View>: View {
         self.hasChanges = hasChanges
         self.isValid = isValid
         self.previewOnly = previewOnly
+        self.exitIssue = exitIssue
         self.actionID = actionID
         self.ordering = ordering
         self.keyboardDone = keyboardDone
@@ -394,7 +404,8 @@ struct MonoEditorSheet<Content: View>: View {
             }
             .modifier(MonoExitReview(presented: $confirmingExit, title: exitTitle,
                                      canSave: isValid && hasChanges && !previewOnly && !saving,
-                                     previewOnly: previewOnly, save: commit, discard: { dismiss() }))
+                                     previewOnly: previewOnly, issue: exitIssue,
+                                     save: commit, discard: { dismiss() }))
             .alert("Ошибка", isPresented: $showingFailure, presenting: failure) { _ in
                 if let retryTitle {
                     Button(retryTitle) {

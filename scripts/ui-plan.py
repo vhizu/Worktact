@@ -29,7 +29,7 @@ SCREENS = {
         ' system discard exitInvalid exitRestored exitTrial active break finish finishRest finishAgain completed'
         ' summary builder review calendar multiple targetA actionA numberedLiteral numberedChoice numberedRest numberedResumed numberedEntryFirst numberedEntrySecond'
         ' restTarget readyB afterB selected returnedA history'
-        ' correction custom split splitRemove apply consent upcoming'
+        ' correction custom split splitRemove splitRemaining apply applyControl reviewControl consent upcoming'
         ' payUnavailableEN payUnavailableRU backupWarningEN backupWarningRU'
         ' totals projection intervals payRules payInput template'
         ' field typeInput typeBase monthDetail cycleMonth'

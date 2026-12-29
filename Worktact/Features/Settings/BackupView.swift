@@ -40,9 +40,16 @@ struct BackupView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             Section {
-                if session.backupIssue {
+                if session.backupListUnavailable {
+                    MonoWarning("Список копий недоступен. Повторите проверку.")
+                } else if session.backupIssue {
                     MonoWarning("Не удалось обновить локальные копии")
+                }
+                if session.refreshingCopies {
+                    ProgressView("Проверяем локальные копии")
+                } else if session.backupIssue {
                     Button("Повторить") { Task { await session.refreshCopies() } }
+                        .accessibilityIdentifier("backup.retry")
                 }
                 ForEach(session.localCopies) { copy in
                     Button { Task { await session.inspect(copy) } } label: {

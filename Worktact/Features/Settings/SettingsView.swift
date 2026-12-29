@@ -53,6 +53,9 @@ struct SettingsView: View {
                     .accessibilityIdentifier("privacy.today.income")
                     .tint(session.state.preferences.accent.switchTint)
                 }
+                if session.backupIssue {
+                    MonoWarning("Не удалось обновить локальные копии")
+                }
                 NavigationLink("Резервные копии") { BackupView() }
                     .accessibilityIdentifier("settings.backup")
                 NavigationLink("Диагностика") { DiagnosticsView() }

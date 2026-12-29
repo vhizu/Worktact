@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Список копий недоступен. Повторите проверку.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список копий недоступен. Повторите проверку."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The backup list is unavailable. Try checking again."
+          }
+        }
+      }
+    },
+    "Проверяем локальные копии": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяем локальные копии"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking local backups"
+          }
+        }
+      }
+    },
     "Смена началась": {
       "extractionState": "manual",
       "localizations": {

@@ -5,6 +5,7 @@ actor LocalRepository: FoundationRepository {
     private let root: URL
     let clock: any WorkClock
     private var queue: DatabaseQueue?
+    private var verifiedAutomatic: SnapshotFiles.Stamp?
 
     init(root: URL, clock: any WorkClock = SystemWorkClock()) {
         self.root = root
@@ -68,10 +69,15 @@ actor LocalRepository: FoundationRepository {
     }
 
     func snapshots() throws -> [LocalSnapshot] { try files.list() }
-    func data(for snapshot: LocalSnapshot) throws -> Data { try files.read(snapshot) }
+    func data(for snapshot: LocalSnapshot) throws -> Data {
+        if snapshot.id == verifiedAutomatic?.id { verifiedAutomatic = nil }
+        return try files.read(snapshot)
+    }
     func maintainBackups() throws {
         let revision = try open().revision
-        try files.rotate(revision: revision, now: clock.now(), validateForCleanup: { data in
+        let prior = verifiedAutomatic
+        verifiedAutomatic = nil
+        verifiedAutomatic = try files.rotate(revision: revision, now: clock.now(), verified: prior, validateForCleanup: { data in
             _ = try report(data)
         }) { try export() }
     }

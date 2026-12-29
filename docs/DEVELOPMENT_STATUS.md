@@ -2,6 +2,13 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Backup integrity and compact evidence after 8c8f5c3
+
+- ROT-01 was reproduced with a truncated automatic backup and corruption of the same length. For a recent daily copy, validate the current archive envelope and digest before accepting its date. Cache only in memory for the matching identifier, creation time, size and modification time. Reading that copy resets the cache. Before removing a damaged generation, validate a fresh export in the disposable database and verify the staged write byte for byte. Keep protection and manual exports separate. An unreadable file, an unsupported version or a failed repair leaves the originals in place. Excess generations still require the existing full cleanup check.
+- Reserve a distinct temporary name for unpublished local backups. On the next maintenance or write, discard only regular files in this namespace. Leave other names and directories untouched. A synthetic two-profile restore with shifts, a break, receipts, versioned forms and photos was interrupted at twelve points in each of two SQLite journal modes. Local checks on the Windows adapter verified 24 restarts and retries. Native file protection and iOS interruption checks remain open.
+- V108SE-B1 surfaces the backup warning in Settings, hides an unavailable list and shows progress while retrying. A blank profile reports why Save is unavailable in the exit sheet. For V108SE-E1, capture the first interval after removing the second, and require the full enabled confirmation action in both schedule reviews. Keep all previous evidence.
+- Run 108 Compact on d23653d passed all twelve UI methods and returned 62 images. Both localized forecast screens were present. Its Pro counterpart failed. Runs 127–135 target 8c8f5c3. On the next candidate require 619 ordinary methods, 26 UI methods and all 200 images on each size, with zero skips. Verify privacy, the fresh matrix, VoiceOver, backup failures, large files and both independent reviews before sign-off.
+
 ## Follow-up to simulator runs 108 and 109
 
 - Run 108 Pro on d23653d finished the Russian forecast and then failed to find the English tab. Use separate launch proxies and verify the shell and localized tab independently. Require both forecasts and both images.

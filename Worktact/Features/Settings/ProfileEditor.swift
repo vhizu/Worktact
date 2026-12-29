@@ -17,6 +17,7 @@ struct ProfileEditor: View {
         let blank = draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         MonoEditorSheet(original.revision == 0 ? "Новый профиль" : "Изменить профиль",
                         hasChanges: draft != original, isValid: !blank,
+                        exitIssue: blank ? "Введите название" : nil,
                         save: { await session.save(.save(draft), revision: revision) }) {
             Section {
                 if let title = profileLabels[original.id], title != original.name {

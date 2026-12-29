@@ -272,6 +272,7 @@ struct BuilderReview: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Назад") { dismiss() }.disabled(saving)
+                        .accessibilityIdentifier("builder.review.back")
                 }
             }
         }
