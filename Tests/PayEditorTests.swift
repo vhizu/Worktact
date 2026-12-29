@@ -92,6 +92,10 @@ import Testing
         next.zoneConfirmed = true
         _ = try next.version(forSaveAt: earlier)
         next.effective = first.effective
+        #expect(!next.confirmed)
+        #expect(throws: PayDraftIssue.effective) { try next.version(forSaveAt: earlier) }
+        next.confirmed = true
+        #expect(next.effective > earlier && !next.isFuture(earlier))
         #expect(throws: PayDraftIssue.effective) { try next.version(forSaveAt: earlier) }
         #expect(first.rules.currency.code == "RUB")
     }

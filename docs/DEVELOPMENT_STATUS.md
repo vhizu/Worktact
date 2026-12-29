@@ -2,6 +2,14 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Pay exports, effective dates and pending reminders
+
+- Scope file requests to a current payroll read and keep the system presenter stable during list updates. Preserve disjoint civil intervals, wide balances and forecast availability in the output. Exercise cancellation of both file formats.
+- Runs 66 and 67 exposed navigation and field sizing failures. Link setup to the rule editor, return from the forecast to the effective date, and invalidate consent on any changed instant including a repeated local time. Check the editable target itself, the overnight example and keyboard clearance on both sizes.
+- Name the affected Today card in VoiceOver movement actions. Confirm the requested date focus with VoiceOver on iPhone.
+- Keep valid reminders until their scheduled second and match overlapping completions by rule identity. Check real system delivery separately.
+- Local review through 8db65ed covers synthetic inputs and source changes. Run 65 passed the foundation group on an earlier revision. Finance and Workspace remain open pending the complete [paired matrix](SIMULATOR_MATRIX.md) and independent review of the same revision. Require 574 ordinary methods, 24 UI methods on each size and 168 images per size.
+
 ## Workspace field choices
 
 [Run 64](https://github.com/vhizu/Worktact/actions/runs/52393116329) on SE passed archive and wall clock including the UTC offset. Both choice scenarios stopped before showing the initial options. The issue was not isolated to a specific accessibility attribute.
