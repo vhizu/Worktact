@@ -225,11 +225,9 @@ struct ShiftDraftSheet: View {
                         .disabled(!changed || issue != nil)
                     }
                 }
-                .confirmationDialog("Сохранить изменения?", isPresented: $confirmingExit, titleVisibility: .visible) {
-                    if changed && issue == nil { Button("Сохранить", action: review) }
-                    Button("Не сохранять", role: .destructive) { dismiss() }
-                    Button("Продолжить редактирование") { confirmingExit = false }
-                }
+                .modifier(MonoExitReview(presented: $confirmingExit, title: "Сохранить изменения?",
+                                         canSave: changed && issue == nil && !actions.saving,
+                                         save: review, discard: { dismiss() }))
         }
         .interactiveDismissDisabled(dirty || actions.saving)
         .modifier(ShiftFeedback(actions: actions))

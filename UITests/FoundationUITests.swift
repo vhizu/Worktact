@@ -135,9 +135,14 @@ final class FoundationUITests: XCTestCase {
         tapAction("editor.cancel", in: app)
         let discard = app.buttons["Не сохранять"]
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
-        capture(app, "discard")
         let resume = app.buttons["Продолжить редактирование"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        for option in [app.buttons["editor.exit.save"].firstMatch, resume, discard] {
+            XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 8))
+            checkTarget(option)
+            XCTAssertTrue(app.frame.contains(option.frame))
+        }
+        capture(app, "discard")
         XCTAssertTrue(resume.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-resume")
         resume.tap()
         XCTAssertTrue(resume.waitForNonExistence(timeout: 8), "check-resumed")
@@ -162,6 +167,32 @@ final class FoundationUITests: XCTestCase {
             XCTAssertTrue(option.wait(for: \.isSelected, toEqual: true, timeout: 5))
             capture(app, key)
         }
+    }
+
+    @MainActor
+    func testSaveOnExitPersistsTheDraftAcrossRelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString,
+                               "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launch()
+        tapAction("create.profile", in: app)
+        enterSampleName(in: app)
+        XCTAssertTrue(app.buttons["editor.save"].wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        tapAction("editor.cancel", in: app)
+        let save = app.buttons["editor.exit.save"].firstMatch
+        XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        XCTAssertEqual(save.label, "Сохранить")
+        XCTAssertTrue(app.buttons["Не сохранять"].exists)
+        XCTAssertTrue(app.buttons["Продолжить редактирование"].exists)
+        save.tap()
+        XCTAssertTrue(app.buttons["editor.cancel"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["profiles.menu"].waitForExistence(timeout: 15))
+        relaunch(app)
+        XCTAssertTrue(app.buttons["profiles.menu"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Sample"))
+            .firstMatch.waitForExistence(timeout: 10))
+        capture(app, "exitRestored")
     }
 
     @MainActor
@@ -726,6 +757,9 @@ final class FoundationUITests: XCTestCase {
         close.tap()
         let discard = app.buttons["Не сохранять"].firstMatch
         XCTAssertTrue(discard.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-trial-discard")
+        XCTAssertFalse(app.buttons["editor.exit.save"].exists)
+        XCTAssertTrue(app.buttons["Продолжить редактирование"].isHittable)
+        capture(app, "exitTrial")
         discard.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 10))
         app.tabBars.buttons["Работа"].tap()

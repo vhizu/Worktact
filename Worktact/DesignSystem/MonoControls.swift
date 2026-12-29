@@ -194,6 +194,66 @@ struct EditorKeyboardBar: ViewModifier {
     init(retrying: Bool) { self.retrying = retrying }
 }
 
+/// Keep the destructive role and render it against an opaque surface instead
+/// of letting a translucent action menu blend with the editor underneath.
+struct MonoExitReview: ViewModifier {
+    private enum Decision { case save, discard }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var presented: Bool
+    let title: LocalizedStringKey
+    let canSave: Bool
+    var saveTitle: LocalizedStringKey = "Сохранить"
+    let save: @MainActor () -> Void
+    let discard: @MainActor () -> Void
+    @State private var decision: Decision? = nil
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $presented, onDismiss: resolve) {
+            ScrollView {
+                VStack(spacing: Mono.Space.row) {
+                    Text(title)
+                        .font(Mono.heading)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    if canSave {
+                        Button(saveTitle) { choose(.save) }
+                            .buttonStyle(MonoPrimaryStyle())
+                            .accessibilityIdentifier("editor.exit.save")
+                    }
+                    Button("Продолжить редактирование", role: .cancel) { presented = false }
+                        .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+                    Button("Не сохранять", role: .destructive) { choose(.discard) }
+                        .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+                }
+                .padding(Mono.Space.section)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .presentationBackground(Mono.background)
+            .presentationDragIndicator(.visible)
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+        }
+    }
+
+    private func choose(_ next: Decision) {
+        guard presented, decision == nil else { return }
+        decision = next
+        presented = false
+    }
+
+    private func resolve() {
+        // A swipe or Cancel never authorizes a save or an editor dismissal.
+        // Wait for dismissal before presenting a review or a save error.
+        let selected = decision
+        decision = nil
+        switch selected {
+        case .save: if canSave { save() }
+        case .discard: discard()
+        case nil: break
+        }
+    }
+}
+
 /// The caller owns an isolated draft. A non-nil message keeps the sheet open on failure.
 struct MonoEditorSheet<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
@@ -298,13 +358,9 @@ struct MonoEditorSheet<Content: View>: View {
                     }
                 }
             }
-            .confirmationDialog(exitTitle, isPresented: $confirmingExit, titleVisibility: .visible) {
-                if isValid && !previewOnly {
-                    Button("Сохранить", action: commit)
-                }
-                Button("Не сохранять", role: .destructive) { dismiss() }
-                Button("Продолжить редактирование") { confirmingExit = false }
-            }
+            .modifier(MonoExitReview(presented: $confirmingExit, title: exitTitle,
+                                     canSave: isValid && hasChanges && !previewOnly && !saving,
+                                     save: commit, discard: { dismiss() }))
             .alert("Ошибка", isPresented: $showingFailure, presenting: failure) { _ in
                 if let retryTitle {
                     Button(retryTitle) {

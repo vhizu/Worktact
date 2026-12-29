@@ -28,11 +28,10 @@ enum BuilderPreset {
 }
 
 enum BuilderPrompt {
-    case exit, removeDay, removeSlot(UUID), rest, reset(ScheduleDraft.Example?)
+    case removeDay, removeSlot(UUID), rest, reset(ScheduleDraft.Example?)
 
     var title: LocalizedStringKey {
         switch self {
-        case .exit: "Сохранить изменения?"
         case .removeDay: "Удалить этот день и сократить цикл?"
         case .removeSlot: "Убрать назначение из этого дня?"
         case .rest: "Сделать день выходным и убрать все назначения?"

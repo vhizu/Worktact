@@ -9,6 +9,7 @@ struct ScheduleBuilder: View {
 
     @State private var model: BuilderDraft
     @State private var prompt: BuilderPrompt?
+    @State private var confirmingExit = false
     @State private var editor: BuilderTypeRequest?
     @State private var scope = BuilderQuery.Scope.fortnight
     @State private var focus: LocalDay?
@@ -100,7 +101,7 @@ struct ScheduleBuilder: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .cancel) {
-                        if model.dirty { prompt = .exit } else { dismiss() }
+                        if model.dirty { confirmingExit = true } else { dismiss() }
                     } label: {
                         Label("Отмена", systemImage: "xmark")
                             .labelStyle(.iconOnly)
@@ -123,6 +124,9 @@ struct ScheduleBuilder: View {
         .interactiveDismissDisabled(model.dirty || saving)
         .environment(\.timeZone, TimeZone(identifier: source.policy.zone) ?? .gmt)
         .task(id: requested) { await reload(requested) }
+        .modifier(MonoExitReview(presented: $confirmingExit, title: "Сохранить изменения?",
+                                 canSave: canReview, saveTitle: "Проверить и сохранить",
+                                 save: beginReview, discard: { dismiss() }))
         .confirmationDialog(prompt?.title ?? "Подтвердить", isPresented: Binding(
             get: { prompt != nil }, set: { if !$0 { prompt = nil } }
         ), titleVisibility: .visible, presenting: prompt) { action in
@@ -226,10 +230,6 @@ struct ScheduleBuilder: View {
 
     @ViewBuilder private func promptActions(_ action: BuilderPrompt) -> some View {
         switch action {
-        case .exit:
-            if canReview { Button("Проверить и сохранить", action: beginReview) }
-            Button("Не сохранять", role: .destructive) { dismiss() }
-            Button("Продолжить редактирование", role: .cancel) {}
         case .reset(let example):
             Button("Заменить дни", role: .destructive) { model.usePreset(example, source: source) }
             Button("Отмена", role: .cancel) {}
