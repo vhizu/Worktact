@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PayHome: View {
+    @Environment(Session.self) private var session
     let profile: WorkProfile
     let generation: Int64
     let read: @Sendable (UUID, PayRequest) async throws -> PayPage
@@ -19,16 +20,19 @@ struct PayHome: View {
     private struct Query: Equatable {
         let profile: WorkProfile
         let generation: Int64
+        let store: UUID
         let request: PayRequest
         let retry: UUID
     }
 
     private var query: Query {
-        Query(profile: profile, generation: generation, request: request, retry: retry)
+        Query(profile: profile, generation: generation, store: session.storeIdentity, request: request, retry: retry)
     }
 
     private var exportRead: UUID? {
-        guard loadedQuery == query, !loading, modal == nil, let screen,
+        guard session.loaded, !session.busy, generation == Int64(session.state.revision),
+              loadedQuery == query, !loading, modal == nil, let screen,
+              screen.page.revision.workRevision == generation,
               screen.value != nil, screen.page.profile == profile else { return nil }
         return screen.page.readID
     }

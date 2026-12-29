@@ -67,11 +67,12 @@ struct PayExport: ViewModifier {
             if let request = preparation.pending, request.readID != newRead { preparation.cancel() }
         }
         .task(id: preparation.pending) { [request = preparation.pending] in
-            guard let request, request == preparation.pending, !Task.isCancelled else { return }
-            guard let page, page.readID == request.readID, currentRead() == request.readID else {
-                preparation.cancel()
-                return
-            }
+            guard let request, request == preparation.pending else { return }
+            // A cancelled renderer may finish after a newer request. Release
+            // only our own progress, including cancellation before startup.
+            defer { if preparation.pending == request { preparation.cancel() } }
+            guard !Task.isCancelled, let page, page.readID == request.readID,
+                  currentRead() == request.readID else { return }
             do {
                 let file = try await Self.prepare(page, format: request.format)
                 try Task.checkCancellation()
