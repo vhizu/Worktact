@@ -68,14 +68,37 @@ struct SnapshotFiles: Sendable {
 
     func rotate(revision: Int, now: Date, snapshot: () throws -> Data) throws {
         guard revision > 0 else { return }
-        let autos = try list().filter { $0.kind == .automatic }
-        if let last = autos.first, now.timeIntervalSince(last.created) < 24 * 60 * 60 {
-            return
-        }
+        guard let expired = try Self.rotation(among: list(), at: now) else { return }
         try protect(snapshot(), kind: .automatic)
-        for item in autos.dropFirst(6) {
+        for item in expired {
             try FileManager.default.removeItem(at: url(item.kind, item.id))
         }
+    }
+
+    /// nil means no write is due. Only delete the returned files after a
+    /// verified write. A future timestamp must not suppress backups for months.
+    static func rotation(among copies: [LocalSnapshot], at now: Date) throws -> [LocalSnapshot]? {
+        guard now.timeIntervalSinceReferenceDate.isFinite else { throw StoreFailure.invalid }
+        let automatic = copies.filter { $0.kind == .automatic }
+        guard automatic.allSatisfy({ $0.created.timeIntervalSinceReferenceDate.isFinite })
+        else { throw StoreFailure.invalid }
+
+        // Allow up to one minute of clock skew around the last completed write.
+        let latest = now.addingTimeInterval(60)
+        guard !automatic.contains(where: {
+            $0.created <= latest && now.timeIntervalSince($0.created) < 24 * 60 * 60
+        }) else { return nil }
+
+        // Fill the six prior slots with the newest plausible dates first.
+        // Use a stable order for equal creation timestamps.
+        let prior = automatic.sorted { left, right in
+            let l = left.created <= latest
+            let r = right.created <= latest
+            if l != r { return l }
+            if left.created != right.created { return left.created > right.created }
+            return left.id.uuidString < right.id.uuidString
+        }
+        return Array(prior.dropFirst(6))
     }
 
     func protect(_ state: FoundationState, kind: LocalSnapshot.Kind = .safety) throws {

@@ -122,6 +122,64 @@ struct StorageTests {
         #expect(all.filter { $0.kind == .automatic }.count == 7)
     }
 
+    @Test func dailyRotationSeparatesSafetyAndSkewedDatesAtExactBoundaries() throws {
+        let clock = Date(timeIntervalSinceReferenceDate: 1_000_000)
+        func copy(_ seconds: TimeInterval, kind: LocalSnapshot.Kind = .automatic) -> LocalSnapshot {
+            .init(id: UUID(), kind: kind, created: clock.addingTimeInterval(seconds))
+        }
+        let skewed = (1...8).map { copy(Double($0) * 86400) }
+        let protected = [copy(1, kind: .safety), copy(-864000, kind: .safety)]
+        let mixed = skewed + protected
+        for delay in [60.0, 0, -86399.999] {
+            #expect(try SnapshotFiles.rotation(among: mixed + [copy(delay)], at: clock) == nil)
+        }
+        for delay in [60.001, -86400, -86401] {
+            #expect(try SnapshotFiles.rotation(among: [copy(delay)], at: clock) == [])
+        }
+        let recent = (1...7).map { copy(Double($0) * -86400) }
+        let history = mixed + recent
+        let outdated = try #require(try SnapshotFiles.rotation(among: history, at: clock))
+        #expect(Set(outdated.map(\.id)) == Set((skewed + recent.suffix(1)).map(\.id)))
+        #expect(try SnapshotFiles.rotation(among: Array(history.reversed()), at: clock) == outdated)
+        let tied = (0..<10).map { _ in copy(-100000) }
+        let first = try #require(try SnapshotFiles.rotation(among: tied, at: clock))
+        #expect(first.count == 4)
+        #expect(try SnapshotFiles.rotation(among: Array(tied.reversed()), at: clock) == first)
+        #expect(throws: StoreFailure.invalid) {
+            try SnapshotFiles.rotation(among: history, at: Date(timeIntervalSinceReferenceDate: .nan))
+        }
+    }
+
+    @Test func aClockCorrectionCannotSuppressDailyCopiesOrRotateAnUnverifiedSnapshot() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        var state = FoundationState()
+        try state.apply(.save(WorkProfile(name: "Synthetic")))
+        let files = SnapshotFiles(directory: root)
+        try files.protect(state)
+        for _ in 0..<7 { try files.protect(state, kind: .automatic) }
+        let manual = root.appending(path: "Manual.worktact")
+        let original = try FoundationArchive.encode(state)
+        try original.write(to: manual)
+        let before = try files.list()
+        let safety = try #require(before.first { $0.kind == .safety })
+        let corrected = try #require(before.map(\.created).min()).addingTimeInterval(-30 * 86400)
+        #expect(throws: StoreFailure.damaged) {
+            try files.rotate(revision: state.revision, now: corrected) { throw StoreFailure.damaged }
+        }
+        #expect(Set(try files.list().map(\.id)) == Set(before.map(\.id)))
+        try state.apply(.save(WorkProfile(name: "Synthetic B")))
+        try files.rotate(state, now: corrected)
+        let after = try files.list()
+        let added = after.filter { !before.contains($0) }
+        #expect(after.count == 8 && added.count == 1)
+        #expect(after.contains(safety))
+        #expect(try FoundationArchive.decode(files.read(safety)) == FoundationArchive.decode(original))
+        #expect(try Data(contentsOf: manual) == original)
+        let latest = try #require(added.first)
+        #expect(latest.kind == .automatic)
+        #expect(try FoundationArchive.decode(files.read(latest)) == state)
+    }
+
     @Test func unknownCorruptOrInterruptedRestore() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = LocalRepository(root: root)
