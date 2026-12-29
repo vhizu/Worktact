@@ -135,9 +135,9 @@ private struct FormResponseRows: View {
     var body: some View {
         Section {
             Text(verbatim: title).font(Mono.heading).accessibilityAddTraits(.isHeader)
-            LabeledContent("Профиль") { Text(verbatim: profileName) }
+            LabeledContent("Профиль") { Text(verbatim: profileName).foregroundStyle(Mono.muted) }
             if let version {
-                LabeledContent("Версия формы") { Text(version, format: .number) }
+                LabeledContent("Версия формы") { Text(version, format: .number).foregroundStyle(Mono.muted) }
                 if editing { MonoNotice(.info, "Запись редактируется по исходной версии шаблона.") }
             } else {
                 MonoNotice(.info, "Это пробное заполнение. Запись в журнале не создаётся.")
@@ -189,7 +189,7 @@ private struct FormResponseRows: View {
             .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
             .accessibilityIdentifier("forms.check")
             if !draft.issues.isEmpty {
-                LabeledContent("Полей для проверки") { Text(draft.issues.count, format: .number) }
+                LabeledContent("Полей для проверки") { Text(draft.issues.count, format: .number).foregroundStyle(Mono.muted) }
             } else if checked {
                 MonoNotice(.success, "Значения прошли проверку.")
             }

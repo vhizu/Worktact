@@ -18,6 +18,7 @@ struct WorkspaceJournalSections: View {
                 HStack {
                     TextField("", text: $model.search)
                         .textFieldStyle(.roundedBorder)
+                        .overlay { MonoFieldBorder() }
                         .frame(minHeight: Mono.minimumTarget)
                         .focused($searching)
                         .submitLabel(.search)

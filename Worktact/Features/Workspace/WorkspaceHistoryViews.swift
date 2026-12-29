@@ -154,22 +154,49 @@ struct WorkspaceShiftPicker: View {
     private var snapshot: WorkspaceSnapshot { presentation.snapshot }
     private var generation: Int { filterGeneration ?? snapshot.generation }
 
+    private var selectedTitle: Text {
+        if let selection {
+            guard let row = snapshot.shifts.first(where: { $0.id == selection }) else {
+                return Text("Исходная смена")
+            }
+            return Text(verbatim: row.title)
+        }
+        return filtering ? Text("Выберите смену") : Text("Вне смены")
+    }
+
     var body: some View {
-        Picker("Смена", selection: $selection) {
-            if filtering { Text("Выберите смену").tag(nil as UUID?) }
-            else { Text("Вне смены").tag(nil as UUID?) }
-            if let original, !snapshot.shifts.contains(where: { $0.id == original }) {
-                Text("Исходная смена").tag(Optional(original))
+        Menu {
+            Picker("Смена", selection: $selection) {
+                if filtering { Text("Выберите смену").tag(nil as UUID?) }
+                else { Text("Вне смены").tag(nil as UUID?) }
+                if let original, !snapshot.shifts.contains(where: { $0.id == original }) {
+                    Text("Исходная смена").tag(Optional(original))
+                }
+                ForEach(snapshot.shifts.filter { filtering || !$0.skipped || $0.id == original }) { row in
+                    Text(verbatim: row.title).tag(Optional(row.id))
+                }
             }
-            ForEach(snapshot.shifts.filter { filtering || !$0.skipped || $0.id == original }) { row in
-                Text(verbatim: row.title).tag(Optional(row.id))
+            .pickerStyle(.inline)
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                    Text("Смена").foregroundStyle(Mono.ink)
+                    selectedTitle
+                        .font(Mono.detail)
+                        .foregroundStyle(Mono.muted)
+                        .lineLimit(nil)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: Mono.Space.tight)
+                Image(systemName: "chevron.up.chevron.down").accessibilityHidden(true)
             }
+            .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .accessibilityLabel(Text("Смена"))
+        .accessibilityValue(selectedTitle)
         .accessibilityIdentifier(filtering ? "workspace.filters.shift" : "workspace.record.shift")
-        if let id = selection, let row = snapshot.shifts.first(where: { $0.id == id }) {
-            Text(verbatim: row.title).font(Mono.detail).foregroundStyle(Mono.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
         if let history {
             Button("Все смены", systemImage: "calendar") { browsing = true }
                 .accessibilityIdentifier("workspace.history.shifts")

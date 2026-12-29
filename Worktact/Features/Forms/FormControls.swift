@@ -118,14 +118,14 @@ struct FormNumericDetails: View {
             if rule.precision == 0 {
                 Text("Целое число")
             } else {
-                LabeledContent("Знаков после запятой") { Text(rule.precision, format: .number) }
+                LabeledContent("Знаков после запятой") { Text(rule.precision, format: .number).foregroundStyle(Mono.muted) }
             }
             if !compact && rule.signed { Text("Допустимы знаки плюс и минус.") }
             if !compact, let minimum = rule.minimum {
-                LabeledContent("Минимум") { Text(verbatim: minimum.display(in: locale)) }
+                LabeledContent("Минимум") { Text(verbatim: minimum.display(in: locale)).foregroundStyle(Mono.muted) }
             }
             if !compact, let maximum = rule.maximum {
-                LabeledContent("Максимум") { Text(verbatim: maximum.display(in: locale)) }
+                LabeledContent("Максимум") { Text(verbatim: maximum.display(in: locale)).foregroundStyle(Mono.muted) }
             }
         }
         .font(Mono.detail)
@@ -194,6 +194,7 @@ struct FormValueControl: View {
         case .line:
             TextField("Введите текст", text: $input.text)
                 .textFieldStyle(.roundedBorder)
+                .overlay { MonoFieldBorder() }
                 .frame(minHeight: Mono.minimumTarget)
                 .accessibilityLabel(accessibleLabel)
                 .accessibilityIdentifier("forms.input.\(field.id)")
@@ -201,6 +202,7 @@ struct FormValueControl: View {
             TextField("Введите текст", text: $input.text, axis: .vertical)
                 .lineLimit(3...12)
                 .textFieldStyle(.roundedBorder)
+                .overlay { MonoFieldBorder() }
                 .accessibilityLabel(accessibleLabel)
                 .accessibilityIdentifier("forms.input.\(field.id)")
         case .number(let rule):
@@ -211,6 +213,7 @@ struct FormValueControl: View {
             TextField("Введите число", text: $input.text)
                 .keyboardType(.numbersAndPunctuation)
                 .textFieldStyle(.roundedBorder)
+                .overlay { MonoFieldBorder() }
                 .autocorrectionDisabled()
                 .frame(minHeight: Mono.minimumTarget)
                 .accessibilityLabel(accessibleLabel)

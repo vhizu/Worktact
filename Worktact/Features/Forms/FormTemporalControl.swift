@@ -73,7 +73,7 @@ struct FormTemporalControl: View {
                 get: { clock.seconds },
                 set: { accept(clock.replacing(.time, with: clock.face, seconds: $0)) }
             ), in: 0...59) {
-                LabeledContent("Секунды") { Text(clock.seconds, format: .number) }
+                LabeledContent("Секунды") { Text(clock.seconds, format: .number).foregroundStyle(Mono.muted) }
             }
             .accessibilityIdentifier("forms.clock.seconds.\(field.id)")
         }

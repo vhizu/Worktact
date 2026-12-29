@@ -9,7 +9,7 @@ struct WorkspaceReferenceDetail: View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
             Text(verbatim: item.title)
             if let code = item.assetCode {
-                LabeledContent("Инвентарный код") { Text(verbatim: code) }
+                LabeledContent("Инвентарный код") { Text(verbatim: code).foregroundStyle(Mono.muted) }
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(Text("Инвентарный код"))
                     .accessibilityValue(Text(verbatim: code))
@@ -75,7 +75,7 @@ struct WorkspaceItemSheet: View {
             catch { return WorkspaceProblem.explain(error).message }
         } content: {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
+                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
                 MonoField("Название", text: $detail.title,
                           issue: !changed || detail.title.isFormLabel ? nil : FormInputIssue.title.message,
                           inputID: "workspace.item.title")
@@ -114,7 +114,7 @@ struct WorkspaceItemSheet: View {
                         Text("После переименования прежние записи сохранят старое название.")
                             .font(Mono.detail).foregroundStyle(Mono.muted)
                     }
-                    LabeledContent("Версия") { Text(previous.revision, format: .number) }
+                    LabeledContent("Версия") { Text(previous.revision, format: .number).foregroundStyle(Mono.muted) }
                 }
             }
         }

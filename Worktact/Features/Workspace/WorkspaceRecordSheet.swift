@@ -57,9 +57,8 @@ struct WorkspaceRecordSheet: View {
                 MonoField("Заголовок", text: $draft.value.title,
                           issue: draft.value.title.isEmpty || draft.value.title.isFormLabel ? nil : FormInputIssue.title.message,
                           inputID: "workspace.record.title")
-                TextField("Текст записи", text: $draft.value.text, axis: .vertical)
-                    .lineLimit(3...12)
-                    .accessibilityIdentifier("workspace.record.text")
+                MonoField("Текст записи", text: $draft.value.text,
+                          inputID: "workspace.record.text", lines: 3...12)
                 if draft.value.text.utf8.contains(0) { MonoWarning("Проверьте текст записи.") }
                 WorkspaceReferencePicker(snapshot: snapshot, kind: .category,
                                          original: draft.original?.draft.category, selection: $draft.value.category)
@@ -99,7 +98,7 @@ struct WorkspaceRecordSheet: View {
 
     private var context: some View {
         Section {
-            LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
+            LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
             WorkspaceShiftPicker(presentation: presentation, selection: $draft.value.shift,
                                  filtering: false, original: draft.original?.draft.shift)
             WorkspaceInstantControl(date: $draft.value.occurred, invalid: $draft.invalidDate, zone: draft.zone)
@@ -116,7 +115,7 @@ struct WorkspaceRecordSheet: View {
                             symbol: "list.bullet.rectangle", detail: Text("Открыть значения формы"))
                 }
                     .accessibilityIdentifier("workspace.record.form")
-                LabeledContent("Версия формы") { Text(entry.version.number, format: .number) }
+                LabeledContent("Версия формы") { Text(entry.version.number, format: .number).foregroundStyle(Mono.muted) }
                 if draft.original?.draft.form == nil {
                     Button("Убрать форму", role: .destructive) { askRemoveForm = true }
                 } else if let previous = draft.original, !snapshot.archived,

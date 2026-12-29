@@ -587,7 +587,16 @@ private final class WorkspaceJourney {
         XCTAssertFalse(selected.contains("Исходная смена"))
         XCTAssertFalse(selected.replacingOccurrences(of: "Смена", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        if underTimer { capture("wsBinding") }
+        if underTimer {
+            XCTAssertTrue(selected.contains("#"))
+            XCTAssertTrue(selected.contains("–"))
+            XCTAssertGreaterThanOrEqual(shift.frame.height, 44)
+            capture("wsBinding")
+            let text = input("workspace.record.text", label: "Текст записи")
+            reveal(text, inspect: true)
+            XCTAssertEqual(text.label, "Текст записи")
+            XCTAssertGreaterThanOrEqual(text.frame.height, 44)
+        }
         reveal(button("workspace.record.form"))
         commitOuter()
     }

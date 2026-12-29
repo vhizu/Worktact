@@ -27,11 +27,11 @@ struct WorkspaceTransferSheet: View {
                         isValid: draft.ready && picking == nil,
                         actionID: "workspace.transfer", keyboardDone: { workspaceDismissKeyboard() }, save: commit) {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: profileName) }
-                LabeledContent("Исходный шаблон") { Text(verbatim: titles.title(draft.source.version)) }
-                LabeledContent("Исходная версия") { Text(draft.source.version.number, format: .number) }
-                LabeledContent("Название новой версии") { Text(verbatim: titles.title(draft.target.current)) }
-                LabeledContent("Новая версия") { Text(draft.target.current.number, format: .number) }
+                LabeledContent("Профиль") { Text(verbatim: profileName).foregroundStyle(Mono.muted) }
+                LabeledContent("Исходный шаблон") { Text(verbatim: titles.title(draft.source.version)).foregroundStyle(Mono.muted) }
+                LabeledContent("Исходная версия") { Text(draft.source.version.number, format: .number).foregroundStyle(Mono.muted) }
+                LabeledContent("Название новой версии") { Text(verbatim: titles.title(draft.target.current)).foregroundStyle(Mono.muted) }
+                LabeledContent("Новая версия") { Text(draft.target.current.number, format: .number).foregroundStyle(Mono.muted) }
                 Text("Перенос затронет только эту запись. Прежняя версия останется в истории.")
             }
             if draft.incompatible.isEmpty {
@@ -62,7 +62,7 @@ struct WorkspaceTransferSheet: View {
             Section {
                 Text(verbatim: field.label).font(Mono.action).accessibilityAddTraits(.isHeader)
                 if let original = draft.originals[field.id], original.label != field.label {
-                    LabeledContent("Прежнее название") { Text(verbatim: original.label) }
+                    LabeledContent("Прежнее название") { Text(verbatim: original.label).foregroundStyle(Mono.muted) }
                 }
                 if let value = draft.retained[field.id] {
                     if let original = draft.originals[field.id],
@@ -70,7 +70,7 @@ struct WorkspaceTransferSheet: View {
                        case .choice(let options) = field.kind,
                        let before = old.first(where: { $0.id == selected }),
                        before.label != options.first(where: { $0.id == selected })?.label {
-                        LabeledContent("Прежний вариант") { Text(verbatim: before.label) }
+                        LabeledContent("Прежний вариант") { Text(verbatim: before.label).foregroundStyle(Mono.muted) }
                     }
                     WorkspaceStoredValue(field: field, value: value, reader: nil, photos: photos)
                 } else {
@@ -87,7 +87,7 @@ struct WorkspaceTransferSheet: View {
         }
         Section {
             if !draft.issues.isEmpty {
-                LabeledContent("Полей для проверки") { Text(draft.issues.count, format: .number) }
+                LabeledContent("Полей для проверки") { Text(draft.issues.count, format: .number).foregroundStyle(Mono.muted) }
             }
             Toggle("Подтверждаю перенос в новую версию", isOn: Binding(
                 get: { draft.ready }, set: { draft.confirm($0) }

@@ -131,6 +131,7 @@ struct FormFieldSheet: View {
                 HStack {
                     TextField("Название варианта", text: $option.label)
                         .textFieldStyle(.roundedBorder)
+                        .overlay { MonoFieldBorder() }
                         .frame(minHeight: Mono.minimumTarget)
                         .accessibilityIdentifier("forms.choice.name.\(option.id)")
                     if !ordering.isEditing {

@@ -92,7 +92,7 @@ struct FormTemplateSheet: View {
                 if save == nil {
                     MonoNotice(.info, "Пробный шаблон и введённые значения исчезнут при закрытии редактора.")
                 }
-                LabeledContent("Профиль") { Text(verbatim: profileName) }
+                LabeledContent("Профиль") { Text(verbatim: profileName).foregroundStyle(Mono.muted) }
                 MonoField("Название шаблона", text: $draft.title,
                           issue: !changed || draft.title.isFormLabel ? nil : FormInputIssue.title.message,
                           inputID: "forms.template.title")
@@ -129,6 +129,7 @@ struct FormTemplateSheet: View {
                 } else if let nextVersion {
                     LabeledContent("Версия после сохранения") {
                         Text(changed ? nextVersion : (base?.number ?? 1), format: .number)
+                            .foregroundStyle(Mono.muted)
                     }
                     if base != nil && changed {
                         MonoNotice(.info, "Изменения создадут новую версию. Прежние записи сохранят свои поля и значения.")
@@ -144,7 +145,7 @@ struct FormTemplateSheet: View {
             }
             if !draft.fields.isEmpty {
                 Section {
-                    LabeledContent("Количество полей") { Text(draft.fields.count, format: .number) }
+                    LabeledContent("Количество полей") { Text(draft.fields.count, format: .number).foregroundStyle(Mono.muted) }
                     if draft.fields.count > 1 { FormReorderButton(mode: $ordering) }
                     ForEach(draft.fields) { field in fieldRow(field) }
                         .onMove { from, to in draft.fields.move(fromOffsets: from, toOffset: to) }

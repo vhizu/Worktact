@@ -64,13 +64,15 @@ struct MonoField: View {
     @Binding private var text: String
     private let issue: LocalizedStringKey?
     private let inputID: String?
+    private let lines: ClosedRange<Int>
 
     init(_ label: LocalizedStringKey, text: Binding<String>, issue: LocalizedStringKey? = nil,
-         inputID: String? = nil) {
+         inputID: String? = nil, lines: ClosedRange<Int> = 1...5) {
         self.label = label
         _text = text
         self.issue = issue
         self.inputID = inputID
+        self.lines = lines
     }
 
     var body: some View {
@@ -81,7 +83,7 @@ struct MonoField: View {
                 .accessibilityHidden(true)
             let field = TextField("", text: $text, axis: .vertical)
                 .textFieldStyle(.roundedBorder)
-                .lineLimit(1...5)
+                .lineLimit(lines)
                 .overlay { MonoFieldBorder() }
                 .frame(minHeight: Mono.minimumTarget)
                 .accessibilityLabel(Text(label))
