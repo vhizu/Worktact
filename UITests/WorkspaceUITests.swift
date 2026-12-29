@@ -103,7 +103,7 @@ struct WorkspaceViewport {
                         if frame.intersection(viewport).height >= min(32, frame.height),
                            !fieldEditor || unobstructed(frame) { return }
                     } else if safe && (!centered || viewport.contains(CGPoint(x: frame.midX, y: frame.midY))),
-                              item.isHittable, unobstructed(frame) {
+                              item.isHittable, unobstructed(frame, sheetBar: sheetBar) {
                         if requireEnabled {
                             XCTAssertTrue(snapshot.isEnabled || item.wait(for: \.isEnabled, toEqual: true, timeout: 8),
                                           file: file, line: line)
@@ -150,7 +150,13 @@ struct WorkspaceViewport {
         XCTFail("check-journal-visibility", file: file, line: line)
     }
 
-    private func unobstructed(_ frame: CGRect) -> Bool {
+    private func unobstructed(_ frame: CGRect, sheetBar: XCUIElement? = nil) -> Bool {
+        // The root tab bar may remain in the accessibility tree behind
+        // the schedule review. Require the sheet's own navigation control
+        // and the entire action inside the previously measured viewport.
+        if let sheetBar, sheetBar.identifier == "builder.review.back" {
+            return sheetBar.isHittable && bounds.contains(frame) && !app.keyboards.firstMatch.exists
+        }
         if frame.midY < bounds.maxY - 125 || app.buttons.matching(NSPredicate(
             format: "identifier IN %@",
             ["editor.cancel", "forms.field.cancel", "forms.entry.cancel", "workspace.transfer.cancel"] as NSArray
