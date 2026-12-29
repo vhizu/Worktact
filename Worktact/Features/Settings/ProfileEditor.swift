@@ -79,6 +79,7 @@ struct ProfilesView: View {
     @State private var pending: WorkProfile?
 
     var body: some View {
+        let titles = session.state.profileTitles
         List {
             Section("Рабочие профили") {
                 ForEach(session.state.active) { profile in
@@ -95,7 +96,7 @@ struct ProfilesView: View {
                         NavigationLink("История смен") { WorkHistory(profile: profile) }
                         Button("Архивировать", role: .destructive) { pending = profile }
                     } label: {
-                        MonoRow(title: Text(verbatim: profile.name), symbol: profile.icon.rawValue,
+                        MonoRow(title: Text(verbatim: titles[profile.id] ?? profile.name), symbol: profile.icon.rawValue,
                                 detail: profile.id == session.state.selected ? Text("Выбран") : nil)
                     }
                 }
@@ -105,7 +106,7 @@ struct ProfilesView: View {
             if !archived.isEmpty {
                 Section("Архив профилей") {
                     ForEach(archived) { profile in
-                        DisclosureGroup(profile.name) {
+                        DisclosureGroup(titles[profile.id] ?? profile.name) {
                             Text(verbatim: profile.notes)
                             Text(verbatim: profile.zone)
                             NavigationLink("История смен") { WorkHistory(profile: profile) }
@@ -140,7 +141,7 @@ struct ProfilesView: View {
             Button("Архивировать", role: .destructive) { session.send(.archive(profile.id, true)) }
             Button("Отмена", role: .cancel) {}
         } message: { profile in
-            Text("\(Text(verbatim: profile.name))\(Text(" · История сохранится"))")
+            Text("\(Text(verbatim: titles[profile.id] ?? profile.name))\(Text(" · История сохранится"))")
         }
     }
 }

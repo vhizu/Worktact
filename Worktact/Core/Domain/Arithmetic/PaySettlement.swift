@@ -116,6 +116,24 @@ struct PaySettlement: Equatable, Sendable {
         let currency: PayCurrency
     }
     let unallocated: Remainder
+    // Validate the known subtotal even if missing work inputs prevent a
+    // final estimate. The public figures below still remain unknown.
+    private let postedGross: PayNumber
+    private let postedDeductions: PayNumber
+
+    func checkNewAdjustment(_ item: Adjustment) throws {
+        let value = item.amount.amount.decimal
+        let changes: (gross: Decimal, deductions: Decimal)
+        switch item.direction {
+        case .increaseGross: changes = (value, 0)
+        case .reduceGross: changes = (-value, 0)
+        case .increaseDeduction: changes = (0, value)
+        case .refundDeduction: changes = (0, -value)
+        }
+        try postedGross.checkPostingChange(changes.gross)
+        try postedDeductions.checkPostingChange(changes.deductions)
+        if let net { try net.amount.checkPostingChange(changes.gross - changes.deductions) }
+    }
 
     init(period: UUID, currency: PayCurrency, actual: PayEstimate, adjustments: [Adjustment], payments: [Payment],
          otherUnallocated: PayReceiptTotal = .zero) throws {
@@ -130,8 +148,8 @@ struct PaySettlement: Equatable, Sendable {
         for line in actual.lines {
             if case .calculated(let value, _) = line.result { try check(line.id, value) }
         }
-        var earned = actual.gross?.amount
-        var held = actual.deducted?.amount
+        var earned = actual.gross?.amount ?? .zero
+        var held = actual.deducted?.amount ?? .zero
         var amountPaid = PayReceiptTotal.zero
         var unmatched = otherUnallocated
         for row in adjustments {
@@ -141,10 +159,10 @@ struct PaySettlement: Equatable, Sendable {
             guard row.period == period else { continue }
             let value = row.amount.amount
             switch row.direction {
-            case .increaseGross: earned = try earned?.adding(value)
-            case .reduceGross: earned = try earned?.subtracting(value)
-            case .increaseDeduction: held = try held?.adding(value)
-            case .refundDeduction: held = try held?.subtracting(value)
+            case .increaseGross: earned = try earned.reportingSum(value)
+            case .reduceGross: earned = try earned.reportingDifference(value)
+            case .increaseDeduction: held = try held.reportingSum(value)
+            case .refundDeduction: held = try held.reportingDifference(value)
             }
         }
         for payment in payments {
@@ -153,12 +171,14 @@ struct PaySettlement: Equatable, Sendable {
             amountPaid = try amountPaid.adding(payment.allocations[period] ?? .zero, historical: true)
         }
         func money(_ value: PayNumber) -> PayMoney { PayMoney(amount: value, currency: currency) }
-        gross = earned.map(money)
-        deductions = held.map(money)
+        postedGross = earned
+        postedDeductions = held
+        gross = actual.gross == nil ? nil : money(earned)
+        deductions = actual.deducted == nil ? nil : money(held)
         paid = try money(PayNumber(reporting: amountPaid))
         unallocated = Remainder(amount: unmatched, currency: currency)
-        if let earned, let held {
-            let takeHome = try earned.subtracting(held)
+        if gross != nil, deductions != nil {
+            let takeHome = try earned.reportingDifference(held)
             net = money(takeHome)
             balance = try money(PayNumber(reporting: amountPaid, deductedFrom: takeHome))
         } else {

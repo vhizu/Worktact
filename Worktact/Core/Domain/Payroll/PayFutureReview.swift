@@ -39,8 +39,8 @@ struct PayFutureReview: Sendable {
                 let a = before?[keyPath: key], b = after?[keyPath: key]
                 let c = other.before?[keyPath: key], d = other.after?[keyPath: key]
                 if a == c && b == d { return true }
-                guard let a, let b, let c, let d, let first = try? b.amount.subtracting(a.amount),
-                      let second = try? d.amount.subtracting(c.amount) else { return false }
+                guard let a, let b, let c, let d, let first = try? b.amount.reportingDifference(a.amount),
+                      let second = try? d.amount.reportingDifference(c.amount) else { return false }
                 return first == second
             }
             return ongoing && other.ongoing && id == other.id

@@ -201,6 +201,7 @@ struct PayHistory: View {
                                 event(receipt.received, receipt.purpose)
                                 if let bucket = page.window.bucket, let part = receipt.payment.allocations[bucket.id] {
                                     PayAmountRow("Зачтено в этом периоде", PayMoney(amount: part, currency: bucket.currency))
+                                        .accessibilityIdentifier("pay.history.allocated")
                                 } else {
                                     Text("Не относится к выбранному периоду")
                                 }
@@ -264,7 +265,10 @@ struct PayHistory: View {
         VStack(alignment: .leading) {
             Text(verbatim: note)
                 .accessibilityIdentifier("pay.history.note")
-            if let zone = TimeZone(identifier: page.profile.zone) { PayEventText(instant: date, zone: zone) }
+            if let zone = TimeZone(identifier: page.profile.zone) {
+                PayEventText(instant: date, zone: zone)
+                    .accessibilityIdentifier("pay.history.date")
+            }
         }
     }
 }

@@ -216,7 +216,7 @@ struct PayProjection: Sendable {
             let forecast = try context.calculate(paid: all, forecast: true)
             let remaining: PayMoney?
             if let end = forecast.settlement.gross, let earned = actual.settlement.gross {
-                remaining = try PayMoney(amount: end.amount.subtracting(earned.amount), currency: bucket.currency)
+                remaining = try PayMoney(amount: end.amount.reportingDifference(earned.amount), currency: bucket.currency)
             } else {
                 remaining = nil
             }

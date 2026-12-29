@@ -409,6 +409,22 @@ final class FoundationUITests: XCTestCase {
         choose(duplicate[0])
         checkOwner(start, duplicate[0], excluding: duplicate[1])
         XCTAssertFalse(end.exists)
+
+        func verifyEntry(_ index: Int, evidence: String) {
+            let action = app.buttons["today.entry.new"].firstMatch
+            showEntireAction(action)
+            checkOwner(action, duplicate[index], excluding: duplicate[1 - index])
+            let heading = app.staticTexts["today.entry.owner"].firstMatch
+            XCTAssertTrue(heading.waitForExistence(timeout: 8), "check-action-owner")
+            XCTAssertEqual(heading.label, duplicate[index], "check-action-owner")
+            XCTAssertGreaterThanOrEqual(heading.frame.minY, app.navigationBars.firstMatch.frame.maxY)
+            capture(app, evidence)
+        }
+        verifyEntry(0, evidence: "numberedEntryFirst")
+        relaunch(app)
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 25))
+        choose(duplicate[1])
+        verifyEntry(1, evidence: "numberedEntrySecond")
     }
 
     @MainActor

@@ -34,6 +34,44 @@ struct PaySettlementTests {
                                  adjustments: adjustments, payments: payments)
     }
 
+    @Test func historicalCorrectionsStayExactAcrossSignsAndDoNotWidenStoredAmounts() throws {
+        func posting(_ direction: PaySettlement.Adjustment.Direction, _ amount: String) throws -> PaySettlement.Adjustment {
+            try .init(id: UUID(), period: period, amount: money(amount), direction: direction, reason: "Test")
+        }
+        let huge = "999999999999999999.99999999"
+        let one = try posting(.increaseGross, huge)
+        let two = try posting(.refundDeduction, huge)
+        let paid = try PaySettlement.Payment(id: UUID(), amount: money(huge), allocations: [period: PayNumber(huge)])
+        let wide = try evaluate([paid], adjustments: [one, two])
+        let gross = try #require(wide.gross)
+        #expect(gross.amount.decimal.description == "1000000000000000099.99999999")
+        #expect(wide.deductions?.amount.decimal.description == "-999999999999999989.99999999")
+        #expect(wide.net?.amount.decimal.description == "2000000000000000089.99999998")
+        #expect(wide.balance?.amount.decimal.description == "1000000000000000089.99999999")
+        #expect(throws: PayError.precisionLimit) { try JSONEncoder().encode(gross) }
+        #expect(throws: PayError.precisionLimit) { try wide.checkNewAdjustment(two) }
+        let repair = try posting(.reduceGross, "0.00000001")
+        let smaller = try evaluate([paid], adjustments: [one, two, repair])
+        try smaller.checkNewAdjustment(repair)
+        #expect(smaller.net?.amount.decimal.description == "2000000000000000089.99999997")
+        let reverse = try posting(.reduceGross, huge)
+        let repay = try posting(.increaseDeduction, huge)
+        let final = try evaluate([], adjustments: [one, two, reverse, repay])
+        let empty = try evaluate([])
+        let reordered = try evaluate([], adjustments: [repay, reverse, two, one])
+        #expect(final == empty && final == reordered)
+    }
+
+    @Test func unpricedCorrectionsStayUnknownAndCannotGrowAnExcess() throws {
+        let large = try PaySettlement.Adjustment(id: UUID(), period: period, amount: money("999999999999999999"),
+                                                 direction: .reduceGross, reason: "Test")
+        let small = try PaySettlement.Adjustment(id: UUID(), period: period, amount: money("1"),
+                                                 direction: .reduceGross, reason: "Test")
+        let value = try evaluate([], adjustments: [large, small], earned: false)
+        #expect(value.gross == nil && value.net == nil && value.balance == nil)
+        #expect(throws: PayError.precisionLimit) { try value.checkNewAdjustment(small) }
+    }
+
     @Test func partialPaymentsAndOverpaymentKeepGrossUnchanged() throws {
         let first = try PaySettlement.Payment(id: UUID(), amount: money("98.50"),
                                               allocations: [period: PayNumber("70"), other: PayNumber("25")])

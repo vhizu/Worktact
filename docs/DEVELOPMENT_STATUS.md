@@ -2,6 +2,13 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Independent review on d23653d
+
+- F5-ADJ-01. Two individually valid adjustments could make a period unreadable even after a balancing entry. Check exact historical totals, restoration, actual hours, negative corrections, the neighboring period and rollback. See [settlement policy](ARITHMETIC.md).
+- V5-04. Quick entries now use the explicit shift owner from the selector. Check the two numbered targets separately with large text and VoiceOver. The profile picker and history use the profile list order, which is separate from the shift order.
+- S76-05. Check that the payment note, date and amount allocated to the selected period are visible above the tab bar. Keep both report cancellation checks.
+- Finance and Workspace need the complete native matrix and independent confirmation of the fixes.
+
 ## Simulator review on 07059b7
 
 - In run 99 the exit action height check failed on Pro. On SE the test could not reach the remaining interval after removing the second one. Check the final hit areas, cancellation, the retained hours and adding a second interval again.
@@ -18,7 +25,7 @@ Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51
 - Through b7b3029, the local independent retest passed 44 review scenarios on five runs and 41 further interruption checks. Separate UI source review closed the reported selection error and field naming defects. Native review of both sizes and VoiceOver is still required.
 - On SE, run 68 captured the empty journal description and equipment result behind the tab bar. Require both inside the viewport. Check the object name before and after keyboard layout, plus mandatory and completion switches before and after activation. Run 68 reached the completion switch before the failure.
 - In run 69 on Pro, the required switch for the date field did not report the expected state. Verify the selected field kind, the accessible switch label and its transition from off to on after one tap. Keep both images. The earlier flag and choice flow still failed on this revision.
-- For Finance and Workspace require [all nine groups](SIMULATOR_MATRIX.md) on one revision, 598 ordinary methods, all 26 UI tests and 193 images per size. Both gates remain open. The counts below describe earlier revisions.
+- For Finance and Workspace require [all nine groups](SIMULATOR_MATRIX.md) on one revision, 604 ordinary methods, all 26 UI tests and 195 images per size. Both gates remain open. The counts below describe earlier revisions.
 
 ## Pay exports, effective dates and pending reminders
 

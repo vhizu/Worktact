@@ -17,6 +17,10 @@ extension Theme {
     }
 }
 
+extension FoundationState {
+    var profileTitles: [UUID: String] { profileCaptions(prefix: String(localized: "Профиль")) }
+}
+
 extension Accent {
     /// A white thumb needs a distinct track in both appearances.
     var switchTint: Color {

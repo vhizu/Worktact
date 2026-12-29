@@ -22,6 +22,10 @@ Absent inputs produce incomplete lines and unknown dependent totals. Empty lists
 
 Call `PaySettlement` with a single reconciled actual estimate and the payments for one profile and currency. Adjustments carry a target period, direction and nonempty explanation. Negative corrected totals are representable. The input screen must show the result and obtain confirmation for credits or refunds exceeding the original amount before storage.
 
+The transaction for a new manual adjustment reads its destination period, including work valued at the commit instant. If the magnitude of an affected gross, deduction or known net amount reaches 10^18, the adjustment must reduce that magnitude. Otherwise the transaction rolls back, including its event, index and revision. For a component with missing work inputs this protection applies to its signed adjustment subtotal. The displayed amount stays unknown. A different period has its own totals.
+
+Read historical adjustments in their original order. Gross, deductions, net, payments and balance can cross the single-entry boundary during replay or after a later change in work. Derived sums and differences allow up to 29 whole and 8 fractional digits so a carry fits within Decimal precision. An out-of-range derived total cannot be encoded as a new entry. Corrections can bring a historical excess down over several postings without rewriting history.
+
 A receipt can be allocated across periods up to its face value. The period balance is corrected net minus the amount allocated to that period. A negative result represents an overpayment. The unallocated total covers the supplied receipts once across all periods. Never add that total across reports.
 
 ## Version and time boundaries

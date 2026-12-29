@@ -88,7 +88,12 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             // transaction rather than implicitly turning it into a correction.
             let now = workClock.now()
             guard event.recorded <= now else { throw StoreFailure.stale }
-            if inserted, case .factors(let inputs, let bucket, _) = event.entry {
+            let target: PayBucket?
+            switch event.entry {
+            case .factors(_, let bucket, _), .adjustment(_, _, let bucket): target = bucket
+            default: target = nil
+            }
+            if inserted, let bucket = target {
                 // Time can cross a premium boundary without changing the
                 // database revision. Reprice inside the rollback boundary.
                 let period = try saved.period(for: bucket)
@@ -100,11 +105,18 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
                 let statement = try ledger.statement(profile, request: selected, now: now)
                 let checked = try PayProjection(book: statement, bucket: bucket, source: source,
                                                 asOf: now, diagnoseOverlaps: true)
-                try checked.checkInputs(for: inputs.version)
-                if let consent = expected.factorReview, let baseline {
-                    let before = try PayProjection(book: baseline, bucket: bucket, source: source,
-                                                   asOf: now, diagnoseOverlaps: true)
-                    try consent.verify(event: event, before: before, after: checked, at: now, work: source)
+                switch event.entry {
+                case .adjustment(let posting, _, _):
+                    guard statement.adjustments.contains(posting) else { throw StoreFailure.damaged }
+                    try checked.actual.settlement.checkNewAdjustment(posting)
+                case .factors(let inputs, _, _):
+                    try checked.checkInputs(for: inputs.version)
+                    if let consent = expected.factorReview, let baseline {
+                        let before = try PayProjection(book: baseline, bucket: bucket, source: source,
+                                                       asOf: now, diagnoseOverlaps: true)
+                        try consent.verify(event: event, before: before, after: checked, at: now, work: source)
+                    }
+                default: throw StoreFailure.stale
                 }
             }
             if inserted, case .change(let change) = event.entry {

@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ShiftLiveCard: View {
     let shift: ActualShift
-    let profile: WorkProfile
+    let owner: String
     let asOf: Date
 
     var body: some View {
@@ -10,7 +10,7 @@ struct ShiftLiveCard: View {
             if let meter = try? ShiftMeter(shift, now: date) {
                 switch meter.primary {
                 case let .working(elapsed, remaining):
-                    MonoStatusCard("Смена идёт", symbol: "clock.fill", profile: Text(verbatim: profile.name)) {
+                    MonoStatusCard("Смена идёт", symbol: "clock.fill", profile: Text(verbatim: owner)) {
                         if let remaining {
                             MonoMetric(label: "До окончания", value: Text(verbatim: ShiftDisplay.duration(remaining, countdown: true)))
                             if let progress = meter.progress {
@@ -25,7 +25,7 @@ struct ShiftLiveCard: View {
                         bounds
                     }
                 case let .resting(elapsed, targetRemaining):
-                    MonoStatusCard("Перерыв", symbol: "cup.and.saucer.fill", profile: Text(verbatim: profile.name)) {
+                    MonoStatusCard("Перерыв", symbol: "cup.and.saucer.fill", profile: Text(verbatim: owner)) {
                         if let remaining = targetRemaining {
                             MonoMetric(label: remaining < 0 ? "Сверх цели" : "До цели перерыва",
                                        value: Text(verbatim: ShiftDisplay.duration(abs(remaining), countdown: remaining > 0)))
@@ -49,7 +49,7 @@ struct ShiftLiveCard: View {
                         }
                     }
                 case .finished:
-                    MonoStatusCard("Смена завершена", symbol: "checkmark.circle", profile: Text(verbatim: profile.name)) {
+                    MonoStatusCard("Смена завершена", symbol: "checkmark.circle", profile: Text(verbatim: owner)) {
                         Text("Обновляем итог")
                     }
                 }
@@ -115,11 +115,11 @@ struct ShiftRestCard: View {
 
 struct ShiftCompletedCard: View {
     let shift: ActualShift
-    let profile: WorkProfile
+    let owner: String
     let asOf: Date
 
     var body: some View {
-        MonoStatusCard("Смена завершена", symbol: "checkmark.circle.fill", profile: Text(verbatim: profile.name)) {
+        MonoStatusCard("Смена завершена", symbol: "checkmark.circle.fill", profile: Text(verbatim: owner)) {
             if let meter = try? ShiftMeter(shift, now: asOf) {
                 if let work = meter.displayedWorkSeconds {
                     MonoMetric(label: "Чистое время работы", value: Text(verbatim: ShiftDisplay.duration(work)))
@@ -140,13 +140,14 @@ struct ShiftCompletedCard: View {
 }
 
 struct ShiftIdleCard: View {
-    let profile: WorkProfile
+    let owner: String
+    let zone: String
     let asOf: Date
     let next: PlannedPeriod?
     let hasCurrentPlan: Bool
 
     var body: some View {
-        MonoStatusCard("Вне смены", symbol: "clock", profile: Text(verbatim: profile.name)) {
+        MonoStatusCard("Вне смены", symbol: "clock", profile: Text(verbatim: owner)) {
             if hasCurrentPlan {
                 Text("По графику сейчас рабочее время").font(Mono.heading)
             } else if let next {
@@ -164,7 +165,7 @@ struct ShiftIdleCard: View {
                     ShiftLine("Полных дней до смены", Text(offDays, format: .number))
                 }
             } else {
-                Text(verbatim: profile.zone).font(Mono.detail)
+                Text(verbatim: zone).font(Mono.detail)
             }
         }
     }

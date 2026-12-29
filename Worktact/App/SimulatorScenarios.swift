@@ -67,6 +67,7 @@ enum SimulatorScenarios {
                 throw StoreFailure.invalid
             }
             preferences.cards[index].visible = false
+            preferences.modules.insert(.workspace)
             _ = try await repository.commit(.configure(preferences), revision: third.revision)
             owners.append(c.id)
         }

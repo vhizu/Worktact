@@ -23,6 +23,78 @@ struct ModuleStoreTests {
         return (source, try #require(ready.current), ready)
     }
 
+    private func correction(_ text: String, _ direction: PaySettlement.Adjustment.Direction,
+                            page: PayPage, destination: PayBucket) throws -> PayEvent {
+        let money = try PayMoney(amount: PayNumber(text), currency: destination.currency)
+        let value = PaySettlement.Adjustment(id: UUID(), period: destination.id, amount: money,
+                                             direction: direction, reason: "Test")
+        return try page.adjustment(value, date: page.now, recorded: page.now)
+    }
+
+    @Test func adjustmentOverflowRollsBackHistoryIndexesAndRevisionInItsDestination() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, _) = try await store()
+        _ = try await price(source, owner)
+        let writer = LocalRepository(root: root, clock: Fixed(hour: 20))
+        _ = try await writer.open()
+        let request = PayRequest(inventory: .destinations)
+        let first = try await writer.payPage(owner.id, request: request)
+        let window = try #require(first.window.bucket)
+        let max = "999999999999999999.99"
+        let original = try correction(max, .increaseGross, page: first, destination: window)
+        _ = try await writer.savePay(original, expected: first.revision)
+        let before = try await writer.payPage(owner.id, request: request)
+        let settlement = try before.projection().actual.settlement
+        #expect(settlement.gross?.amount.decimal.description == max)
+        for kind: PaySettlement.Adjustment.Direction in [.increaseGross, .refundDeduction] {
+            let excess = try correction("0.01", kind, page: before, destination: window)
+            await #expect(throws: PayError.precisionLimit) {
+                try await writer.savePay(excess, expected: before.revision)
+            }
+        }
+        let opened = LocalRepository(root: root, clock: Fixed(hour: 20))
+        _ = try await opened.open()
+        let after = try await opened.payPage(owner.id, request: request)
+        #expect(after.revision == before.revision && after.book.adjustments.count == 1)
+        let verified = try after.projection().actual.settlement
+        #expect(settlement == verified)
+        let rows = try after.report().rows
+        #expect(rows.first { $0.kind == .gross }?.amount?.decimal.description == max)
+        let adjacent = try #require(after.window.choices.first { $0.first > window.first })
+        let next = try correction(max, .reduceGross, page: after, destination: adjacent)
+        _ = try await opened.savePay(next, expected: after.revision)
+        let current = try await opened.payPage(owner.id, request: request)
+        let excess = try correction("0.01", .reduceGross, page: current, destination: adjacent)
+        await #expect(throws: PayError.precisionLimit) { try await opened.savePay(excess, expected: current.revision) }
+        let later = try await opened.payPage(owner.id, request: .init(day: adjacent.first))
+        #expect(later.revision == current.revision && later.book.adjustments.count == 1)
+        let negative = try PayNumber("-" + max)
+        #expect(try later.projection().actual.settlement.gross?.amount == negative)
+        let balanced = try correction(max, .increaseGross, page: later, destination: adjacent)
+        _ = try await opened.savePay(balanced, expected: later.revision)
+    }
+
+    @Test func correctionLimitIncludesActualWorkAtCommit() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (source, owner, _) = try await store()
+        _ = try await price(source, owner)
+        let writer = LocalRepository(root: root, clock: Fixed(hour: 20))
+        _ = try await writer.open()
+        let snapshot = try await writer.refreshTracking()
+        let policy = try #require(snapshot.snapshot.policies[owner.id])
+        let hour = try #require(WorkInterval(start: Fixed(hour: 10).now(), end: Fixed(hour: 11).now()))
+        _ = try await writer.perform(.init(policy: policy, operation: .add(hour)), revision: snapshot.state.revision)
+        let before = try await writer.payPage(owner.id, request: .init(inventory: .destinations))
+        let window = try #require(before.window.bucket)
+        #expect(try before.projection().actual.settlement.gross?.amount.decimal == 350)
+        let over = try correction("999999999999999650", .increaseGross, page: before, destination: window)
+        await #expect(throws: PayError.precisionLimit) { try await writer.savePay(over, expected: before.revision) }
+        let fits = try correction("999999999999999649.99999999", .increaseGross, page: before, destination: window)
+        _ = try await writer.savePay(fits, expected: before.revision)
+        let checked = try await writer.payPage(owner.id, request: .init())
+        #expect(try checked.projection().actual.settlement.gross?.amount.decimal.description == "999999999999999999.99999999")
+    }
+
     @Test func activeNightShiftAcrossTwoStoredMonthsUsesOneValuationAndNoWrites() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let (source, owner, _) = try await store()

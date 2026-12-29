@@ -77,15 +77,16 @@ struct ProfileMenu: View {
     @Environment(Session.self) private var session
 
     var body: some View {
+        let titles = session.state.profileTitles
         Menu {
             ForEach(session.state.active) { profile in
                 Button {
                     session.send(.select(profile.id))
                 } label: {
                     if session.state.selected == profile.id {
-                        Label(profile.name, systemImage: "checkmark")
+                        Label(titles[profile.id] ?? profile.name, systemImage: "checkmark")
                     } else {
-                        Text(profile.name)
+                        Text(verbatim: titles[profile.id] ?? profile.name)
                     }
                 }
             }
@@ -93,7 +94,7 @@ struct ProfileMenu: View {
         } label: {
             HStack(spacing: Mono.Space.small) {
                 if let profile = session.state.current {
-                    Label(profile.name, systemImage: profile.icon.rawValue)
+                    Label(titles[profile.id] ?? profile.name, systemImage: profile.icon.rawValue)
                         .foregroundStyle(profile.color.color)
                         .multilineTextAlignment(.leading)
                 } else {

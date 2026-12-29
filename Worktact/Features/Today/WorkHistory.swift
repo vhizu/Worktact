@@ -22,11 +22,12 @@ struct WorkHistory: View {
     private var profile: WorkProfile? { session.state.profiles.first { $0.id == chosen } }
 
     var body: some View {
+        let titles = session.state.profileTitles
         List {
             Section {
                 Picker("Профиль", selection: $chosen) {
                     ForEach(session.state.profiles) { owner in
-                        Label(owner.name, systemImage: owner.archived ? "archivebox" : owner.icon.rawValue)
+                        Label(titles[owner.id] ?? owner.name, systemImage: owner.archived ? "archivebox" : owner.icon.rawValue)
                             .tag(owner.id)
                     }
                 }

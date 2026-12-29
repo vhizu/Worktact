@@ -132,11 +132,13 @@ struct ShiftDashboard: View {
     }
 
     @ViewBuilder private func dashboard(_ info: ShiftOverview, actual: WorkProfile, policy: TrackingPolicy) -> some View {
+        let titles = session.state.profileTitles
+        let caption = info.selected.flatMap { info.actionOwner(for: $0.id, names: names) }
+        let owner = (info.active.count > 1 ? caption : nil) ?? titles[actual.id] ?? actual.name
         let layout = cards
         let split = layout.firstIndex { $0.id == .upcoming || $0.id == .mascot || $0.id == .entries } ?? layout.endIndex
         if let shift = info.selected, !progressVisible {
-            let name = info.actionOwner(for: shift.id, names: names) ?? actual.name
-            MonoRow(title: Text(verbatim: name), symbol: actual.icon.rawValue,
+            MonoRow(title: Text(verbatim: owner), symbol: actual.icon.rawValue,
                     detail: shift.rest.sessions.contains { $0.end == nil } ? Text("Перерыв") : Text("Смена идёт"))
         }
         if !info.clockIssues.isEmpty {
@@ -144,11 +146,10 @@ struct ShiftDashboard: View {
             retry
         }
         ForEach(layout.prefix(split)) { item in
-            card(item.id, info: info, actual: actual)
+            card(item.id, info: info, actual: actual, owner: owner)
         }
         if let shift = info.selected {
-            let caption = info.active.count > 1 || actual.id != profile.id
-                ? info.actionOwner(for: shift.id, names: names) ?? actual.name : nil
+            let caption = info.active.count > 1 || actual.id != profile.id || owner != actual.name ? owner : nil
             if info.target != nil {
                 breakControls(shift, policy: policy, caption: caption)
             }
@@ -171,7 +172,7 @@ struct ShiftDashboard: View {
             if let requested = snapshot.policies[profile.id] {
                 DisclosureGroup("Ещё одна смена") {
                     VStack(alignment: .leading, spacing: Mono.Space.small) {
-                        Text(verbatim: profile.name).font(Mono.action)
+                        Text(verbatim: titles[profile.id] ?? profile.name).font(Mono.action)
                         plannedStarts(for: profile, policy: requested)
                         manual(requested, secondary: true)
                     }.padding(.top, Mono.Space.small)
@@ -190,19 +191,19 @@ struct ShiftDashboard: View {
             }
         }
         ForEach(layout.dropFirst(split)) { item in
-            card(item.id, info: info, actual: actual)
+            card(item.id, info: info, actual: actual, owner: owner)
         }
     }
 
-    @ViewBuilder private func card(_ id: TodayCard, info: ShiftOverview, actual: WorkProfile) -> some View {
+    @ViewBuilder private func card(_ id: TodayCard, info: ShiftOverview, actual: WorkProfile, owner: String) -> some View {
         switch id {
         case .progress:
             if let selected = info.selected {
-                ShiftLiveCard(shift: selected, profile: actual, asOf: snapshot.asOf)
+                ShiftLiveCard(shift: selected, owner: owner, asOf: snapshot.asOf)
             } else if let last = info.last, showLast(last) {
-                ShiftCompletedCard(shift: last, profile: actual, asOf: snapshot.asOf)
+                ShiftCompletedCard(shift: last, owner: owner, asOf: snapshot.asOf)
             } else {
-                ShiftIdleCard(profile: actual, asOf: snapshot.asOf,
+                ShiftIdleCard(owner: owner, zone: actual.zone, asOf: snapshot.asOf,
                               next: upcomingVisible ? info.upcoming : nil, hasCurrentPlan: !info.currentPlan.isEmpty)
             }
         case .rest:
@@ -214,10 +215,9 @@ struct ShiftDashboard: View {
         case .mascot:
             MonoCard { Label("Спокойного дня", systemImage: "sun.max") }
         case .income:
-            let owner = info.selected.flatMap { info.actionOwner(for: $0.id, names: names) } ?? actual.name
             TodayIncome(profile: actual, shift: info.selected?.id, owner: owner).id(actual.id)
         case .entries:
-            TodayEntries(profile: actual, shift: info.selected?.id).id(actual.id)
+            TodayEntries(profile: actual, shift: info.selected?.id, owner: owner).id(actual.id)
         }
     }
 

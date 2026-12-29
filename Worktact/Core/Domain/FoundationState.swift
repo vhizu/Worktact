@@ -97,6 +97,23 @@ struct FoundationState: Codable, Equatable, Sendable {
     var current: WorkProfile? { profiles.first { $0.id == selected } }
     var active: [WorkProfile] { profiles.filter { !$0.archived } }
 
+    /// Number the complete profile list only on a collision, so a literal
+    /// numbered name cannot mask another choice. Archiving does not reorder
+    /// the list. This is independent of the chronological shift selector.
+    func profileCaptions(prefix: String) -> [UUID: String] {
+        let names = profiles.map {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                .folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+        }
+        let numbered = Set(names).count != names.count
+        var captions = [UUID: String]()
+        for (index, profile) in profiles.enumerated() {
+            let label = numbered ? prefix + " " + String(index + 1) + " · " : ""
+            captions[profile.id] = label + profile.name
+        }
+        return captions
+    }
+
     func validate() throws {
         let ids = Set(active.map(\.id))
         let cards = preferences.cards.map(\.id)

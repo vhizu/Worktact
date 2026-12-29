@@ -3,6 +3,24 @@ import Testing
 @testable import Worktact
 
 struct ProfileTests {
+    @Test func profileCaptionsStayDistinctThroughArchiveAndDoNotRenameStoredProfiles() throws {
+        var state = FoundationState()
+        let first = WorkProfile(name: "Sample", zone: "UTC")
+        let other = WorkProfile(name: "ＳＡＭＰＬＥ", zone: "UTC")
+        let literal = WorkProfile(name: "Profile 1 · Sample", zone: "UTC")
+        try state.apply(.save(first))
+        #expect(state.profileCaptions(prefix: "Profile")[first.id] == first.name)
+        try state.apply(.save(other))
+        try state.apply(.save(literal))
+        let names = state.profileCaptions(prefix: "Profile")
+        #expect(names[first.id] == "Profile 1 · Sample")
+        #expect(names[other.id] == "Profile 2 · " + other.name)
+        #expect(names[literal.id] == "Profile 3 · " + literal.name)
+        try state.apply(.archive(first.id, true), at: Date(timeIntervalSinceReferenceDate: 1))
+        #expect(state.profileCaptions(prefix: "Profile") == names)
+        #expect(state.profiles.map { $0.name } == [first.name, other.name, literal.name])
+    }
+
     @Test func resettingCardOrderNeverRevealsPrivateEarningsOrChangesOtherVisibility() throws {
         var settings = Preferences()
         settings.modules = Set(Module.allCases)

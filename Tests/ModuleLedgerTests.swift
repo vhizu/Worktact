@@ -229,6 +229,46 @@ struct ModuleLedgerTests {
         }
     }
 
+    @Test func historicalAdjustmentOverflowRemainsReadableAfterRestoreAndRepair() throws {
+        let files = WorkspaceFiles(directory: URL.temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: files.directory) }
+        let fixture = try PayScheduleFixture(owner: profile)
+        let current = try fixture.page(fixture.book)
+        func delta(_ direction: PaySettlement.Adjustment.Direction, _ amount: String) throws -> PayEvent {
+            let money = try PayMoney(amount: PayNumber(amount), currency: fixture.bucket.currency)
+            let value = PaySettlement.Adjustment(id: UUID(), period: fixture.bucket.id, amount: money,
+                                                 direction: direction, reason: "Test")
+            return try current.adjustment(value, date: fixture.now, recorded: fixture.now)
+        }
+        let initial = try delta(.increaseGross, "999999999999999279.99999999")
+        let crossing = try delta(.increaseGross, "0.00000001")
+        let original = try database()
+        try original.write { db in
+            var book = PayBook(profile: profile)
+            for item in fixture.book.history + [initial, crossing] {
+                book = try PayLedger(db: db).insert(item, after: book, restoring: true)
+            }
+        }
+        let data = try original.read { try exported($0, files: files) }
+        let copy = try database()
+        try copy.write { db in
+            try imported(data, db: db, files: files, shift: backupShift)
+            #expect(try exported(db, files: files) == data)
+            let ledger = PayLedger(db: db)
+            let statement = try ledger.statement(fixture.profile, request: .init(), now: fixture.now)
+            let page = try fixture.page(statement)
+            let exact = "1000000000000000000"
+            #expect(try page.projection().actual.settlement.gross?.amount.decimal.description == exact)
+            let rows = try page.report().rows
+            #expect(rows.first { $0.kind == .gross }?.amount?.decimal.description == exact)
+            let repair = try delta(.reduceGross, "0.00000001")
+            _ = try ledger.insert(repair, after: ledger.forWrite(repair))
+            let next = try fixture.page(ledger.read(profile: profile))
+            #expect(try next.projection().actual.settlement.gross?.amount.decimal.description == "999999999999999999.99999999")
+            _ = try next.report()
+        }
+    }
+
     @Test func legacyTotalsSurviveMigrationScopedReadsAndArchiveWithoutWeakeningNewWrites() throws {
         let owner = WorkProfile(id: profile, name: "Test", zone: "UTC")
         let day = try #require(LocalDay(year: 2001, month: 1, day: 1))

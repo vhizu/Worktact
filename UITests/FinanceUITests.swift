@@ -353,7 +353,7 @@ final class FinanceCalendarUITests: XCTestCase {
         ui.cancelReportExport("Табель и заработок в PDF")
         ui.checkEvents(4)
         ui.tapButton("История операций")
-        ui.checkNote("Advance")
+        ui.checkReceiptHistory(note: "Advance", allocated: "125.5")
         ui.capture("financeHistory")
         ui.tap("pay.history.rules")
         ui.findLabel("Salary")
@@ -1250,9 +1250,17 @@ private final class FinanceFlow {
         select(current, line: line)
     }
 
-    func checkNote(_ note: String) {
+    func checkReceiptHistory(note: String, allocated: String) {
         let row = item("pay.history.note")
         reveal(row)
         XCTAssertEqual(row.label, note)
+        let date = item("pay.history.date")
+        guard let stamp = reveal(date, nearby: true) else { return }
+        XCTAssertFalse(stamp.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        money("pay.history.allocated", allocated)
+        let credited = item("pay.history.allocated")
+        frameForEvidence(credited, includingPrevious: row, stayAboveTabs: true)
+        XCTAssertGreaterThanOrEqual(date.frame.minY, row.frame.minY)
+        XCTAssertLessThanOrEqual(date.frame.maxY, credited.frame.maxY)
     }
 }

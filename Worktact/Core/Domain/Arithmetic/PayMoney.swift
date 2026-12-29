@@ -45,13 +45,30 @@ struct PayNumber: Sendable, Equatable, Codable {
         try container.encode(NSDecimalString(&value, Self.locale))
     }
 
-    /// Display and reports only. This is the only path for an older
-    /// collection of valid payments to exceed the individual entry limit.
-    /// Both operands align exactly within Decimal's 38 significant digits.
+    /// Historical postings remain individually encodable even when their
+    /// derived totals exceed 18 whole digits. Never widen the storage type.
     init(reporting total: PayReceiptTotal, deductedFrom net: PayNumber? = nil) throws {
         let value = net.map { $0.decimal - total.decimal } ?? total.decimal
-        guard !value.isNaN, value.exponent >= -8 else { throw PayError.precisionLimit }
-        decimal = value == 0 ? 0 : value
+        self = try Self.report(value)
+    }
+
+    // Up to 29 whole and 8 fractional digits. Adding or subtracting two
+    // such values needs at most 38 aligned digits, including a carry.
+    private static func report(_ value: Decimal) throws -> Self {
+        let bound = limit * Decimal(Int64(100_000_000_000))
+        guard !value.isNaN, value.exponent >= -8, value > -bound, value < bound
+        else { throw PayError.precisionLimit }
+        return Self(exact: value == 0 ? 0 : value)
+    }
+
+    func reportingSum(_ value: Self) throws -> Self { try Self.report(decimal + value.decimal) }
+    func reportingDifference(_ value: Self) throws -> Self { try Self.report(decimal - value.decimal) }
+
+    /// A repair may reduce a historical excess in several entries. New
+    /// postings must not cross the entry bound or increase that excess.
+    func checkPostingChange(_ delta: Decimal) throws {
+        guard delta == 0 || abs(decimal) < Self.limit || abs(decimal) < abs(decimal - delta)
+        else { throw PayError.precisionLimit }
     }
 
     // Two bounded values need at most 27 aligned digits, including carry.

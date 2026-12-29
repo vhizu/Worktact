@@ -131,7 +131,7 @@ struct PayAttribution: Sendable {
         guard totalTime == projection.actual.milliseconds else { throw PayBook.Issue.stale }
         rows = result
         if let gross = projection.actual.settlement.gross, let timed {
-            nonTimedGross = try PayMoney(amount: gross.amount.subtracting(timed), currency: currency)
+            nonTimedGross = try PayMoney(amount: gross.amount.reportingDifference(timed), currency: currency)
         } else {
             nonTimedGross = nil
         }

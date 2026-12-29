@@ -138,6 +138,7 @@ struct TodayEntries: View {
     @Environment(Session.self) private var session
     let profile: WorkProfile
     let shift: UUID?
+    let owner: String
     private struct Choice: Identifiable {
         let id: UUID
         let title: String
@@ -150,13 +151,16 @@ struct TodayEntries: View {
         let revision = session.state.revision
         MonoCard {
             Label("Быстрые записи", systemImage: "square.and.pencil").font(Mono.action)
-            Text(verbatim: profile.name).font(Mono.detail)
+            Text(verbatim: owner).font(Mono.detail)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("today.entry.owner")
             NavigationLink {
                 destination(.note(shift: shift))
             } label: {
                 Label("Новая запись", systemImage: "plus")
             }
             .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+            .accessibilityValue(Text(verbatim: owner))
             .accessibilityIdentifier("today.entry.new")
             if !forms.isEmpty {
                 Menu {
@@ -166,12 +170,14 @@ struct TodayEntries: View {
                         } label: {
                             Text(verbatim: template.title)
                         }
+                        .accessibilityValue(Text(verbatim: owner))
                     }
                 } label: {
                     Label("Заполнить шаблон", systemImage: "list.bullet.rectangle")
                         .labelStyle(MonoActionLabelStyle())
                         .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget)
                 }
+                .accessibilityValue(Text(verbatim: owner))
                 .accessibilityIdentifier("today.entry.template")
             }
             if failed { MonoWarning("Не удалось загрузить рабочие записи.") }
