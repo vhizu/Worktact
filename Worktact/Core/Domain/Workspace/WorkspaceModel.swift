@@ -50,6 +50,9 @@ protocol WorkspaceDraftReading: Sendable {
             guard page.profile == base.profile, page.generation == choiceGeneration, page.rows.contains(row)
             else { throw JournalIssue.stale }
         }
+        if case .record(let prior, _, _) = editor, row.skipped, prior?.draft.shift != row.id {
+            throw JournalIssue.missingLink
+        }
         // A reopened filter may still contain a pinned label from an older
         // generation even when this page is as new as the editor.
         let replacing: Bool
@@ -240,7 +243,7 @@ final class WorkspaceModel {
                 available = entry.profile == snapshot.profile && !entry.deleted && form == nil
             } else {
                 available = (form.map { !$0.archived && snapshot.forms.contains($0) } ?? true) &&
-                    (shift.map { key in snapshot.shifts.contains { $0.id == key } } ?? true)
+                    (shift.map { snapshot.allowsNewRecordLink(to: $0) } ?? true)
             }
         case .run(let run, let creating):
             if creating {
@@ -308,7 +311,7 @@ final class WorkspaceModel {
     }
 
     func newEntry(shift: UUID?, form: FormTemplate? = nil) {
-        if let shift, !snapshot.shifts.contains(where: { $0.id == shift }) {
+        if let shift, !snapshot.allowsNewRecordLink(to: shift) {
             notice = WorkspaceProblem.explain(JournalIssue.missingLink)
             return
         }

@@ -81,6 +81,11 @@ struct WorkspaceSnapshot: Equatable, Sendable {
         self.checklistHistory = checklistHistory
     }
 
+    /// A skipped shift can be viewed in history but cannot own a new link.
+    func allowsNewRecordLink(to id: UUID) -> Bool {
+        shifts.contains { $0.id == id && !$0.skipped }
+    }
+
     func available(_ destination: WorkspaceReminder.Destination) -> Bool {
         switch destination {
         case .form(let id): forms.contains { $0.id == id && !$0.archived }
@@ -110,7 +115,7 @@ enum WorkspaceChange: Equatable, Sendable {
                 else { throw JournalIssue.stale }
             }
             if let shift = draft.shift, previous?.draft.shift != shift,
-               !source.shifts.contains(where: { $0.id == shift && !$0.skipped }) {
+               !source.allowsNewRecordLink(to: shift) {
                 throw JournalIssue.missingLink
             }
             for (next, old) in [(draft.category, previous?.draft.category),

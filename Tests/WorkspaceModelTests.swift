@@ -517,6 +517,57 @@ struct WorkspaceModelTests {
         }
     }
 
+    @Test @MainActor func skippedShiftCannotStartANewRecordButExistingLinksRemainEditable() async throws {
+        let skipped = WorkspaceShift(id: UUID(), profile: profile, title: "Previous", skipped: true)
+        let current = WorkspaceShift(id: UUID(), profile: profile, title: "Current")
+        let form = try FormTemplate(profileID: profile, schema: .init(title: "Form", fields: [
+            FormField(label: "A", kind: .line)
+        ]))
+        let source = try WorkspaceSnapshot(profile: profile, profileName: "A", zone: .gmt, generation: 2,
+                                           shifts: [skipped, current], suggestedShift: current.id, forms: [form])
+        let gateway = WorkspaceTestGateway(profile: profile)
+        for template in [nil, Optional(form)] {
+            let action = template.map { WorkspaceLaunch.form(template: $0.id, shift: skipped.id) }
+            let model = WorkspaceModel(snapshot: source, gateway: gateway, clock: clock)
+            model.start(action ?? .note(shift: skipped.id), locale: locale)
+            #expect(model.sheet == nil && model.notice == .missing)
+
+            let direct = WorkspaceModel(snapshot: source, gateway: gateway, clock: clock)
+            direct.open(.record(nil, shift: skipped.id, form: template))
+            #expect(direct.sheet == nil && direct.notice == .stale)
+            for link in [nil, Optional(current.id)] {
+                let valid = WorkspaceModel(snapshot: source, gateway: gateway, clock: clock)
+                valid.newEntry(shift: link, form: template)
+                guard case .record(nil, let actual, let incoming)? = valid.sheet?.editor else {
+                    Issue.record("An unlinked or eligible draft should open")
+                    continue
+                }
+                #expect(actual == link && incoming == template)
+                let sheet = try #require(valid.sheet)
+                #expect(throws: JournalIssue.missingLink) { try sheet.select(skipped) }
+                #expect(sheet.snapshot == source)
+            }
+        }
+
+        let original = JournalDraft(occurred: clock.now(), zone: "UTC", shift: skipped.id, title: "Before")
+        let context = JournalContext(profile: profile, shifts: [skipped.id])
+        let row = try JournalRecord(id: UUID(), draft: original, now: clock.now(), in: context)
+        let history = WorkspaceModel(snapshot: source, gateway: gateway, clock: clock)
+        history.open(.record(row, shift: skipped.id, form: nil))
+        let reopened = try #require(history.sheet)
+        try reopened.select(skipped)
+        var edited = row.draft
+        edited.title = "After"
+        try WorkspaceChange.record(id: row.id, previous: row, draft: edited).validate(in: reopened.snapshot)
+        let fresh = WorkspaceChange.record(id: UUID(), previous: nil, draft: edited)
+        #expect(throws: JournalIssue.missingLink) { try fresh.validate(in: source) }
+        history.sheet = nil
+        history.open(.filters)
+        try #require(history.sheet).select(skipped)
+        let writes = await gateway.writes
+        #expect(writes.isEmpty)
+    }
+
     @Test @MainActor func aSkippedShiftCanReopenAnExistingRunButCannotLaunchANewPrompt() throws {
         let shift = WorkspaceShift(id: UUID(), profile: profile, title: "Skipped", skipped: true)
         let task = ChecklistDraft.Item(id: UUID(), title: "Task", required: false)
