@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ArchivedRecord: View {
+    @Environment(\.profileLabels) private var profileLabels
     let record: JournalRecord
     let snapshot: WorkspaceSnapshot
     let reader: ArchivedWorkspaceReader
@@ -14,7 +15,7 @@ struct ArchivedRecord: View {
                 if !draft.text.isEmpty { Text(verbatim: draft.text).textSelection(.enabled) }
             }
             Section {
-                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
+                LabeledContent("Профиль") { Text(verbatim: profileLabels[snapshot.profile] ?? snapshot.profileName).foregroundStyle(Mono.muted) }
                 if let shift = draft.shift {
                     LabeledContent("Смена") {
                         WorkspaceShiftLabel(snapshot: snapshot, id: shift)

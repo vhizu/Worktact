@@ -43,6 +43,7 @@ private struct DurationField: View {
 }
 
 struct RestSettings: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     @Environment(\.openURL) private var openURL
     let policy: TrackingPolicy
@@ -71,7 +72,7 @@ struct RestSettings: View {
                         isValid: valid, save: save) {
             Section {
                 if let profile = session.state.profiles.first(where: { $0.id == policy.profile }) {
-                    Label(profile.name, systemImage: profile.icon.rawValue)
+                    Label(profileLabels[profile.id] ?? profile.name, systemImage: profile.icon.rawValue)
                 }
                 Text("Виды и лимиты действуют со следующей смены. Текущая смена и история сохраняют прежние правила.")
                 Text("Введите минуты или ЧЧ:ММ:СС. Пустое поле означает отсутствие ограничения или сигнала.")

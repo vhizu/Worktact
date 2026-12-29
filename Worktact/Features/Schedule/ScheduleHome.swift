@@ -14,6 +14,7 @@ private struct ScheduleSheet: Identifiable {
 }
 
 struct ScheduleHome: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
     let profile: WorkProfile
@@ -295,7 +296,7 @@ struct ScheduleHome: View {
                     .disabled(working)
                 }
             }
-        } header: { Text(verbatim: profile.name) }
+        } header: { Text(verbatim: profileLabels[profile.id] ?? profile.name) }
     }
 
     private func openBuilder(_ version: PlanVersion?) {

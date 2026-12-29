@@ -7,6 +7,7 @@ func workspaceDismissKeyboard() {
 }
 
 struct WorkspaceFilterSheet: View {
+    @Environment(\.profileLabels) private var profileLabels
     @State private var draft: WorkspaceFilters
     @State private var original: WorkspaceFilters.Baseline
     @Environment(\.locale) private var locale
@@ -49,7 +50,7 @@ struct WorkspaceFilterSheet: View {
             return issue?.message
         } content: {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
+                LabeledContent("Профиль") { Text(verbatim: profileLabels[snapshot.profile] ?? snapshot.profileName) }
                 MonoField("Поиск по журналу", text: $draft.text, inputID: "workspace.filter.text")
                 Picker("Порядок", selection: $draft.oldestFirst) {
                     Text("Сначала новые").tag(false)

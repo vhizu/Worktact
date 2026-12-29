@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PayShiftSourceScreen: View {
+    @Environment(\.profileLabels) private var profileLabels
     let page: PayPage
     let projection: PayProjection
     let selection: PayShiftSources.Selection
@@ -22,7 +23,7 @@ struct PayShiftSourceScreen: View {
                     PayShiftDetail(page: page, sources: sources, entry: entry)
                 } else {
                     Section {
-                        Text(verbatim: page.profile.name).font(Mono.heading)
+                        Text(verbatim: profileLabels[page.profile.id] ?? page.profile.name).font(Mono.heading)
                         if case .interval(_, _, let span) = selection {
                             PayReviewLine("Оплачиваемый интервал") { PaySourceTime(span: span, zone: sources.zone) }
                         }
@@ -86,6 +87,7 @@ private struct PaySourceTime: View {
 }
 
 private struct PayShiftDetail: View {
+    @Environment(\.profileLabels) private var profileLabels
     let page: PayPage
     let sources: PayShiftSources
     let entry: PayShiftSources.Entry
@@ -97,7 +99,7 @@ private struct PayShiftDetail: View {
 
     var body: some View {
         Section {
-            Text(verbatim: page.profile.name).font(Mono.heading)
+            Text(verbatim: profileLabels[page.profile.id] ?? page.profile.name).font(Mono.heading)
             Text(entry.kind.title).font(Mono.action)
             if entry.name.isEmpty { Text("Без типа смены") }
             else { Text(verbatim: entry.name) }

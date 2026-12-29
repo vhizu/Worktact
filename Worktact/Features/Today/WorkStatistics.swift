@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WorkStatistics: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     let profile: WorkProfile
     @State private var first: Date
@@ -38,7 +39,7 @@ struct WorkStatistics: View {
     var body: some View {
         Form {
             Section {
-                Label(profile.name, systemImage: profile.icon.rawValue)
+                Label(profileLabels[profile.id] ?? profile.name, systemImage: profile.icon.rawValue)
                 Text(verbatim: profile.zone).foregroundStyle(.secondary)
                 DatePicker("С даты", selection: $first, displayedComponents: .date)
                 DatePicker("По дату включительно", selection: $last, displayedComponents: .date)

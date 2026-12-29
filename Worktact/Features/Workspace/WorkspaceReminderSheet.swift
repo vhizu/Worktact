@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WorkspaceReminderSheet: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     let snapshot: WorkspaceSnapshot
@@ -29,7 +30,7 @@ struct WorkspaceReminderSheet: View {
             catch { return WorkspaceProblem.explain(error).message }
         } content: {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName) }
+                LabeledContent("Профиль") { Text(verbatim: profileLabels[snapshot.profile] ?? snapshot.profileName) }
                 Toggle("Включено", isOn: $draft.enabled)
                 Picker("Что открыть", selection: $draft.target) {
                     Text("Чек-лист").tag(WorkspaceReminderDraft.Target.checklist)

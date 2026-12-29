@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PayStatistics: View {
+    @Environment(\.profileLabels) private var profileLabels
     let page: PayPage
     @Environment(\.locale) private var locale
     @State private var stats: Analysis?
@@ -72,7 +73,7 @@ struct PayStatistics: View {
     var body: some View {
         List {
             Section {
-                Text(verbatim: page.profile.name).font(Mono.heading)
+                Text(verbatim: profileLabels[page.profile.id] ?? page.profile.name).font(Mono.heading)
                 if let period = page.window.period {
                     PayReviewLine("Расчётный период") {
                         PayDateText(day: period.first)

@@ -10,6 +10,7 @@ struct ShiftDashboard: View {
     let profile: WorkProfile
     let snapshot: TrackingSnapshot
     @Environment(Session.self) private var session
+    @Environment(\.profileLabels) private var titles
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selectedID: UUID?
     @State private var actions = ShiftActions()
@@ -65,7 +66,8 @@ struct ShiftDashboard: View {
 
     @ViewBuilder private func selector(_ overview: ShiftOverview) -> some View {
         MonoCard {
-            if let selected = overview.selected, let caption = overview.actionOwner(for: selected.id, names: names) {
+            if let selected = overview.selected,
+               let caption = overview.actionOwner(for: selected.id, names: names, titles: titles) {
                 if typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: Mono.Space.tight) {
                         Text("Действия для смены")
@@ -85,7 +87,7 @@ struct ShiftDashboard: View {
                 if let owner = session.state.active.first(where: { $0.id == item.profile }),
                    let start = item.phase.start {
                     let selected = item.id == overview.selected?.id
-                    let caption = overview.actionOwner(for: item.id, names: names) ?? owner.name
+                    let caption = overview.actionOwner(for: item.id, names: names, titles: titles) ?? owner.name
                     let date = ShiftDisplay.stamp(start, zone: item.zone, exact: true)
                     let kindID = item.rest.sessions.first { $0.end == nil }?.kindID
                     let kind = item.rest.policy.kinds.first { $0.id == kindID }
@@ -132,9 +134,8 @@ struct ShiftDashboard: View {
     }
 
     @ViewBuilder private func dashboard(_ info: ShiftOverview, actual: WorkProfile, policy: TrackingPolicy) -> some View {
-        let titles = session.state.profileTitles
-        let caption = info.selected.flatMap { info.actionOwner(for: $0.id, names: names) }
-        let owner = (info.active.count > 1 ? caption : nil) ?? titles[actual.id] ?? actual.name
+        let caption = info.selected.flatMap { info.actionOwner(for: $0.id, names: names, titles: titles) }
+        let owner = caption ?? titles[actual.id] ?? actual.name
         let layout = cards
         let split = layout.firstIndex { $0.id == .upcoming || $0.id == .mascot || $0.id == .entries } ?? layout.endIndex
         if let shift = info.selected, !progressVisible {

@@ -34,7 +34,8 @@ struct ShiftDetails: View {
     @ViewBuilder private var summary: some View {
         Section {
             if let profile {
-                MonoRow(title: Text(verbatim: profile.name), symbol: profile.icon.rawValue,
+                let title = session.shiftTitle(profile: profile.id, shift: shift.id) ?? profile.name
+                MonoRow(title: Text(verbatim: title), symbol: profile.icon.rawValue,
                         detail: Text(verbatim: shift.zone))
             }
             Text(shift.source.shiftCaption).font(Mono.detail)

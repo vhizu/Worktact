@@ -21,6 +21,22 @@ extension FoundationState {
     var profileTitles: [UUID: String] { profileCaptions(prefix: String(localized: "Профиль")) }
 }
 
+extension EnvironmentValues {
+    @Entry var profileLabels: [UUID: String] = [:]
+}
+
+extension Session {
+    func shiftTitle(profile: UUID, shift: UUID?) -> String? {
+        let titles = state.profileTitles
+        guard let shift, let tracking,
+              let overview = try? tracking.overview(profile: profile, selectedID: shift),
+              overview.selected?.profile == profile, overview.selected?.id == shift
+        else { return titles[profile] }
+        let names = Dictionary(uniqueKeysWithValues: state.active.map { ($0.id, $0.name) })
+        return overview.actionOwner(for: shift, names: names, titles: titles) ?? titles[profile]
+    }
+}
+
 extension Accent {
     /// A white thumb needs a distinct track in both appearances.
     var switchTint: Color {

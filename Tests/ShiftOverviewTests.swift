@@ -47,6 +47,12 @@ struct ShiftOverviewTests {
                                           shifts: [first, second], periods: [], now: at(22))
         #expect(remaining.selected == first && remaining.profile == a)
         #expect(remaining.target != target)
+        let names = [a: "Sample", b: "sample"]
+        let titles = [a: "Profile 1 · Sample", b: "Profile 2 · sample"]
+        #expect(remaining.actionOwner(for: first.id, names: names, titles: titles) == titles[a])
+        #expect(remaining.actionOwner(for: second.id, names: names, titles: titles) == nil)
+        #expect(choice.actionOwner(for: second.id, names: names, titles: titles) ==
+                choice.actionOwner(for: second.id, names: names))
     }
 
     @Test func actionCaptionsFollowTheSelectedShiftInsteadOfThePreferredProfile() throws {

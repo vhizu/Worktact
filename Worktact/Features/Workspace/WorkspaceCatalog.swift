@@ -29,6 +29,7 @@ struct WorkspaceReferenceDetail: View {
 }
 
 struct WorkspaceItemSheet: View {
+    @Environment(\.profileLabels) private var profileLabels
     let snapshot: WorkspaceSnapshot
     let kind: JournalReference.Kind
     let previous: JournalItem?
@@ -89,7 +90,7 @@ struct WorkspaceItemSheet: View {
             catch { return WorkspaceProblem.explain(error).message }
         } content: {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
+                LabeledContent("Профиль") { Text(verbatim: profileLabels[snapshot.profile] ?? snapshot.profileName).foregroundStyle(Mono.muted) }
                 MonoField("Название", text: $detail.title,
                           issue: !changed || detail.title.isFormLabel ? nil : FormInputIssue.title.message,
                           inputID: "workspace.item.title")

@@ -29,6 +29,7 @@ extension WorkspaceTemplateTitles {
 
 /// Present in a NavigationStack. Keep the identity stable for a profile while editing.
 struct WorkspaceHome: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: WorkspaceModel
@@ -63,7 +64,7 @@ struct WorkspaceHome: View {
                 if showProfiles {
                     ProfileMenu()
                 } else {
-                    LabeledContent("Профиль") { Text(verbatim: model.snapshot.profileName) }
+                    LabeledContent("Профиль") { Text(verbatim: profileLabels[model.snapshot.profile] ?? model.snapshot.profileName) }
                 }
                 Button {
                     model.newEntry(shift: model.snapshot.suggestedShift)
@@ -96,7 +97,7 @@ struct WorkspaceHome: View {
             }
         }
         .sheet(isPresented: Binding(get: { trial != nil }, set: { if !$0 { trial = nil } })) {
-            if let trial { FormTemplateSheet(profileName: trial.profileName, zone: trial.zone) }
+            if let trial { FormTemplateSheet(profileName: profileLabels[trial.profile] ?? trial.profileName, zone: trial.zone) }
         }
         .scrollDismissesKeyboard(.interactively)
         .environment(\.timeZone, model.snapshot.zone)
@@ -143,6 +144,7 @@ struct WorkspaceHome: View {
 }
 
 private struct WorkspaceEditorHost: View {
+    @Environment(\.profileLabels) private var profileLabels
     let model: WorkspaceModel
     let presentation: WorkspaceSheet
     let attachments: WorkspaceAttachments?
@@ -163,7 +165,7 @@ private struct WorkspaceEditorHost: View {
             let prior: FormTemplate? = copy ? nil : original
             let schema = copy ? original?.current.schema.duplicate(titled: "") : nil
             FormTemplateSheet(
-                profileName: snapshot.profileName, zone: snapshot.zone, base: prior?.current,
+                profileName: profileLabels[snapshot.profile] ?? snapshot.profileName, zone: snapshot.zone, base: prior?.current,
                 draft: schema, photos: attachments?.forms
             ) { base, proposal in
                 guard prior?.current == base else { return WorkspaceProblem.stale.message }

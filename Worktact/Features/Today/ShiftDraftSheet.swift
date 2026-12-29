@@ -169,7 +169,8 @@ struct ShiftDraftSheet: View {
                 Text(draft.mode.title).font(Mono.heading).accessibilityAddTraits(.isHeader)
             }
             if let profile = session.state.profiles.first(where: { $0.id == draft.policy.profile }) {
-                MonoRow(title: Text(verbatim: profile.name), symbol: profile.icon.rawValue,
+                let title = session.shiftTitle(profile: profile.id, shift: draft.source?.id) ?? profile.name
+                MonoRow(title: Text(verbatim: title), symbol: profile.icon.rawValue,
                         detail: Text(verbatim: draft.zone))
             }
             if case .rest = draft.mode, let source = draft.source {

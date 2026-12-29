@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WorkspaceChecklistSheet: View {
+    @Environment(\.profileLabels) private var profileLabels
     private enum Removal { case item(UUID), slot(UUID) }
 
     let snapshot: WorkspaceSnapshot
@@ -30,7 +31,7 @@ struct WorkspaceChecklistSheet: View {
             catch { return WorkspaceProblem.explain(error).message }
         } content: {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
+                LabeledContent("Профиль") { Text(verbatim: profileLabels[snapshot.profile] ?? snapshot.profileName).foregroundStyle(Mono.muted) }
                 MonoField("Название чек-листа", text: $draft.schema.title,
                           issue: !changed || draft.schema.title.isFormLabel ? nil : FormInputIssue.title.message,
                           inputID: "workspace.checklist.title")

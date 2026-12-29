@@ -76,13 +76,9 @@ final class ShiftActions {
                  prompt: ShiftPrompt? = nil, context: String = "",
                  onSuccess: @escaping @MainActor () -> Void = {}) {
         guard !saving && decision == nil else { return }
-        var name = session.state.profiles.first(where: { $0.id == policy.profile })?.name
-        if case let .edit(target, _) = operation,
-           let snapshot = session.tracking,
-           let overview = try? snapshot.overview(profile: policy.profile, selectedID: target.id) {
-            let names = Dictionary(uniqueKeysWithValues: session.state.active.map { ($0.id, $0.name) })
-            name = overview.actionOwner(for: target.id, names: names) ?? name
-        }
+        let shift: UUID?
+        if case let .edit(target, _) = operation { shift = target.id } else { shift = nil }
+        let name = session.shiftTitle(profile: policy.profile, shift: shift)
         let item = ShiftSubmission(operation: operation, policy: policy, revision: session.state.revision,
                                    owner: name, context: context, onSuccess: onSuccess)
         if let prompt {

@@ -89,7 +89,7 @@ struct ShiftOverview: Equatable, Sendable {
 
     /// Use the same caption in the selector and in the controls that
     /// remain visible after the selector has scrolled off screen.
-    func actionOwner(for id: UUID, names: [UUID: String]) -> String? {
+    func actionOwner(for id: UUID, names: [UUID: String], titles: [UUID: String] = [:]) -> String? {
         guard let index = active.firstIndex(where: { $0.id == id }),
               let name = names[active[index].profile] else { return nil }
         // A literal profile name may already include a number. If any names
@@ -101,7 +101,9 @@ struct ShiftOverview: Equatable, Sendable {
             let key = label.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
             if !seen.insert(key).inserted { return "№ " + String(index + 1) + " · " + name }
         }
-        return name
+        // With no collision between running shifts, keep the profile
+        // caption used elsewhere, including when only one shift remains.
+        return titles[active[index].profile] ?? name
     }
 
     var needsSelection: Bool { active.count > 1 && selected == nil }

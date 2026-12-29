@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Only the journal query state and export flow are shared with the active workspace.
 struct ArchivedWorkspaceHome: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var model: WorkspaceModel
@@ -21,7 +22,7 @@ struct ArchivedWorkspaceHome: View {
         @Bindable var binding = model
         List {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: model.snapshot.profileName).foregroundStyle(Mono.muted) }
+                LabeledContent("Профиль") { Text(verbatim: profileLabels[model.snapshot.profile] ?? model.snapshot.profileName).foregroundStyle(Mono.muted) }
                 Label("Архивный профиль · только просмотр", systemImage: "archivebox")
                     .font(Mono.detail).foregroundStyle(Mono.muted)
                     .accessibilityIdentifier("workspace.archive.readOnly")

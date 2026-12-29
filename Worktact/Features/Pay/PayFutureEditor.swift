@@ -95,6 +95,7 @@ struct PayFutureCheck {
 }
 
 struct PayFutureWithdrawal: View {
+    @Environment(\.profileLabels) private var profileLabels
     let context: PayFutureContext
     @State private var check = PayFutureCheck()
 
@@ -103,7 +104,7 @@ struct PayFutureWithdrawal: View {
         MonoEditorSheet("Отменить версию", hasChanges: check.consent?.confirmed == true,
                         isValid: check.permits(change), save: submit) {
             Section {
-                MonoRow(title: Text(verbatim: context.page.profile.name), symbol: "briefcase",
+                MonoRow(title: Text(verbatim: profileLabels[context.page.profile.id] ?? context.page.profile.name), symbol: "briefcase",
                         detail: Text(verbatim: context.target.zone))
                 PayFutureSummary(version: context.target)
                 MonoWarning("После сохранения эта версия не вступит в силу. Запись о ней останется в истории.")

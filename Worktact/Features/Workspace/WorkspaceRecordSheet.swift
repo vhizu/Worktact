@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WorkspaceRecordSheet: View {
+    @Environment(\.profileLabels) private var profileLabels
     private struct Capture: Identifiable {
         let id = UUID()
         let source: FormEntrySource
@@ -76,7 +77,7 @@ struct WorkspaceRecordSheet: View {
         .disabled(picking || deleting)
         .interactiveDismissDisabled(changed || picking || deleting)
         .sheet(item: $capture, onDismiss: finishEntryPhotos) { target in
-            FormEntrySheet(profileName: snapshot.profileName, zone: draft.zone, source: target.source,
+            FormEntrySheet(profileName: profileLabels[snapshot.profile] ?? snapshot.profileName, zone: draft.zone, source: target.source,
                            sourceTitle: snapshot.templateTitles.title(target.source.version),
                            locale: locale, photos: attachments?.forms?.tracking(entryPhotos), save: acceptForm)
         }
@@ -85,7 +86,7 @@ struct WorkspaceRecordSheet: View {
             attachments?.forms?.discard?(unused)
             if transferred { dismiss() }
         }) { review in
-            WorkspaceTransferSheet(review: review, profileName: snapshot.profileName,
+            WorkspaceTransferSheet(review: review, profileName: profileLabels[snapshot.profile] ?? snapshot.profileName,
                                    titles: snapshot.templateTitles, zone: draft.zone,
                                    photos: attachments?.forms?.tracking(transferPhotos)) { change in
                 guard !changed, !deleting, !picking else { return WorkspaceProblem.stale.message }
@@ -104,7 +105,7 @@ struct WorkspaceRecordSheet: View {
 
     private var context: some View {
         Section {
-            LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
+            LabeledContent("Профиль") { Text(verbatim: profileLabels[snapshot.profile] ?? snapshot.profileName).foregroundStyle(Mono.muted) }
             WorkspaceShiftPicker(presentation: presentation, selection: $draft.value.shift,
                                  filtering: false, original: draft.original?.draft.shift, recordModel: model)
             WorkspaceInstantControl(date: $draft.value.occurred, invalid: $draft.invalidDate,

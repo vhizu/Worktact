@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PlanExceptionEditor: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     private enum Action: Hashable { case extra, replace, absence, reset }
     private enum Leave: CaseIterable, Hashable {
@@ -72,7 +73,7 @@ struct PlanExceptionEditor: View {
                         isValid: operation != nil && confirmed && (!overlap || accepted), save: save) {
             Section {
                 if let profile = session.state.profiles.first(where: { $0.id == policy.profile }) {
-                    Label(profile.name, systemImage: profile.icon.rawValue)
+                    Label(profileLabels[profile.id] ?? profile.name, systemImage: profile.icon.rawValue)
                 }
                 Text(verbatim: policy.zone)
                 if let original {

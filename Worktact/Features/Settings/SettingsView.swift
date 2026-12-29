@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
 
     var body: some View {
@@ -10,7 +11,7 @@ struct SettingsView: View {
                     ProfilesView()
                 } label: {
                     MonoRow(title: Text("Профили"), symbol: "briefcase",
-                            detail: session.state.current.map { Text(verbatim: $0.name) })
+                            detail: session.state.current.map { Text(verbatim: profileLabels[$0.id] ?? $0.name) })
                 }
                 .accessibilityIdentifier("settings.profiles")
             }
@@ -182,6 +183,7 @@ struct CardSettings: View {
 }
 
 struct ModuleSetup: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     @State private var preview: WorkProfile?
     let module: Module
@@ -229,9 +231,9 @@ struct ModuleSetup: View {
         .navigationTitle(module.title)
         .sheet(item: $preview) { profile in
             if module == .earnings {
-                PayRulesEditor(profileName: profile.name, zone: profile.zone, currencyCode: profile.currency, source: nil)
+                PayRulesEditor(profileName: profileLabels[profile.id] ?? profile.name, zone: profile.zone, currencyCode: profile.currency, source: nil)
             } else if module == .workspace, let zone = TimeZone(identifier: profile.zone) {
-                FormTemplateSheet(profileName: profile.name, zone: zone)
+                FormTemplateSheet(profileName: profileLabels[profile.id] ?? profile.name, zone: zone)
             }
         }
     }

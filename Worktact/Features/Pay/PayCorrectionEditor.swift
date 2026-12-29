@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct PayCorrectionEditor: View {
+    @Environment(\.profileLabels) private var profileLabels
     let screen: PayScreen
     let read: PayCorrectionRead
     let commit: PayEditorSave
@@ -84,7 +85,7 @@ struct PayCorrectionEditor: View {
 
     private var context: some View {
         Section {
-            MonoRow(title: Text(verbatim: page.profile.name), symbol: "briefcase",
+            MonoRow(title: Text(verbatim: profileLabels[page.profile.id] ?? page.profile.name), symbol: "briefcase",
                     detail: Text(verbatim: draft.recipe.zone))
             MonoWarning("Этот экран меняет расчёт за прошлое время. Для новых ставок на будущее используйте «Правила оплаты».")
             if conflict { MonoWarning(PayEntryCopy.conflict) }

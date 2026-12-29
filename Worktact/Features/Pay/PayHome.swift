@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PayHome: View {
+    @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     let profile: WorkProfile
     let generation: Int64
@@ -61,13 +62,13 @@ struct PayHome: View {
         List {
             if profile.archived {
                 Section {
-                    LabeledContent("Профиль") { Text(verbatim: profile.name) }
+                    LabeledContent("Профиль") { Text(verbatim: profileLabels[profile.id] ?? profile.name) }
                     Text("Архивный профиль доступен для просмотра.")
                 }
             } else if showProfiles {
                 ProfileMenu()
             } else {
-                LabeledContent("Профиль") { Text(verbatim: profile.name) }
+                LabeledContent("Профиль") { Text(verbatim: profileLabels[profile.id] ?? profile.name) }
             }
             if let screen, screen.page.profile == profile {
                 let page = screen.page
@@ -365,6 +366,7 @@ private struct PayModal: Identifiable {
 typealias PayEditorSave = @MainActor (PayEvent, PayRevision) async -> LocalizedStringKey?
 
 private struct PayPresentation: View {
+    @Environment(\.profileLabels) private var profileLabels
     let item: PayModal
     let read: PayCorrectionRead
     let refresh: @MainActor () -> Void
@@ -448,23 +450,24 @@ private struct PayPresentation: View {
     @ViewBuilder private func editor(_ screen: PayScreen) -> some View {
         let page = screen.page
         let profile = page.profile
+        let profileTitle = profileLabels[profile.id] ?? profile.name
         let window = page.window
         switch item.route {
         case .correction:
             PayCorrectionEditor(screen: item.screen, read: read, commit: save)
         case .trial:
-            PayRulesEditor(profileName: profile.name, zone: profile.zone, currencyCode: profile.currency, source: nil)
+            PayRulesEditor(profileName: profileTitle, zone: profile.zone, currencyCode: profile.currency, source: nil)
         case .editFuture(let target):
-            PayRulesEditor(profileName: profile.name, zone: target.zone, currencyCode: profile.currency, source: target,
+            PayRulesEditor(profileName: profileTitle, zone: target.zone, currencyCode: profile.currency, source: target,
                            future: PayFutureContext(page: page, target: target, read: read, save: save))
         case .withdrawFuture(let target):
             PayFutureWithdrawal(context: PayFutureContext(page: page, target: target, read: read, save: save))
         case .rules:
-            PayRulesEditor(profileName: profile.name, zone: profile.zone, currencyCode: profile.currency,
+            PayRulesEditor(profileName: profileTitle, zone: profile.zone, currencyCode: profile.currency,
                            source: page.book.timeline.active.last,
                            addition: PayAdditionContext(page: page, read: read, save: save))
         case .period:
-            PayPeriodSheet(profileName: profile.name, zone: profile.zone, source: window.calendar,
+            PayPeriodSheet(profileName: profileTitle, zone: profile.zone, source: window.calendar,
                            credit: window.calendar.flatMap { page.book.credits[$0.id] },
                            isCurrent: window.calendar?.id == page.book.calendars.last?.id) { calendar, credit in
                 do {
@@ -474,7 +477,7 @@ private struct PayPresentation: View {
             }
         case .receipt:
             if let currency = window.currency, let periods = screen.options {
-                PayReceiptSheet(profileName: profile.name, zone: profile.zone, currency: currency, periods: periods) {
+                PayReceiptSheet(profileName: profileTitle, zone: profile.zone, currency: currency, periods: periods) {
                     payment, date, purpose in
                     do {
                         let event = try page.receipt(payment, received: date, purpose: purpose, recorded: .now)
@@ -484,7 +487,7 @@ private struct PayPresentation: View {
             } else { unavailable() }
         case .adjustment:
             if let currency = window.currency, let periods = screen.options {
-                PayAdjustmentSheet(profileName: profile.name, zone: profile.zone, currency: currency, periods: periods) {
+                PayAdjustmentSheet(profileName: profileTitle, zone: profile.zone, currency: currency, periods: periods) {
                     delta, date in
                     do {
                         let event = try page.adjustment(delta, date: date, recorded: .now)
@@ -496,7 +499,7 @@ private struct PayPresentation: View {
             if let bucket = window.bucket, let option = item.screen.options?.first(where: { $0.id == bucket.id }) {
                 let previous = page.book.factors(for: bucket, version: component.version.id)?.value
                 let draft = PayFactorsDraft(component: component, stored: previous)
-                PayFactorsSheet(profile: profile.name, title: option.title, draft: draft,
+                PayFactorsSheet(profile: profileTitle, title: option.title, draft: draft,
                                 page: page, read: read, save: save)
             } else { unavailable() }
         }

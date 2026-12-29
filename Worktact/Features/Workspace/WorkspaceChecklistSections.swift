@@ -139,6 +139,7 @@ private struct WorkspaceProgress: View {
 }
 
 struct WorkspaceRunSheet: View {
+    @Environment(\.profileLabels) private var profileLabels
     let snapshot: WorkspaceSnapshot
     let initial: ChecklistRun
     let creating: Bool
@@ -162,7 +163,7 @@ struct WorkspaceRunSheet: View {
             return await save(.run(previous: creating ? nil : initial, value: run))
         } content: {
             Section {
-                LabeledContent("Профиль") { Text(verbatim: snapshot.profileName).foregroundStyle(Mono.muted) }
+                LabeledContent("Профиль") { Text(verbatim: profileLabels[snapshot.profile] ?? snapshot.profileName).foregroundStyle(Mono.muted) }
                 Text(verbatim: snapshot.templateTitles.title(run.version)).font(Mono.heading)
                 WorkspaceRunCaption(snapshot: snapshot, run: run)
                 LabeledContent("Версия") { Text(run.version.sequence, format: .number).foregroundStyle(Mono.muted) }
