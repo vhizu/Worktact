@@ -59,6 +59,7 @@ struct PayOverview: View {
             }
             Text("Остаток равен сумме после удержаний за вычетом выплат, отнесённых к этому периоду.")
                 .font(Mono.detail).foregroundStyle(Mono.muted)
+                .accessibilityIdentifier("pay.total.balanceExplanation")
             if actual.unallocated.amount.decimal > 0 {
                 PayReviewLine("Не распределено по периодам") {
                     Text(verbatim: actual.unallocated.amount.decimal.description

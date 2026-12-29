@@ -2,6 +2,13 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Simulator review on 07059b7
+
+- In run 99 the exit action height check failed on Pro. On SE the test could not reach the remaining interval after removing the second one. Check the final hit areas, cancellation, the retained hours and adding a second interval again.
+- Run 100 reached the system report picker but could not identify a reachable cancel button. Verify both file types separately, including the restored balance explanation and unchanged history. Never capture the system picker.
+- Run 103 on SE passed photo validation and reordering. Inspect the full clear action at large text sizes. On run 107 the Pro transfer flow timed out reading the list after relaunch. Require the selected tab, title, actual journal action and full transfer workflow.
+- Check the selected tab over inverse cards, the warning above timestamps when closing a shift with a break in progress and all exit actions in both appearances.
+
 ## Journal links, review and form accessibility
 
 - Run 68 on Pro reproduced the keyboard overlap and missing cancellation in the older journal flow. Review both outcomes on the same new revision, including the full numeric field, its precision warning and the keyboard toolbar.
@@ -11,7 +18,7 @@ Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51
 - Through b7b3029, the local independent retest passed 44 review scenarios on five runs and 41 further interruption checks. Separate UI source review closed the reported selection error and field naming defects. Native review of both sizes and VoiceOver is still required.
 - On SE, run 68 captured the empty journal description and equipment result behind the tab bar. Require both inside the viewport. Check the object name before and after keyboard layout, plus mandatory and completion switches before and after activation. Run 68 reached the completion switch before the failure.
 - In run 69 on Pro, the required switch for the date field did not report the expected state. Verify the selected field kind, the accessible switch label and its transition from off to on after one tap. Keep both images. The earlier flag and choice flow still failed on this revision.
-- For Finance and Workspace require [all nine groups](SIMULATOR_MATRIX.md) on one revision, 598 ordinary methods, all 26 UI tests and 192 images per size. Both gates remain open. The counts below describe earlier revisions.
+- For Finance and Workspace require [all nine groups](SIMULATOR_MATRIX.md) on one revision, 598 ordinary methods, all 26 UI tests and 193 images per size. Both gates remain open. The counts below describe earlier revisions.
 
 ## Pay exports, effective dates and pending reminders
 

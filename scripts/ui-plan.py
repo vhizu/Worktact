@@ -37,7 +37,7 @@ SCREENS = {
     'settlement': (
         'financePeriod financeHourly financeReceiptAmount financeKeepAllocation financeReceipt financeSalary'
         ' financeNewForecast financeReviewEffective financeEditEffective financeEffective'
-        ' financeRestoredActual financeRestoredForecast financeRestored financeHistory'
+        ' financeRestoredActual financeRestoredForecast financeRestored financeRestoredBalance financeHistory'
     ).split(),
     'rates': (
         'financeBasis financeSetup financeRounding financeAddDeduction financeOrderGuidance'

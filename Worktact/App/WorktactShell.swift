@@ -1,6 +1,17 @@
 import SwiftUI
 
+private extension View {
+    // Keep the native tab strip in the same appearance as the selected
+    // tint even when an inverse card scrolls under the glass.
+    func tabSurface(_ scheme: ColorScheme) -> some View {
+        toolbarBackground(Mono.background, for: .tabBar)
+            .toolbarBackground(.visible, for: .tabBar)
+            .toolbarColorScheme(scheme, for: .tabBar)
+    }
+}
+
 struct WorktactShell: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(Session.self) private var session
     private enum Page: Hashable { case today, module(Module), more }
     @State private var page = Page.today
@@ -10,6 +21,7 @@ struct WorktactShell: View {
         TabView(selection: $page) {
             Tab("Сегодня", systemImage: "clock", value: Page.today) {
                 NavigationStack { TodayView() }.id(session.storeIdentity)
+                    .tabSurface(scheme)
             }
             ForEach(Module.allCases.filter(modules.contains), id: \.self) { module in
                 Tab(value: Page.module(module)) {
@@ -21,12 +33,13 @@ struct WorktactShell: View {
                         }
                     }
                     .id(session.storeIdentity)
+                    .tabSurface(scheme)
                 } label: {
                     Label(module.title, systemImage: module.symbol)
                 }
             }
             Tab("Ещё", systemImage: "ellipsis.circle", value: Page.more) {
-                NavigationStack { SettingsView() }
+                NavigationStack { SettingsView() }.tabSurface(scheme)
             }
         }
         .onChange(of: modules) { _, enabled in

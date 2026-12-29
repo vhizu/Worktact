@@ -46,6 +46,7 @@ struct ShiftSubmission {
     let operation: TrackingOperation
     let policy: TrackingPolicy
     let revision: Int
+    let owner: String?
     let context: String
     let onSuccess: @MainActor () -> Void
 }
@@ -53,6 +54,14 @@ struct ShiftSubmission {
 struct ShiftDecision {
     let prompt: ShiftPrompt
     let submission: ShiftSubmission
+
+    var message: String {
+        // Keep the target first. An open break changes how the total is
+        // calculated, so explain the consequence before the long timestamps.
+        let details: [String?] = prompt == .finishWithOpenRest
+            ? [prompt.warning, submission.context] : [submission.context, prompt.warning]
+        return ([submission.owner] + details).compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
 }
 
 /// A dialog keeps the original profile, target and optimistic revisions, even
@@ -74,9 +83,8 @@ final class ShiftActions {
             let names = Dictionary(uniqueKeysWithValues: session.state.active.map { ($0.id, $0.name) })
             name = overview.actionOwner(for: target.id, names: names) ?? name
         }
-        let text = [name ?? "", context].filter { !$0.isEmpty }.joined(separator: "\n")
         let item = ShiftSubmission(operation: operation, policy: policy, revision: session.state.revision,
-                                   context: text, onSuccess: onSuccess)
+                                   owner: name, context: context, onSuccess: onSuccess)
         if let prompt {
             decision = ShiftDecision(prompt: prompt, submission: item)
         } else {
@@ -142,7 +150,7 @@ struct ShiftFeedback: ViewModifier {
                     }.accessibilityIdentifier("shift.confirm")
                     Button("Отмена", role: .cancel) {}
                 } message: { value in
-                    Text(verbatim: [value.submission.context, value.prompt.warning].compactMap { $0 }.joined(separator: "\n"))
+                    Text(verbatim: value.message)
                 }
             .alert("Ошибка", isPresented: Binding(
                 get: { actions.failure != nil }, set: { if !$0 { actions.failure = nil } }

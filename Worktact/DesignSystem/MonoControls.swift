@@ -65,9 +65,11 @@ struct MonoPrimaryStyle: ButtonStyle {
     }
 
     private let emphasis: Emphasis
+    private let minimumHeight: CGFloat
 
-    init(emphasis: Emphasis = .primary) {
+    init(emphasis: Emphasis = .primary, minimumHeight: CGFloat = Mono.minimumTarget) {
         self.emphasis = emphasis
+        self.minimumHeight = max(Mono.minimumTarget, minimumHeight)
     }
 
     func makeBody(configuration: Configuration) -> some View {
@@ -82,7 +84,7 @@ struct MonoPrimaryStyle: ButtonStyle {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Mono.Space.inset)
             .padding(.vertical, Mono.Space.row)
-            .frame(minWidth: Mono.minimumTarget, maxWidth: .infinity, minHeight: Mono.minimumTarget)
+            .frame(minWidth: Mono.minimumTarget, maxWidth: .infinity, minHeight: minimumHeight)
             .foregroundStyle(filled ? inverse : ink)
             .background(filled ? Mono.ink : Mono.surface, in: shape)
             .overlay {
@@ -221,21 +223,21 @@ struct MonoExitReview: ViewModifier {
                     // is open. Never move a destructive action under a finger.
                     if !previewOnly {
                         Button(saveTitle) { choose(.save) }
-                            .buttonStyle(MonoPrimaryStyle())
+                            .buttonStyle(MonoPrimaryStyle(minimumHeight: 52))
                             .disabled(!canSave)
                             .accessibilityIdentifier("editor.exit.save")
                     }
                     Button("Продолжить редактирование", role: .cancel) { presented = false }
-                        .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+                        .buttonStyle(MonoPrimaryStyle(emphasis: .secondary, minimumHeight: 52))
                     Button("Не сохранять", role: .destructive) { choose(.discard) }
-                        .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
+                        .buttonStyle(MonoPrimaryStyle(emphasis: .secondary, minimumHeight: 52))
                 }
                 .padding(Mono.Space.section)
             }
             .scrollBounceBehavior(.basedOnSize)
             .presentationBackground(Mono.background)
             .presentationDragIndicator(.visible)
-            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+            .presentationDetents(typeSize >= .xxLarge ? [.large] : [.medium, .large])
         }
     }
 

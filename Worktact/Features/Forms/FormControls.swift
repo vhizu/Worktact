@@ -168,15 +168,20 @@ struct FormClearAction: View {
 
     var body: some View {
         Button(role: .destructive, action: action) {
-            Label("Очистить значение", systemImage: "eraser")
-                .font(Mono.detail)
-                .foregroundStyle(Mono.Status.error.color(in: scheme))
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: Mono.minimumTarget)
-                .contentShape(Rectangle())
+            HStack(alignment: .firstTextBaseline, spacing: Mono.Space.small) {
+                Image(systemName: "eraser").accessibilityHidden(true)
+                Text("Очистить значение")
+                    .lineLimit(nil)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(Mono.detail)
+            .foregroundStyle(Mono.Status.error.color(in: scheme))
+            .frame(maxWidth: .infinity, minHeight: Mono.minimumTarget, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Очистить значение")
         .accessibilityValue(fieldName)
     }
 }

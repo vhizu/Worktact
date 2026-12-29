@@ -58,7 +58,16 @@ func selectFieldKind(_ title: String, in app: XCUIApplication,
     if work || app.launchArguments.contains("-ProductionScenario") {
         XCTAssertTrue(app.buttons["shift.break.start"].firstMatch.waitForExistence(timeout: 15), "check-work-active")
     }
+    XCTAssertTrue(tab.wait(for: \.isHittable, toEqual: true, timeout: 12), "check-profile-ready")
     tab.tap()
+    if work {
+        // Wait for the destination navigation stack before querying the
+        // journal list. A relaunch rebuilds both the root and the list.
+        print("Worktact step ModuleScenarios.swift:\(#line)")
+        XCTAssertTrue(tab.wait(for: \.isSelected, toEqual: true, timeout: 15), "check-module-tab")
+        XCTAssertTrue(app.navigationBars["Работа"].firstMatch.waitForExistence(timeout: 15), "check-module-title")
+        print("Worktact step ModuleScenarios.swift:\(#line)")
+    }
     let key = work ? "workspace.new" : (app.launchArguments.contains("-ProductionScenario") ? "pay.inputs" : "pay.rules")
     let loaded = app.buttons[key].firstMatch
     if loaded.waitForExistence(timeout: work || !restarting ? 25 : 5) { return }

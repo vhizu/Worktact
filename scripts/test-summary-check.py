@@ -73,6 +73,7 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
     valid = [dict(nodeType="Test Suite", children=list(reversed(cases)))]
     assert exercise(bundle, ok, valid) == 0
     for diagnostic in ["check-report-dismiss", "check-report-dismissed", "check-resume", "check-resumed",
+                       "check-report-missing", "check-report-ambiguous", "check-module-tab", "check-module-title",
                        "check-profile-ready", "check-keyboard-action", "check-ready-b", "check-work-active"]:
         failure = dict(testName="testWorkspaceWorkflow", failureText="untrusted-line (" + diagnostic + ").")
         failed = dict(result="Failed", passedTests=expected - 1, failedTests=1, skippedTests=0, testFailures=[failure])
@@ -161,7 +162,7 @@ def check_matrix():
     def fetch(path, raw=False):
         return data[path]
 
-    assert validate("sample", runs, fetch) == (units, ui, 192)
+    assert validate("sample", runs, fetch) == (units, ui, 193)
     for bad in [runs[1:], runs + runs[:1], runs[:-1] + runs[:1]]:
         try:
             validate("sample", bad, fetch)
@@ -229,6 +230,13 @@ with redirect_stdout(progress):
         b"untrusted-line/FinanceUITests.swift:51: error: check-report-dismissed\n",
         b"untrusted-line/FinanceUITests.swift:52: error: check-report-dismiss\n",
         b"untrusted-line/FinanceUITests.swift:53: error: check-report-dismiss-unknown\n",
+        b"untrusted-line/FinanceUITests.swift:54: error: check-report-missing\n",
+        b"untrusted-line/FinanceUITests.swift:55: error: check-report-ambiguous\n",
+        b"Worktact step ModuleScenarios.swift:61\n",
+        b"Worktact step ModuleScenarios.swift:62 untrusted-line\n",
+        b"Worktact step ModuleScenarios.swift:9999\n",
+        b"untrusted-line/ModuleScenarios.swift:62: error: check-module-tab\n",
+        b"untrusted-line/ModuleScenarios.swift:63: error: check-module-title\n",
         b"untrusted-line/WorkspaceUITests.swift:9999: error: Failed to tap untrusted-line\n",
         b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
         b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n",
@@ -286,6 +294,15 @@ assert progress.getvalue().splitlines() == [
     "Issue FinanceUITests.swift:52",
     "UI diagnostic report-dismiss",
     "Issue FinanceUITests.swift:53",
+    "Issue FinanceUITests.swift:54",
+    "UI diagnostic report-cancel-missing",
+    "Issue FinanceUITests.swift:55",
+    "UI diagnostic report-cancel-ambiguous",
+    "Step ModuleScenarios.swift:61",
+    "Issue ModuleScenarios.swift:62",
+    "UI diagnostic module-tab",
+    "Issue ModuleScenarios.swift:63",
+    "UI diagnostic module-title",
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
     "UI testWorkspaceWorkflow passed"
 ]

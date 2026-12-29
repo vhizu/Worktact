@@ -27,6 +27,10 @@ diagnostics = (
     ('check-effective-offset', 'effective-offset'),
     ('check-effective-return', 'effective-return'),
     ('check-effective-unchanged', 'effective-changed'),
+    ('check-report-missing', 'report-cancel-missing'),
+    ('check-report-ambiguous', 'report-cancel-ambiguous'),
+    ('check-module-tab', 'module-tab'),
+    ('check-module-title', 'module-title'),
     ('check-report-menu', 'report-menu'),
     ('check-report-picker', 'report-picker'),
     ('check-report-dismissed', 'report-still-open'),
@@ -91,7 +95,7 @@ def monitor(lines):
         if case and case[1] in names:
             emit("UI " + case[1] + " " + case[2].lower())
             last = None
-        point = re.fullmatch(r"Worktact step ([A-Za-z0-9_]+UITests)\.swift:([1-9][0-9]{0,3})", line)
+        point = re.fullmatch(r"Worktact step ([A-Za-z0-9_]+UITests|ModuleScenarios)\.swift:([1-9][0-9]{0,3})", line)
         if point:
             filename = point[1] + ".swift"
             number = int(point[2])
@@ -102,7 +106,7 @@ def monitor(lines):
             for filename, digits in re.findall(r"([A-Za-z0-9_]+\.swift):([1-9][0-9]{0,3})\b", line):
                 if int(digits) <= locations.get(filename, 0):
                     emit("Issue " + filename + ":" + digits)
-                    if filename.endswith('UITests.swift'):
+                    if filename.endswith('UITests.swift') or filename == 'ModuleScenarios.swift':
                         markers = set(re.findall(r'(?<![\w-])check-[a-z-]+(?![\w-])', line))
                         for pattern, category in diagnostics:
                             if pattern in (markers if pattern.startswith('check-') else line):

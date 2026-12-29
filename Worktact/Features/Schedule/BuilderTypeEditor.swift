@@ -85,6 +85,7 @@ struct BuilderTypeEditor: View {
                         .id(Field.offset(row.id))
                     if let value = row.period {
                         BuilderPeriodLabel(period: value)
+                            .accessibilityIdentifier("builder.type.range.\(index)")
                         if let end = sample?.adding(days: value.endDayOffset) {
                             LabeledContent("Дата окончания") { BuilderDateLabel(day: end) }
                         } else {
@@ -132,9 +133,9 @@ struct BuilderTypeEditor: View {
             guard !Task.isCancelled, target == keyboard else { return }
             scroll.scrollTo(target, anchor: .center)
         }
-        .confirmationDialog(removalTitle, isPresented: Binding(
+        .alert(removalTitle, isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }
-        ), titleVisibility: .visible, presenting: removal) { id in
+        ), presenting: removal) { id in
             Button("Убрать", role: .destructive) { draft.periods.removeAll { $0.id == id } }
             Button("Отмена", role: .cancel) {}
         }

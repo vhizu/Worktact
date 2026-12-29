@@ -125,8 +125,7 @@ struct WorkspaceViewport {
             let end = start.withOffset(CGVector(dx: 0, dy: bounds.height * (earlier ? 0.4 : -0.4)))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.15)
         }
-        let source = fieldEditor ? "WorkspaceFieldUITests.swift" : "WorkspaceUITests.swift"
-        XCTFail("check-reveal \(source):\(line)", file: file, line: line)
+        XCTFail("check-reveal", file: file, line: line)
     }
 
     /// Evidence for a short journal result must include its last line.

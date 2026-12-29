@@ -10,9 +10,15 @@ final class FoundationUITests: XCTestCase {
     }
 
     @MainActor
-    private func checkTarget(_ element: XCUIElement) {
-        XCTAssertGreaterThanOrEqual(element.frame.width, 44)
-        XCTAssertGreaterThanOrEqual(element.frame.height, 44)
+    private func checkTarget(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        // Measure the final accessibility frame, including the sheet transition.
+        var frame = element.frame
+        for _ in 0..<8 where frame.width < 44 || frame.height < 44 {
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.15))
+            frame = element.frame
+        }
+        XCTAssertGreaterThanOrEqual(frame.width, 44, "check-target-width", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(frame.height, 44, "check-target-height", file: file, line: line)
     }
 
     @MainActor
@@ -137,11 +143,14 @@ final class FoundationUITests: XCTestCase {
         XCTAssertTrue(discard.waitForExistence(timeout: 5))
         let resume = app.buttons["Продолжить редактирование"]
         XCTAssertTrue(resume.waitForExistence(timeout: 5))
-        for option in [app.buttons["editor.exit.save"].firstMatch, resume, discard] {
-            XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 8))
-            checkTarget(option)
-            XCTAssertTrue(app.frame.contains(option.frame))
+        func checkExit(_ option: XCUIElement, line: UInt = #line) {
+            XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 8), line: line)
+            checkTarget(option, line: line)
+            XCTAssertTrue(app.frame.contains(option.frame), line: line)
         }
+        checkExit(app.buttons["editor.exit.save"].firstMatch)
+        checkExit(resume)
+        checkExit(discard)
         capture(app, "discard")
         XCTAssertTrue(resume.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-resume")
         resume.tap()
@@ -468,7 +477,12 @@ final class FoundationUITests: XCTestCase {
         let message = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", owner)).firstMatch
         XCTAssertTrue(message.waitForExistence(timeout: 8), "check-action-owner")
         XCTAssertTrue(message.label.contains("Время окончания зафиксировано при нажатии кнопки."))
-        if resting { XCTAssertTrue(message.label.contains("Время окончания перерыва нужно будет указать вручную.")) }
+        if resting {
+            let text = message.label
+            XCTAssertTrue(text.contains("Время окончания перерыва нужно будет указать вручную."))
+            let preceding = text.components(separatedBy: "Время окончания зафиксировано при нажатии кнопки.")
+            XCTAssertTrue(preceding.first?.contains("До этого итог рабочих часов не определён.") == true)
+        }
         let confirm = alert.buttons.matching(NSPredicate(
             format: "identifier == %@ OR (label == %@ AND identifier != %@)",
             "shift.confirm", "Завершить смену", "shift.finish")).firstMatch
@@ -562,30 +576,51 @@ final class FoundationUITests: XCTestCase {
         }
         XCTAssertEqual(field.value as? String, "Split")
         let addPeriod = app.buttons["builder.type.addPeriod"].firstMatch
-        reveal(addPeriod, in: app, check: "check-type-add")
+        let viewport = WorkspaceViewport(app)
+        let firstRange = app.descendants(matching: .any)["builder.type.range.0"].firstMatch
+        viewport.reveal(firstRange, inspect: true, sheetBar: save)
+        let originalHours = firstRange.label
+        XCTAssertFalse(originalHours.isEmpty)
+        viewport.reveal(addPeriod, requireEnabled: true, sheetBar: save)
         XCTAssertTrue(addPeriod.isEnabled)
         capture(app, "typeBase")
         addPeriod.tap()
         let offset = app.textFields["builder.type.offset.1"].firstMatch
-        reveal(offset, in: app, check: "check-type-offset")
+        viewport.reveal(offset, requireEnabled: true, sheetBar: save)
         XCTAssertEqual(offset.value as? String, "0")
         capture(app, "split")
         let removeSecond = app.buttons["builder.type.remove.1"].firstMatch
-        reveal(removeSecond, in: app)
+        let secondRange = app.descendants(matching: .any)["builder.type.range.1"].firstMatch
+        viewport.reveal(secondRange, inspect: true, sheetBar: save)
+        XCTAssertFalse(secondRange.label.isEmpty)
+        XCTAssertNotEqual(secondRange.label, originalHours)
+        viewport.reveal(removeSecond, requireEnabled: true, sheetBar: save)
         XCTAssertEqual(removeSecond.label, "Убрать интервал 2")
         removeSecond.tap()
-        let question = app.staticTexts["Убрать интервал 2?"].firstMatch
+        let alert = app.alerts.firstMatch
+        let question = alert.staticTexts["Убрать интервал 2?"].firstMatch
         XCTAssertTrue(question.waitForExistence(timeout: 8))
         capture(app, "splitRemove")
-        let remove = app.buttons["Убрать"].firstMatch
+        viewport.command(alert.buttons["Отмена"].firstMatch)
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 8))
+        viewport.reveal(offset, up: true, requireEnabled: true, sheetBar: save)
+        XCTAssertEqual(offset.value as? String, "0")
+        viewport.reveal(removeSecond, requireEnabled: true, sheetBar: save)
+        removeSecond.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 8))
+        let remove = alert.buttons["Убрать"].firstMatch
         XCTAssertTrue(remove.wait(for: \.isHittable, toEqual: true, timeout: 8))
         remove.tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 8))
         XCTAssertTrue(offset.waitForNonExistence(timeout: 8))
-        reveal(app.textFields["builder.type.offset.0"].firstMatch, in: app)
-        reveal(addPeriod, in: app)
+        let remaining = app.textFields["builder.type.offset.0"].firstMatch
+        viewport.reveal(remaining, up: true, requireEnabled: true, sheetBar: save)
+        XCTAssertEqual(remaining.value as? String, "0")
+        viewport.reveal(firstRange, inspect: true, sheetBar: save)
+        XCTAssertEqual(firstRange.label, originalHours)
+        viewport.reveal(addPeriod, requireEnabled: true, sheetBar: save)
         addPeriod.tap()
-        reveal(offset, in: app, check: "check-type-offset")
+        viewport.reveal(offset, requireEnabled: true, sheetBar: save)
         XCTAssertEqual(offset.value as? String, "0")
         XCTAssertTrue(save.isEnabled)
         save.tap()

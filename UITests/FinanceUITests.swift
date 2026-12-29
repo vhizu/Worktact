@@ -348,7 +348,9 @@ final class FinanceCalendarUITests: XCTestCase {
         try openPayHome(ui.app, restarting: true)
         ui.checkSettlement(forecast: "3000", up: false)
         ui.capture("financeRestored")
-        ui.cancelReportExports()
+        ui.checkBalanceExplanation()
+        ui.cancelReportExport("Табель и заработок в CSV")
+        ui.cancelReportExport("Табель и заработок в PDF")
         ui.checkEvents(4)
         ui.tapButton("История операций")
         ui.checkNote("Advance")
@@ -663,23 +665,66 @@ private final class FinanceFlow {
         check(app.buttons["pay.rounding.mode"].firstMatch, up: false, line: #line) { $0.contains("Вниз") }
     }
 
-    func cancelReportExports() {
-        for title in ["Табель и заработок в CSV", "Табель и заработок в PDF"] {
-            tap("pay.export")
-            let format = app.buttons[title].firstMatch
-            XCTAssertTrue(format.wait(for: \.isHittable, toEqual: true, timeout: 10), "check-report-menu")
-            format.tap()
-            // Inspect only the two system controls. Never save a file or capture the picker.
-            let buttons = app.buttons
-            let save = buttons.matching(NSPredicate(format: "label IN %@", ["Сохранить", "Save"] as NSArray)).firstMatch
-            let dismiss = buttons.matching(NSPredicate(format: "label IN %@", ["Отмена", "Cancel"] as NSArray)).firstMatch
-            XCTAssertTrue(save.waitForExistence(timeout: 25), "check-report-picker")
-            XCTAssertFalse(item("pay.export.cancel").exists)
-            XCTAssertTrue(dismiss.wait(for: \.isHittable, toEqual: true, timeout: 10), "check-report-dismiss")
-            dismiss.tap()
-            XCTAssertTrue(save.waitForNonExistence(timeout: 12), "check-report-dismissed")
-            XCTAssertTrue(item("pay.export").wait(for: \.isEnabled, toEqual: true, timeout: 12))
+    func checkBalanceExplanation() {
+        let explanation = item("pay.total.balanceExplanation")
+        guard let note = reveal(explanation, nearby: true) else { return }
+        XCTAssertTrue(note.text.contains("отнесённых к этому периоду"))
+        frameForEvidence(explanation, includingPrevious: item("pay.total.overpaid"), stayAboveTabs: true)
+        capture("financeRestoredBalance")
+    }
+
+    func cancelReportExport(_ title: String, line: UInt = #line) {
+        let saveNames = ["Сохранить", "Save"]
+        let save = app.buttons.matching(NSPredicate(format: "label IN %@", saveNames as NSArray)).firstMatch
+        XCTAssertFalse(save.exists, "check-report-picker", line: line)
+        tap("pay.export", line: line)
+        let format = app.buttons[title].firstMatch
+        XCTAssertTrue(format.wait(for: \.isHittable, toEqual: true, timeout: 10), "check-report-menu", line: line)
+        format.tap()
+        guard save.waitForExistence(timeout: 25) else {
+            XCTFail("check-report-picker", line: line)
+            return
         }
+        XCTAssertFalse(item("pay.export.cancel").exists, line: line)
+
+        // The system exporter can expose a close icon or a text button.
+        // Never tap Save, a filename, an unlabelled icon or a coordinate.
+        // Restrict inspection to known commands. No picker screenshots.
+        let names = ["Отмена", "Отменить", "Закрыть", "Cancel", "Close"]
+        let matches = app.buttons.matching(NSPredicate(
+            format: "label IN %@ OR identifier IN %@", names as NSArray, names as NSArray
+        ))
+        let deadline = Date.now.addingTimeInterval(15)
+        var reason = "check-report-missing"
+        repeat {
+            if let anchor = try? save.snapshot().frame, !anchor.isEmpty, bounds.contains(anchor) {
+                let choices = matches.allElementsBoundByIndex.filter { button in
+                    guard let control = try? button.snapshot(),
+                          control.identifier != "pay.export.cancel",
+                          names.contains(control.label) || (control.label.isEmpty && names.contains(control.identifier)),
+                          !control.frame.isEmpty, bounds.contains(control.frame),
+                          abs(control.frame.midY - anchor.midY) <= 22,
+                          !control.frame.intersects(anchor) else { return false }
+                    reason = "check-report-dismiss"
+                    return control.isEnabled && button.isHittable
+                }
+                guard choices.count <= 1 else {
+                    XCTFail("check-report-ambiguous", line: line)
+                    return
+                }
+                if let dismiss = choices.first {
+                    dismiss.tap()
+                    XCTAssertTrue(save.waitForNonExistence(timeout: 12), "check-report-dismissed", line: line)
+                    let export = item("pay.export")
+                    XCTAssertTrue(export.wait(for: \.isEnabled, toEqual: true, timeout: 12), line: line)
+                    XCTAssertTrue(export.wait(for: \.isHittable, toEqual: true, timeout: 12), line: line)
+                    XCTAssertFalse(app.alerts["Не удалось сохранить отчёт"].exists, line: line)
+                    return
+                }
+            }
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.25))
+        } while Date.now < deadline
+        XCTFail(reason, line: line)
     }
 
     func cancelReplacement() {
