@@ -97,6 +97,95 @@ struct PayAttributionTests {
         return result
     }
 
+    private func income(_ versions: [PayTimeline.Version], active: PayWorkSource.Fact,
+                        prior: [PayWorkSource.Fact] = [], now: Date, staleRead: Bool = false,
+                        inputs: [PayInputs] = []) async throws -> PayToday {
+        let profile = WorkProfile(name: "Sample", zone: "UTC")
+        var book = PayBook(profile: profile.id)
+        let calendar = try PayPeriodCalendar(id: UUID(), zone: "UTC",
+                                              scheme: .repeatingDays(anchor: first, length: 1), payments: [])
+        let recorded = at(-1)
+        try book.append(.init(id: calendar.id, profile: profile.id, recorded: recorded,
+                              entry: .calendar(calendar, credit: .beginning)))
+        for item in versions {
+            let event = PayTimeline.Change(id: UUID(), recorded: recorded, retiring: nil,
+                                           replacement: item, historicalReason: nil)
+            try book.append(.init(id: event.id, profile: profile.id, recorded: recorded, entry: .change(event)))
+        }
+        let bucket = PayBucket(id: UUID(), calendar: calendar.id, first: first, currency: currency)
+        for input in inputs {
+            try book.append(.init(id: UUID(), profile: profile.id, recorded: now,
+                                  entry: .factors(input, destination: bucket, replacing: nil)))
+        }
+        let ledger = book
+        @Sendable func load(_ request: PayRequest, revision: Int64) throws -> PayPage {
+            try PayPage(profile: profile, book: ledger, workRevision: revision, request: request, now: now) { _ in
+                (PayWorkSource(profile: profile.id, plans: [], facts: prior + [active]), [:])
+            }
+        }
+        return try await PayToday.prepare(load(.init(), revision: 5), shift: active.id) { owner, request in
+            #expect(owner == profile.id && request.calendar == calendar.id)
+            #expect(request.valuation == now)
+            return try load(request, revision: staleRead ? 6 : 5)
+        }
+    }
+
+    @Test func todayOnlyCreditsSelectedElapsedTimeAndKeepsOvertimeFromEarlierWork() async throws {
+        let rule = try version("100", marks: [.overtime])
+        let input = PayInputs(version: rule.id, fields: [.afterPaidMilliseconds(3 * hour)])
+        let rest = PayClock.Rest(interval: span(4, 5), paid: false)
+        let active = PayWorkSource.Fact(id: UUID(), link: nil,
+                                        stage: .active(start: at(3), expectedEnd: at(10), breaks: [rest]))
+        let result = try await income([rule], active: active, prior: [closed(span(0, 2))], now: at(6), inputs: [input])
+        #expect(try result.shift == .time([money("220")], otherComponents: false))
+        #expect(try result.value?.actual.settlement.gross == money("420"))
+        let wrong = try await PayToday.prepare(result.page, shift: UUID()) { _, _ in throw PayBook.Issue.stale }
+        #expect(wrong.shift == .unavailable)
+        let idle = try await PayToday.prepare(result.page, shift: nil) { _, _ in throw PayBook.Issue.stale }
+        #expect(idle.shift == nil)
+    }
+
+    @Test func todayCrossesMidnightWithoutUsingAnotherRevisionOrForecast() async throws {
+        let rate = try version("100", marks: [.night])
+        let active = PayWorkSource.Fact(id: UUID(), link: nil,
+                                        stage: .active(start: at(22), expectedEnd: at(31), breaks: []))
+        let result = try await income([rate], active: active, now: at(26))
+        #expect(try result.shift == .time([money("480")], otherComponents: false))
+        #expect(try result.value?.actual.settlement.gross == money("240"))
+        let stale = try await income([rate], active: active, now: at(26), staleRead: true)
+        #expect(stale.shift == .unavailable)
+    }
+
+    @Test func todaySeparatesCurrencyChangesWithinOneShift() async throws {
+        let usd = try PayMoney(amount: PayNumber("8"), currency: PayCurrency("USD"))
+        let base = PayComponent<PayBase>(id: UUID(), formula: .hourly(usd))
+        let rules = try PayRules(currency: usd.currency, rounding: .init(scale: 2, mode: .nearestEven),
+                                 overlap: .reject, bases: [base], additions: [], deductions: [])
+        let later = PayTimeline.Version(id: UUID(), effective: at(4), rules: rules, zone: "UTC", night: nil,
+                                        specialDays: [], labels: [.init(component: base.id, text: "Sample")])
+        let active = PayWorkSource.Fact(id: UUID(), link: nil,
+                                        stage: .active(start: at(2), expectedEnd: nil, breaks: []))
+        let result = try await income([version("10"), later], active: active, now: at(5))
+        #expect(try result.shift == .time([money("20"), usd], otherComponents: false))
+    }
+
+    @Test func todayDoesNotAllocatePeriodPayOrSubstituteZeroForMissingInputs() async throws {
+        let active = PayWorkSource.Fact(id: UUID(), link: nil, stage: .active(start: at(1), expectedEnd: nil, breaks: []))
+        let piece = try await income([version(nil, extras: true)], active: active, now: at(3))
+        #expect(piece.shift == .periodOnly)
+        let mixed = try await income([version("10", extras: true)], active: active, now: at(3))
+        #expect(try mixed.shift == .time([money("20")], otherComponents: true))
+        let gap = try await income([version("10", from: at(2))], active: active, now: at(3))
+        #expect(gap.shift == .unavailable)
+        let pending = try await income([version("10", marks: [.overtime])], active: active, now: at(3))
+        #expect(pending.shift == .unavailable)
+        let paused = PayWorkSource.Fact(id: UUID(), link: nil,
+                                        stage: .active(start: at(1), expectedEnd: nil,
+                                                       breaks: [.init(interval: span(1, 3), paid: false)]))
+        let rest = try await income([version("10")], active: paused, now: at(3))
+        #expect(rest.shift == .noPaidTime)
+    }
+
     @Test func namesAreNotIdentitiesAndDifferentVersionsCanShareOneType() throws {
         let a = UUID(uuidString: "AAAAAAAA-0000-4000-8000-000000000001")!
         let b = UUID(uuidString: "AAAAAAAA-0000-4000-8000-000000000002")!
