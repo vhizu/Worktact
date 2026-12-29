@@ -34,7 +34,7 @@ struct FormFieldSheet: View {
     var body: some View {
         let issue = draft.issue
         MonoEditorSheet(title, hasChanges: original != draft, isValid: issue == nil && choosingPhoto == nil,
-                        actionID: "forms.field", keyboardDone: { workspaceDismissKeyboard() }) {
+                        actionID: "forms.field", ordering: $ordering, keyboardDone: { workspaceDismissKeyboard() }) {
             guard let proposed = try? draft.checkedField() else {
                 return draft.issue?.message ?? FormInputIssue.mismatch.message
             }
@@ -79,7 +79,6 @@ struct FormFieldSheet: View {
                 }
             }
         }
-        .environment(\.editMode, $ordering)
         .disabled(choosingPhoto != nil)
         .interactiveDismissDisabled(choosingPhoto != nil || draft != original)
         .confirmationDialog("Удалить поле из черновика?", isPresented: $deleting, titleVisibility: .visible) {

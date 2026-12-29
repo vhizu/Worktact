@@ -19,8 +19,8 @@ final class WorkspaceTextFieldUITests: XCTestCase {
         ui.capture("wsTextTitle")
         ui.add("Gate", type: "Флажок", required: true)
         ui.tap("Начальное значение")
-        ui.capture("wsFlagInitial")
-        let flag = ui.picker("Gate", showing: nil, choose: "Нет", key: "no", opened: "wsFlagMenu", screen: "wsFlagDefault")
+        let flag = ui.picker("Gate", showing: nil, choose: "Нет", key: "no",
+                             before: "wsFlagInitial", opened: "wsFlagMenu", screen: "wsFlagDefault")
         ui.saveField()
 
         ui.add("Memo", type: "Многострочный текст")
@@ -73,8 +73,8 @@ final class WorkspaceChoiceFieldUITests: XCTestCase {
         let trial = ui.picker("Mode", showing: "Q2", choose: "Q1", key: first, clearFirst: true)
         XCTAssertEqual(field, trial, "check-picker-owner")
         ui.tap("forms.check", up: true)
-        ui.photoButton()
-        ui.find("Заполните обязательное поле.")
+        ui.capture("wsPhotoReview")
+        ui.verifyMissingPhoto()
         ui.capture("wsFieldPhoto")
         ui.closeTrial()
 
@@ -197,7 +197,7 @@ private struct FieldEditor {
 
     func picker(_ name: String, showing initial: String?, choose option: String? = nil,
                 key: String? = nil, clearFirst: Bool = false,
-                opened: String? = nil, screen: String? = nil, line: UInt = #line) -> String {
+                before: String? = nil, opened: String? = nil, screen: String? = nil, line: UInt = #line) -> String {
         let prefix = "forms.selection."
         // Each test template has one selection. Locate by stable identity,
         // then assert the exact accessible name separately from the value.
@@ -213,7 +213,10 @@ private struct FieldEditor {
         func check(_ selected: String?, captureAs shot: String? = nil) {
             let expected = selected ?? "Не указано"
             viewport.waitForValue(expected, in: menu)
-            if let shot { capture(shot) }
+            if let shot {
+                frameSheet([menu], below: "forms.field.cancel", line: line)
+                capture(shot)
+            }
             guard let state = try? menu.snapshot() else {
                 XCTFail("check-reveal", line: line)
                 return
@@ -222,7 +225,7 @@ private struct FieldEditor {
             XCTAssertEqual(state.value as? String, expected, "check-picker-selected", line: line)
             XCTAssertEqual(state.isSelected, selected != nil, "check-picker-selected", line: line)
         }
-        check(initial)
+        check(initial, captureAs: before)
         if let option {
             let cancel = button("forms.selection.cancel." + owner)
             let action = app.buttons.matching(NSPredicate(
@@ -270,7 +273,8 @@ private struct FieldEditor {
         return owner
     }
 
-    func photoButton() {
+    @discardableResult
+    func photoButton() -> String {
         let action = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@ AND label == %@", "forms.photo.choose.", "Выбрать фотографию — Image"
         )).firstMatch
@@ -279,6 +283,47 @@ private struct FieldEditor {
         XCTAssertTrue(action.isHittable)
         XCTAssertGreaterThanOrEqual(action.frame.height, 44)
         // Do not open a photo chooser or request access to camera or library.
+        let owner = String(action.identifier.dropFirst("forms.photo.choose.".count))
+        XCTAssertNotNil(UUID(uuidString: owner), "check-picker-owner")
+        return owner
+    }
+
+    func verifyMissingPhoto() {
+        let owner = photoButton()
+        let warning = app.descendants(matching: .any).matching(identifier: "forms.issue." + owner).firstMatch
+        guard warning.waitForExistence(timeout: 8) else {
+            XCTFail("check-row-missing")
+            return
+        }
+        frameSheet([button("forms.photo.choose." + owner), warning], below: "forms.preview.close")
+        XCTAssertTrue(warning.label.contains("Заполните обязательное поле."), "check-picker-owner")
+    }
+
+    /// Require the complete group in the same frame. Sheets have no tab bar.
+    private func frameSheet(_ items: [XCUIElement], below close: String, line: UInt = #line) {
+        let toolbar = button(close)
+        guard toolbar.waitForExistence(timeout: 8) else {
+            XCTFail("check-reveal", line: line)
+            return
+        }
+        let top = toolbar.frame.maxY + 6
+        let bottom = screen.maxY - (screen.height < 750 ? 8 : 36)
+        for attempt in 0...6 {
+            let frames = items.compactMap { try? $0.snapshot().frame }.filter { !$0.isEmpty }
+            guard frames.count == items.count else {
+                XCTFail("check-row-snapshot", line: line)
+                return
+            }
+            let group = frames.reduce(CGRect.null) { $0.union($1) }
+            if group.minY >= top && group.maxY <= bottom { return }
+            guard attempt < 6, group.height <= bottom - top else { break }
+            let distance = (top + bottom) / 2 - group.midY
+            let delta = min(abs(distance) + 8, screen.height * 0.35)
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: distance < 0 ? 0.67 : 0.36))
+            let end = start.withOffset(CGVector(dx: 0, dy: distance < 0 ? -delta : delta))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTFail("check-row-covered", line: line)
     }
 
     @discardableResult
@@ -375,9 +420,8 @@ private struct FieldEditor {
         XCTAssertLessThan(first.frame.midY, second.frame.midY)
         let id = String(secondID.dropFirst(prefix.count))
         tap("Начальное значение")
-        capture("wsChoiceInitial")
         let field = picker("Mode", showing: nil, choose: "Q2", key: id,
-                           opened: "wsChoiceMenu", screen: "wsChoiceDefault")
+                           before: "wsChoiceInitial", opened: "wsChoiceMenu", screen: "wsChoiceDefault")
         let menu = button("forms.choice.move." + id)
         reveal(menu, up: true)
         XCTAssertEqual(menu.label, "Действия со строкой 2 — Q2")
@@ -406,22 +450,28 @@ private struct FieldEditor {
         let (first, aID) = try row(a)
         let (second, bID) = try row(b)
         XCTAssertNotEqual(aID, bID)
+        frameSheet([first, second], below: "editor.cancel")
+        capture("wsFieldDragBefore")
         let upper = try first.snapshot().frame
         let lower = try second.snapshot().frame
         XCTAssertLessThan(upper.midY, lower.midY)
         XCTAssertTrue(first.isHittable)
+        XCTAssertTrue(second.isHittable)
         let cell = app.cells.containing(.button, identifier: bID).firstMatch
+        let row = try cell.snapshot().frame
         let handle = cell.buttons.matching(NSPredicate(format: "identifier != %@", bID)).firstMatch
-        // SwiftUI can omit the native reorder grip from the accessibility tree.
-        // In that case mirror the row's leading inset at the trailing edge.
+        // When the native grip is absent from the accessibility tree, use
+        // the trailing target of the actual cell, independent of text insets.
         let grip = handle.exists ? try handle.snapshot().frame : .zero
-        let x = grip.midX > lower.midX ? grip.midX : screen.maxX - (lower.minX - screen.minX) - 6
+        let x = grip.midX > lower.midX && grip.width <= 64 ? grip.midX : row.maxX - 24
         let start = app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: x - screen.minX, dy: lower.midY - screen.minY))
         let end = start.withOffset(CGVector(dx: 0, dy: upper.midY - 12 - lower.midY))
         start.press(forDuration: 0.45, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        capture("wsFieldDragMoved")
         tap("Завершить перестановку", up: true)
         reveal(first)
+        frameSheet([first, second], below: "editor.cancel")
         XCTAssertLessThan(second.frame.midY, first.frame.midY)
         XCTAssertTrue(first.label.contains(a) && second.label.contains(b))
         capture("wsFieldDrag")

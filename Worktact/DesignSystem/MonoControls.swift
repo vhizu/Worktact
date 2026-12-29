@@ -172,6 +172,7 @@ struct MonoEditorSheet<Content: View>: View {
     private let previewOnly: Bool
     // A child sheet and its presenter can coexist in the accessibility tree.
     private let actionID: String
+    private let ordering: Binding<EditMode>?
     private let keyboardDone: (() -> Void)?
     private let save: @MainActor () async -> LocalizedStringKey?
     private let content: Content
@@ -182,6 +183,7 @@ struct MonoEditorSheet<Content: View>: View {
         isValid: Bool,
         previewOnly: Bool = false,
         actionID: String = "editor",
+        ordering: Binding<EditMode>? = nil,
         keyboardDone: (() -> Void)? = nil,
         save: @escaping @MainActor () async -> LocalizedStringKey?,
         @ViewBuilder content: () -> Content
@@ -191,6 +193,7 @@ struct MonoEditorSheet<Content: View>: View {
         self.isValid = isValid
         self.previewOnly = previewOnly
         self.actionID = actionID
+        self.ordering = ordering
         self.keyboardDone = keyboardDone
         self.save = save
         self.content = content()
@@ -211,6 +214,10 @@ struct MonoEditorSheet<Content: View>: View {
                         .listRowBackground(Color.clear)
                 }
                 content
+            }
+            // Bind the native move handles inside the navigation container.
+            .transformEnvironment(\.editMode) { [ordering] mode in
+                if let ordering { mode = ordering }
             }
             .disabled(saving)
             .scrollDismissesKeyboard(.interactively)

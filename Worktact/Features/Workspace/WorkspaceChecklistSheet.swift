@@ -25,7 +25,7 @@ struct WorkspaceChecklistSheet: View {
         let changed = draft != initial
         let valid = version < Int.max && proposal != nil && proposal != draft.original?.current.schema
         MonoEditorSheet("Шаблон чек-листа", hasChanges: changed, isValid: valid,
-                        keyboardDone: { workspaceDismissKeyboard() }) {
+                        ordering: $ordering, keyboardDone: { workspaceDismissKeyboard() }) {
             do { return await save(try draft.change(in: snapshot)) }
             catch { return WorkspaceProblem.explain(error).message }
         } content: {
@@ -47,7 +47,6 @@ struct WorkspaceChecklistSheet: View {
                 Text("Итоговые данные совпадают с сохранёнными.").font(Mono.detail)
             }
         }
-        .environment(\.editMode, $ordering)
         .confirmationDialog(removalTitle, isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }
         ), titleVisibility: .visible, presenting: removal) { target in

@@ -8,6 +8,7 @@ struct FormEntrySheet: View {
     @State private var draft: FormInputDraft?
     private let locale: Locale
     @State private var picking: UUID?
+    @State private var review = ResponseReview()
     private let photos: FormPhotoAccess?
     private let save: @MainActor (FormEntrySource, [FormAnswer]) async -> LocalizedStringKey?
 
@@ -42,7 +43,8 @@ struct FormEntrySheet: View {
                 ) {
                     FormResponseRows(
                         profileName: profileName, zone: zone, title: sourceTitle, version: source.version.number,
-                        editing: !creating, photos: photos, draft: input, picking: $picking, reader: reader
+                        editing: !creating, photos: photos, draft: input, picking: $picking,
+                        review: $review, reader: reader
                     )
                 }
                 .disabled(picking != nil)
@@ -69,6 +71,7 @@ struct FormPreviewSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: FormInputDraft
     @State private var picking: UUID?
+    @State private var review = ResponseReview()
     @State private var confirming = false
     private let profileName: String
     private let zone: TimeZone
@@ -87,7 +90,8 @@ struct FormPreviewSheet: View {
                 Form {
                     FormResponseRows(
                         profileName: profileName, zone: zone, title: draft.schema.title, version: nil,
-                        editing: false, photos: photos, draft: $draft, picking: $picking, reader: reader
+                        editing: false, photos: photos, draft: $draft, picking: $picking,
+                        review: $review, reader: reader
                     )
                 }
                 .scrollDismissesKeyboard(.interactively)
@@ -119,6 +123,13 @@ struct FormPreviewSheet: View {
     }
 }
 
+// Validation belongs to the whole sheet. Scrolling a check button offscreen
+// must not hide errors in rows that the form has yet to materialize.
+private struct ResponseReview {
+    var reviewed = false
+    var checked = false
+}
+
 private struct FormResponseRows: View {
     let profileName: String
     let zone: TimeZone
@@ -128,9 +139,8 @@ private struct FormResponseRows: View {
     let photos: FormPhotoAccess?
     @Binding var draft: FormInputDraft
     @Binding var picking: UUID?
+    @Binding var review: ResponseReview
     let reader: ScrollViewProxy
-    @State private var reviewed = false
-    @State private var checked = false
 
     var body: some View {
         Section {
@@ -159,7 +169,7 @@ private struct FormResponseRows: View {
                     FormValueControl(
                         field: field, input: input(field.id), zone: zone,
                         purpose: version == nil ? .preview : .entry, photos: photos, picking: $picking,
-                        issue: reviewed || draft[field.id] != .missing ? draft.issues[field.id] : nil,
+                        issue: review.reviewed || draft[field.id] != .missing ? draft.issues[field.id] : nil,
                         numberReader: reader, responseTitle: title
                     )
                 }
@@ -177,8 +187,7 @@ private struct FormResponseRows: View {
     private var reviewButton: some View {
         VStack(alignment: .leading, spacing: Mono.Space.small) {
             Button("Проверить заполнение") {
-                reviewed = true
-                checked = (try? draft.checkedAnswers()) != nil
+                review = ResponseReview(reviewed: true, checked: (try? draft.checkedAnswers()) != nil)
                 if let first = draft.schema.fields.first(where: { draft.issues[$0.id] != nil }) {
                     reader.scrollTo(first.id, anchor: .center)
                 }
@@ -187,7 +196,7 @@ private struct FormResponseRows: View {
             .accessibilityIdentifier("forms.check")
             if !draft.issues.isEmpty {
                 LabeledContent("Полей для проверки") { Text(draft.issues.count, format: .number).foregroundStyle(Mono.muted) }
-            } else if checked {
+            } else if review.checked {
                 MonoNotice(.success, "Значения прошли проверку.")
             }
         }
@@ -196,7 +205,7 @@ private struct FormResponseRows: View {
     private func input(_ id: UUID) -> Binding<FormInputValue> {
         Binding(get: { draft[id] }, set: { value in
             draft[id] = value
-            checked = false
+            review.checked = false
         })
     }
 }

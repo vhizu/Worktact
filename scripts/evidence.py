@@ -44,7 +44,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'wsFieldEditorKeyboard', 'wsFieldReady', 'wsInvalidWeight', 'wsPrecision',
            'wsItemTitle', 'wsItemReady', 'wsItemCode', 'wsItemOptions', 'wsItemIdentity', 'wsItemResult',
            'wsFlagInitial', 'wsChoiceInitial', 'wsFlagMenu', 'wsFlagDefault', 'wsChoiceMenu', 'wsChoiceDefault', 'wsClockOffset',
-           'wsTextTitle', 'wsOptionsReady', 'wsFieldText', 'wsFieldPhoto', 'wsDayBefore', 'wsDayRequired', 'wsFieldDate', 'wsDateCleared', 'wsFieldTime', 'wsFieldInstant', 'wsFieldChoice', 'wsFieldDrag')
+           'wsTextTitle', 'wsOptionsReady', 'wsFieldText', 'wsPhotoReview', 'wsFieldPhoto', 'wsFieldDragBefore', 'wsFieldDragMoved', 'wsDayBefore', 'wsDayRequired', 'wsFieldDate', 'wsDateCleared', 'wsFieldTime', 'wsFieldInstant', 'wsFieldChoice', 'wsFieldDrag')
 if len(sys.argv) > 2:
     plan = runpy.run_path(str(Path(__file__).with_name('ui-plan.py')))
     screens = plan['expected_screens'](screens, sys.argv[2])

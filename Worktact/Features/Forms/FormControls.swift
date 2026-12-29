@@ -219,7 +219,10 @@ struct FormValueControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Mono.Space.small) {
             control
-            if let issue, !isNumber { MonoNotice(.error, issue.message) }
+            if let issue, !isNumber {
+                MonoNotice(.error, issue.message)
+                    .accessibilityIdentifier("forms.issue.\(field.id)")
+            }
             // Response forms place the number's clear action in the following
             // row so it cannot push the active field behind the keyboard.
             if input != .missing && !(isNumber && numberReader != nil) {

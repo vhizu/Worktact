@@ -97,7 +97,7 @@ struct FormTemplateSheet: View {
     var body: some View {
         let valid = (try? draft.validate()) != nil && nextVersion != nil
         MonoEditorSheet("Редактор шаблона", hasChanges: changed, isValid: valid, previewOnly: save == nil,
-                        keyboardDone: { workspaceDismissKeyboard() }, save: commit) {
+                        ordering: $ordering, keyboardDone: { workspaceDismissKeyboard() }, save: commit) {
             Section {
                 if save == nil {
                     MonoNotice(.info, "Пробный шаблон и введённые значения исчезнут при закрытии редактора.")
@@ -162,7 +162,6 @@ struct FormTemplateSheet: View {
                 }
             }
         }
-        .environment(\.editMode, $ordering)
         .sheet(item: $target, onDismiss: {
             let unused = photoEdits.finish(keeping: draft.defaultPhotoIDs)
             photos?.discard?(unused)
