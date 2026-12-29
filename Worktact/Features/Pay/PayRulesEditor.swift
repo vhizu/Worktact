@@ -123,7 +123,10 @@ struct PayRulesEditor: View {
                                      currency: draft.currency, hours: draft.hours, scroll: scroll)
                 }
                 Section {
-                    Text("Сначала складываются основные суммы, затем надбавки сверху вниз. После них применяются удержания в указанном порядке.")
+                    Text("К сумме основных начислений добавляются надбавки сверху вниз.")
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Затем по порядку вычитаются удержания.")
                         .lineLimit(nil)
                         .fixedSize(horizontal: false, vertical: true)
                     Text("Расчётный период и даты выплат задаются отдельно. Оплата перерыва берётся из его записи.")

@@ -41,6 +41,7 @@ SCREENS = {
         ' financeDeduction financeVersions financeConflict financeResolved financeBasis financeSetup'
         ' financeConflictNames financeConflictReason financeDeductionPaused'
         ' financeConflictConfirmed financeRuleBefore financeRulePaused financeRuleResumed'
+        ' financeDeductionGuidance financeFixedRestored financeRoundingRestored financeAddPremium financePremiumChoices'
         ' financeAddDeduction financeBreakUnpaid financeOrderGuidance financePeriodGuidance'
         ' financeRounding financeBreakChoice financeAddBreak financeFixedRetained financePieceSelected financeTimeSelected financeHoursSelected'
     ).split(),

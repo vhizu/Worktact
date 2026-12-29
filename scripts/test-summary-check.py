@@ -139,7 +139,7 @@ def check_matrix():
     def fetch(path, raw=False):
         return data[path]
 
-    assert validate("sample", runs, fetch) == (units, ui, 153)
+    assert validate("sample", runs, fetch) == (units, ui, 158)
     for bad in [runs[1:], runs + runs[:1], runs[:-1] + runs[:1]]:
         try:
             validate("sample", bad, fetch)
@@ -203,6 +203,7 @@ with redirect_stdout(progress):
         b"untrusted-line/FinanceUITests.swift:47: error: check-row-missing check-reveal untrusted-line\n",
         b"untrusted-line/FinanceUITests.swift:48: error: check-row-snapshot check-reveal untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:49: error: check-switch-state check-reveal untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:50: error: check-option-reachable untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:9999: error: Failed to tap untrusted-line\n",
         b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
         b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n",
@@ -253,6 +254,8 @@ assert progress.getvalue().splitlines() == [
     "UI diagnostic row-snapshot",
     "Issue WorkspaceUITests.swift:49",
     "UI diagnostic switch-state",
+    "Issue FinanceUITests.swift:50",
+    "UI diagnostic option-covered",
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
     "UI testWorkspaceWorkflow passed"
 ]

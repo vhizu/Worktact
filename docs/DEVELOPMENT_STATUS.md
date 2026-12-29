@@ -2,6 +2,15 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to 9ffafa4
+
+[Run 62](https://github.com/vhizu/Worktact/actions/runs/52390985705) on 0a7e3b8 passed the 563 ordinary tests on Pro. All three UI tests failed. The target height problem also affected SE. The Pro order guidance was visibly truncated although its accessibility label was complete.
+
+- P62-01. Check the base and system after reopening Fixed. Verify the complete rounding control, its state transition and the restored mode before changing it.
+- P62-02. Verify the entire add action, the presented list and the selected premium. Distinguish an unavailable button, an absent option and an unreachable option.
+- P62-03. Inspect both steps of the calculation order at both text sizes and recheck the separate guidance on dates and breaks.
+- Require 563 ordinary methods, 23 UI methods and 158 screenshots per size on the [same candidate](SIMULATOR_MATRIX.md).
+
 ## Follow-up to 6a69d82
 
 The SE review of [41](https://github.com/vhizu/Worktact/actions/runs/52369722354), [56](https://github.com/vhizu/Worktact/actions/runs/52386101723) and [62](https://github.com/vhizu/Worktact/actions/runs/52390985705) found a clipped deduction action, an ambiguous gross forecast and two failures at the 44 pt height check. The posting amount also failed to appear in two tests. The [58](https://github.com/vhizu/Worktact/actions/runs/52388705266) keyboard covered Weight and part of the precision warning. The Pro export confirmation in [43](https://github.com/vhizu/Worktact/actions/runs/52371260267) lacked a visible cancel action.

@@ -23665,19 +23665,36 @@
         }
       }
     },
-    "Сначала складываются основные суммы, затем надбавки сверху вниз. После них применяются удержания в указанном порядке.": {
+    "К сумме основных начислений добавляются надбавки сверху вниз.": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сначала складываются основные суммы, затем надбавки сверху вниз. После них применяются удержания в указанном порядке."
+            "value": "К сумме основных начислений добавляются надбавки сверху вниз."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Base amounts are added first, followed by premiums from top to bottom. Deductions then apply in the order shown."
+            "value": "Premiums are added to the total base pay from top to bottom."
+          }
+        }
+      }
+    },
+    "Затем по порядку вычитаются удержания.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Затем по порядку вычитаются удержания."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deductions are then applied in the order shown."
           }
         }
       }

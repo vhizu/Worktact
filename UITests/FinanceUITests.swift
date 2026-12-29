@@ -147,7 +147,7 @@ final class FinanceUITests: XCTestCase {
         ui.rounding()
         ui.captureRounding()
         ui.capturePayGuidance()
-        ui.add("Добавить надбавку", "Процент от часовой ставки")
+        ui.add("Добавить надбавку", "Процент от часовой ставки", afterGuidance: true)
         ui.enter("Night", id: "pay.addition.name")
         ui.enter("20", label: "Процент")
         ui.choose("pay.component.source", "Trial · 350 RUB")
@@ -578,7 +578,8 @@ private final class FinanceFlow {
     }
 
     func capturePayGuidance() {
-        let order = label("Сначала складываются основные суммы, затем надбавки сверху вниз. После них применяются удержания в указанном порядке.")
+        let order = label("К сумме основных начислений добавляются надбавки сверху вниз.")
+        let deductions = label("Затем по порядку вычитаются удержания.")
         let calendar = label("Расчётный период и даты выплат задаются отдельно. Оплата перерыва берётся из его записи.")
         let addTax = app.buttons["Добавить удержание"].firstMatch
         guard reveal(addTax, nearby: true) != nil else { return }
@@ -586,10 +587,12 @@ private final class FinanceFlow {
         guard reveal(order, nearby: true) != nil else { return }
         frameForEvidence(order)
         capture("financeOrderGuidance")
+        guard reveal(deductions, nearby: true) != nil else { return }
+        frameForEvidence(deductions)
+        capture("financeDeductionGuidance")
         guard reveal(calendar, nearby: true) != nil else { return }
         frameForEvidence(calendar)
         capture("financePeriodGuidance")
-        reveal(app.buttons["Добавить надбавку"].firstMatch, up: true, nearby: true)
     }
 
     func captureRounding() {
@@ -611,7 +614,20 @@ private final class FinanceFlow {
     }
 
     func changeRoundingInDraft() {
-        tapButton("pay.rounding.expand")
+        verifySystem("Фиксированная сумма")
+        let name = input(matching: "identifier", key: "pay.base.name")
+        guard let saved = reveal(name, nearby: true) else { return }
+        XCTAssertEqual(saved.value, "Fixed")
+        showFullRow(name, evidence: "financeFixedRestored")
+        let header = app.buttons["pay.rounding.expand"].firstMatch
+        guard let row = reveal(header, nearby: true) else { return }
+        XCTAssertTrue(row.enabled && row.text.contains("Свёрнуто"), "check-rule-state")
+        showFullRow(header, evidence: "financeRoundingRestored")
+        header.tap()
+        check(header, up: true, line: #line) { $0.contains("Развёрнуто") }
+        check(app.buttons["pay.rounding.mode"].firstMatch, up: false, line: #line) {
+            $0.contains("Ближайшее, половины к чётному")
+        }
         choose("pay.rounding.mode", "Вниз")
         check(app.buttons["pay.rounding.mode"].firstMatch, up: false, line: #line) { $0.contains("Вниз") }
     }
@@ -654,9 +670,21 @@ private final class FinanceFlow {
         showFullRow(picker, evidence: "financeBreakUnpaid")
     }
 
-    func add(_ title: String, _ kind: String, line: UInt = #line) {
-        tapButton(title, line: line)
-        dialog(kind, line: line)
+    func add(_ title: String, _ kind: String, afterGuidance: Bool = false, line: UInt = #line) {
+        let button = app.buttons[title].firstMatch
+        guard reveal(button, up: afterGuidance, nearby: true, line: line) != nil else { return }
+        frameForEvidence(button)
+        showFullRow(button, evidence: afterGuidance ? "financeAddPremium" : nil, line: line)
+        XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 10), "check-rule-enabled", line: line)
+        button.tap()
+        let option = app.buttons[kind].firstMatch
+        let present = option.waitForExistence(timeout: 8)
+        if afterGuidance { capture("financePremiumChoices") }
+        XCTAssertTrue(present, "check-option-present", line: line)
+        guard present else { return }
+        XCTAssertTrue(option.isEnabled, "check-option-enabled", line: line)
+        XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 8), "check-option-reachable", line: line)
+        option.tap()
     }
 
     func reviewInstant(since start: Date, line: UInt = #line) {

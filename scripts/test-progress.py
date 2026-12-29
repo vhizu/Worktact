@@ -34,6 +34,7 @@ diagnostics = (
     ('check-picker-selected', 'picker-selection'),
     ('check-offset-visible', 'clock-visibility'),
     ('check-option-present', 'option-missing'),
+    ('check-option-reachable', 'option-covered'),
     ('check-option-enabled', 'option-disabled'),
     ('check-offset-owner', 'clock-owner'),
     ('check-offset-value', 'clock-offset'),
