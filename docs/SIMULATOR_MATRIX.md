@@ -18,7 +18,7 @@ An ordinary commit or a local invocation runs all tests for each configured size
 | 2 | rates | 3 | 23 |
 | 3 | journal | 1 | 27 |
 | 4 | settlement | 1 | 15 |
-| 5 | future | 1 | 2 |
+| 5 | future | 2 | 8 |
 | 6 | production | 3 | 19 |
 | 7 | fixed | 1 | 12 |
 | 8 | mixed | 2 | 19 |
@@ -31,6 +31,9 @@ After runs 136–144, three complete classes moved with their images to shorter 
 
 In run 107, SE reported all three mixed tests passed before the 85-minute job deadline interrupted Xcode and prevented evidence collection. The deadline remains 85 minutes. A cancellation is incomplete even if every test has logged success. Require every assertion, in-test wait, simulator configuration and attachment on the same candidate. Track build, test and evidence export times separately when diagnosing cancellations.
 
-Each Pro group also runs all ordinary and integration methods. These overlap and are counted once for the full batch. Require 625 distinct ordinary methods, all 26 UI methods on each size, zero skips and all 200 named images per size. The foundation group also verifies the dark appearance immediately after selection and after a cold launch, navigation titles and the warning before exporting a full backup. Pro uses the light appearance and SE uses the dark appearance at accessibility-large. If more tests or views are added, update the partition checks and this count together.
+Each Pro group also runs all ordinary and integration methods. These overlap and are counted once for the full batch. Require 627 distinct ordinary methods, all 27 UI methods on each size, zero skips and all 206 named images per size. The foundation group also verifies the dark appearance immediately after selection and after a cold launch, navigation titles and the warning before exporting a full backup. Pro uses the light appearance and SE uses the dark appearance at accessibility-large. If more tests or views are added, update the partition checks and this count together.
+
+The future group also covers the About screen in both languages. Verify the version, build, optional feedback preview and sharing control without opening sharing services. Confirm that the four-line preview contains only the displayed version, build, selected area and topic. The feedback channel remains a pre-release decision.
+Repeat with the longest choices. Reset each picker separately and require the preview and sharing control to disappear.
 
 The program in `scripts/ui-plan.py` maps every class and every expected screenshot to exactly one group. `scripts/test-summary-check.py` and `scripts/evidence-check.py` exercise positive and negative synthetic manifests. Any recorded assertion failure remains a failure. The single retry for a simulator accessibility initialization failure repeats the entire assigned set.

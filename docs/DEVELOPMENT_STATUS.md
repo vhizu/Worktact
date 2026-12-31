@@ -2,6 +2,12 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Settings and optional feedback
+
+- About displays verified version and build numbers, test release notes and an optional feedback preview in both languages. Only the two checked numbers and two explicit choices appear in the preview. A person chooses whether and where to share it. There is no default recipient, work data, diagnostic attachment or automatic transmission. Decide the public support channel before release.
+- AQ-01, AUX-01 and AUX-02. Check both bundle values and the exact four lines. Measure the navigation bar instead of assuming a fixed header. Repeat with long choices and reset each field independently. Confirm that sharing is unavailable after either reset.
+- Extend the future group to include the two languages. Require 627 distinct ordinary methods on Pro and 27 UI methods with 206 named screenshots per size on one revision. Verify native sharing and cancellation on an authorized test device without sending a message.
+
 ## Native export follow-up to 145
 
 - UX6-01. On b0d851a the SE and Pro tab bars remain readable over the gross amount in actual and forecast views.

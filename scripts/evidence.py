@@ -22,6 +22,7 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'wsPreviewControl', 'wsPreviewSheet', 'wsWeightTyped',
            'todayHourlyShift', 'todayShiftScope', 'todayIncomeShown', 'todayIncomeHidden', 'todayIncomePrivateRestart', 'todayIncomeRestored',
            'backupWarningEN', 'backupWarningRU',
+           'aboutRU', 'aboutEN', 'feedbackRU', 'feedbackEN', 'feedbackLongRU', 'feedbackLongEN',
            'payUnavailableEN', 'payUnavailableRU', 'financeOrderGuidance', 'financePeriodGuidance',
            'financeNight', 'financeUnpaid', 'financeDiscard', 'financeFixed', 'financePiece', 'financeComparison', 'financeCombined',
            'financeDeduction', 'financeVersions', 'financeConflict', 'financeResolved', 'financePeriod',

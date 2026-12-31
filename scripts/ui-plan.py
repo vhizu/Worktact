@@ -17,7 +17,7 @@ CLASSES = {
     'rates': ['FinanceUITests', 'FinanceLanguageUITests', 'WorkspaceInventoryUITests'],
     'journal': ['WorkspaceUITests'],
     'settlement': ['FinanceCalendarUITests'],
-    'future': ['FinanceFutureUITests'],
+    'future': ['FinanceFutureUITests', 'AboutUITests'],
     'production': ['FinanceProductionUITests', 'WorkspaceChoiceFieldUITests'],
     'fixed': ['FinanceFixedUITests'],
     'mixed': ['FinanceConflictingUITests', 'TodayTransferUITests'],
@@ -58,6 +58,7 @@ SCREENS = {
     ).split(),
     'future': (
         'financeFutureReplacement financeFutureWithdrawal'
+        ' aboutRU aboutEN feedbackRU feedbackEN feedbackLongRU feedbackLongEN'
     ).split(),
     'production': (
         'todayHourlyShift financeInputsBefore financeInputsActual financeInputsAfter financeInputsNet'

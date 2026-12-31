@@ -42,6 +42,29 @@ struct ProfileTests {
         #expect(Set(settings.cards.filter { !$0.visible }.map(\.id)) == [.entries, .mascot])
     }
 
+    @Test func appReleaseAllowsOnlyShortNumericComponents() {
+        for number in ["0", "1.0", "1.0.12", "012345678901", "123.4567.890"] {
+            let release = AppRelease(version: number, build: number)
+            #expect(release.version == number)
+            #expect(release.build == number)
+        }
+    }
+
+    @Test func invalidReleaseNumbersStayOutOfDiagnosticsAndFeedback() {
+        let samples: [String?] = [nil, "", ".", "1.", ".1", "1..2", "1.2.3.4", "1234567890123",
+                                  "1.0\n", "1.0\u{0}7", "2/3", "１", "٢", "1\u{202E}2", " 2", "-4"]
+        for sample in samples {
+            let release = AppRelease(version: sample, build: "42")
+            #expect(release.version == nil)
+            #expect(release.build == "42")
+            let other = AppRelease(version: "1.0", build: sample)
+            #expect(other.build == nil)
+            let report = Diagnostics(release: other, backupIssue: false)
+            #expect(report.version == "1.0")
+            #expect(report.build == "unknown")
+        }
+    }
+
     @Test func diagnosticsNeverEchoUntrustedStrings() {
         let report = Diagnostics(version: "Example Work", build: "A/B", backupIssue: true)
         #expect(report.report == "Worktact\nversion=unknown\nbuild=unknown\nschema=8\nbackupWarning=true")

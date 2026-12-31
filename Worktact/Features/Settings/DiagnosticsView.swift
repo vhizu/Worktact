@@ -4,11 +4,7 @@ struct DiagnosticsView: View {
     @Environment(Session.self) private var session
 
     var body: some View {
-        let info = Diagnostics(
-            version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-            build: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
-            backupIssue: session.backupIssue
-        )
+        let info = Diagnostics(release: .current, backupIssue: session.backupIssue)
         List {
             Section {
                 Text(verbatim: info.report)

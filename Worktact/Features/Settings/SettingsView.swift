@@ -60,6 +60,10 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings.backup")
                 NavigationLink("Диагностика") { DiagnosticsView() }
             }
+            Section {
+                NavigationLink("О приложении") { AboutView() }
+                    .accessibilityIdentifier("settings.about")
+            }
         }
         .navigationTitle("Ещё")
     }
