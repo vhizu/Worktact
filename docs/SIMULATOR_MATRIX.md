@@ -14,14 +14,16 @@ An ordinary commit or a local invocation runs all tests for each configured size
 | Remainder | Group | UI on each size | PNG on each size |
 | --- | --- | ---: | ---: |
 | 0 | foundation | 11 | 66 |
-| 1 | settlement | 1 | 15 |
+| 1 | fields | 3 | 17 |
 | 2 | rates | 3 | 23 |
 | 3 | journal | 1 | 27 |
-| 4 | fields | 3 | 17 |
+| 4 | settlement | 1 | 15 |
 | 5 | future | 1 | 2 |
 | 6 | production | 3 | 19 |
 | 7 | fixed | 1 | 12 |
 | 8 | mixed | 2 | 19 |
+
+After runs 145–147 and 148–156, settlement and fields exchange slots. Run 157 (remainder 4) targets the outstanding export on both sizes. Check that result before dispatching the rest of the batch. Keep all nine groups mandatory. Read the assignment table from the tested commit when interpreting historical runs.
 
 Run 76 on SE finished the payment calendar and future rule scenarios, then reached the 85-minute limit during the production scenario. The three now have separate assignments. The fixed-rate editor and the long journal journey also run separately. The mixed group checks conflicting premiums and entry transfer.
 

@@ -13,10 +13,10 @@ import sys
 
 CLASSES = {
     'foundation': ['FoundationUITests'],
-    'settlement': ['FinanceCalendarUITests'],
+    'fields': ['WorkspaceClockFieldUITests', 'WorkspaceArchiveUITests', 'WorkspaceTextFieldUITests'],
     'rates': ['FinanceUITests', 'FinanceLanguageUITests', 'WorkspaceInventoryUITests'],
     'journal': ['WorkspaceUITests'],
-    'fields': ['WorkspaceClockFieldUITests', 'WorkspaceArchiveUITests', 'WorkspaceTextFieldUITests'],
+    'settlement': ['FinanceCalendarUITests'],
     'future': ['FinanceFutureUITests'],
     'production': ['FinanceProductionUITests', 'WorkspaceChoiceFieldUITests'],
     'fixed': ['FinanceFixedUITests'],

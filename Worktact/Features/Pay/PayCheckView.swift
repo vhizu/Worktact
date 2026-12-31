@@ -91,6 +91,9 @@ private struct PayCheckSummary: View {
 
     private var version: PayTimeline.Version { outcome.request.version }
     private var prefix: String { outcome.request.isOriginal ? "pay.original." : "pay.estimate." }
+    private var netTitle: LocalizedStringKey {
+        outcome.request.isOriginal ? "На руки по исходным правилам" : "Ожидаемая сумма на руки"
+    }
 
     private func money(_ value: PayMoney) -> String {
         PayEditorCopy.money(value, scale: version.rules.rounding.scale)
@@ -110,7 +113,9 @@ private struct PayCheckSummary: View {
         if let result = outcome.result {
             let estimate = result.estimate
             VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                Text("Ожидаемая сумма на руки").font(Mono.detail)
+                Text(netTitle)
+                    .font(Mono.detail)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let net = estimate.net {
                     Text(verbatim: money(net)).font(Mono.display).fixedSize(horizontal: false, vertical: true)
                 } else {

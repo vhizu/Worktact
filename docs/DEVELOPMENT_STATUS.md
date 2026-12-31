@@ -2,6 +2,14 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Native export follow-up to 145
+
+- UX6-01. On b0d851a the SE and Pro tab bars remain readable over the gross amount in actual and forecast views.
+- UX6-02. On SE the new forecast in 145 and the currency of the unpaid-break total in 146 were clipped. Extend the four full-row checks on ec5d096 to twelve more results including the unpaid break, comparison and production inputs. Keep all amounts and subsequent assertions.
+- UX6-03. The heading can scroll out of sight when comparing versions. State which rules produced the original take-home amount in the row itself. Verify the spoken labels alongside 1,050.00 RUB under the original rules and 125.00 RUB under the edited rules.
+- F145. Both sizes reached CSV and reported an ambiguous command before the sheet gesture. This diagnostic also covered an unstable frame or a navigation bar with no default tap point. Keep the native picker, require exactly one Save command and its own bar, and never activate Save. Look for an explicit cancellation command on that bar. For an icon-only sheet, reserve a continuous drag in the widest visible gap clear of all buttons. Reject invalid frames or changing ownership. Log fixed labels and source lines only.
+- Require proof that CSV and PDF dismiss, the export command works again and the same four history events remain. A local gesture simulation cannot close this finding. Use the [paired simulator checks](SIMULATOR_MATRIX.md) on one revision.
+
 ## Recovery of temporary copies
 
 - Interrupted CSV exports, archive buffers and restore previews can outlive their owner if the process stops before cleanup. On first use of the private temporary container, check only recognized draft directories with canonical identifiers and known entries. Leave symbolic links, unexpected contents, ordinary UUID names, user archives and live picker copies alone. Old anonymous temporary files cannot safely be attributed to the app. The system remains responsible for those.

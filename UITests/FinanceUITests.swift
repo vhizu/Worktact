@@ -56,20 +56,20 @@ final class FinanceProductionUITests: XCTestCase {
         ui.reviewInstant(since: start)
         ui.findLabel("До изменения")
         ui.expectUnknown("pay.inputs.before.gross")
-        ui.capture("financeInputsBefore")
+        ui.captureResult("financeInputsBefore", row: "pay.inputs.before.gross")
         ui.expectUnknown("pay.inputs.before.forecast")
         ui.expectUnknown("pay.inputs.before.forecastNet")
         ui.findLabel("После изменения")
         ui.money("pay.inputs.after.gross", "15")
         ui.money("pay.inputs.after.deductions", "1.5")
         ui.money("pay.inputs.after.net", "13.5")
-        ui.capture("financeInputsActual")
+        ui.captureResult("financeInputsActual", row: "pay.inputs.after.net")
         ui.money("pay.inputs.after.forecast", "25")
         ui.checkGrossCaption()
         ui.capture("financeInputsAfter")
         ui.money("pay.inputs.after.forecastDeductions", "2.5")
         ui.money("pay.inputs.after.forecastNet", "22.5")
-        ui.capture("financeInputsNet")
+        ui.captureResult("financeInputsNet", row: "pay.inputs.after.forecastNet")
         XCTAssertFalse(ui.save.isEnabled)
         ui.turnOn("pay.inputs.confirm")
         XCTAssertTrue(ui.save.wait(for: \.isEnabled, toEqual: true, timeout: 8))
@@ -120,7 +120,7 @@ final class FinanceFutureUITests: XCTestCase {
         ui.money("pay.future.before", "3000")
         ui.money("pay.future.after", "0")
         XCTAssertFalse(ui.save.isEnabled)
-        ui.capture("financeFutureReplacement")
+        ui.captureResult("financeFutureReplacement", row: "pay.future.after")
         ui.turnOn("pay.future.confirm")
         ui.commit(events: 3)
 
@@ -180,7 +180,7 @@ final class FinanceUITests: XCTestCase {
         ui.addSampleBreak()
         ui.selectUnpaidBreak()
         ui.money("pay.estimate.net", "4550.00")
-        ui.capture("financeUnpaid")
+        ui.captureResult("financeUnpaid", row: "pay.estimate.net")
         ui.money("pay.estimate.base", "4025.00")
         ui.money("pay.estimate.gross", "4550.00")
         XCTAssertFalse(ui.save.exists)
@@ -205,7 +205,7 @@ final class FinanceFixedUITests: XCTestCase {
         ui.expectIncomplete()
         ui.enterSampleQuantity("3", label: "Число разных оплачиваемых единиц", up: true)
         ui.money("pay.estimate.net", "1050.00")
-        ui.capture("financeFixed")
+        ui.captureResult("financeFixed", row: "pay.estimate.net")
         ui.confirmVersion()
         ui.commit(events: 1)
 
@@ -222,13 +222,13 @@ final class FinanceFixedUITests: XCTestCase {
         ui.expectIncomplete()
         ui.enterSampleQuantity("2,5", label: "Выработка", up: true)
         ui.money("pay.estimate.net", "125.00")
-        ui.capture("financePiece")
+        ui.captureResult("financePiece", row: "pay.estimate.net")
         ui.tapButton("Тот же пример по исходным правилам")
         ui.findLabel("Только для сравнения с исходными правилами")
         ui.enterSampleQuantity("3", label: "Число разных оплачиваемых единиц — Только для сравнения с исходными правилами — Shift")
-        ui.money("pay.original.net", "1050.00")
-        ui.capture("financeComparison")
-        ui.money("pay.estimate.net", "125.00", up: true)
+        ui.money("pay.original.net", "1050.00", caption: "На руки по исходным правилам")
+        ui.captureResult("financeComparison", row: "pay.original.net")
+        ui.money("pay.estimate.net", "125.00", up: true, caption: "Ожидаемая сумма на руки")
         ui.tapButton("Тот же пример по исходным правилам")
         ui.confirmVersion()
         ui.commit(events: 2)
@@ -252,11 +252,11 @@ final class FinanceFixedUITests: XCTestCase {
         ui.money("pay.estimate.net", "630.00")
         ui.setRule(.deduction, enabled: true)
         ui.money("pay.estimate.net", "567.00")
-        ui.capture("financeCombined")
+        ui.captureResult("financeCombined", row: "pay.estimate.net")
         ui.money("pay.estimate.base", "630.00")
         ui.money("pay.estimate.gross", "630.00")
         ui.money("pay.estimate.deducted", "63.00")
-        ui.capture("financeDeduction")
+        ui.captureResult("financeDeduction", row: "pay.estimate.deducted")
         ui.confirmVersion()
         ui.commit(events: 3)
         ui.tap("pay.history.rules")
@@ -290,7 +290,7 @@ final class FinanceConflictingUITests: XCTestCase {
         ui.money("pay.estimate.net", "132.00")
         ui.setRule(.addition, enabled: true)
         ui.money("pay.estimate.net", "156.00")
-        ui.capture("financeResolved")
+        ui.captureResult("financeResolved", row: "pay.estimate.net")
         ui.money("pay.estimate.base", "120.00")
         ui.money("pay.estimate.gross", "156.00")
         ui.confirmVersion()
@@ -345,7 +345,7 @@ final class FinanceCalendarUITests: XCTestCase {
         ui.base("Salary", rate: "3000", field: "Оклад за полный период")
         ui.choose("pay.component.basis", "Один раз за период")
         ui.money("pay.estimate.net", "3000.00")
-        ui.capture("financeSalary")
+        ui.captureResult("financeSalary", row: "pay.estimate.net")
         ui.money("pay.future.before", "0")
         ui.money("pay.future.after", "3000")
         ui.captureResult("financeNewForecast", row: "pay.future.after")
@@ -705,6 +705,7 @@ private final class FinanceFlow {
         }
         XCTAssertFalse(item("pay.export.cancel").exists, line: line)
         guard saves.count == 1 else {
+            print("Worktact step FinanceUITests.swift:\(#line)")
             XCTFail("check-report-ambiguous", line: line)
             return
         }
@@ -716,78 +717,124 @@ private final class FinanceFlow {
             XCTAssertFalse(app.alerts["Не удалось сохранить отчёт"].exists, line: line)
         }
 
-        // The system exporter can expose a close icon or a text button.
-        // Never tap Save, a filename, an unlabelled icon or a coordinate.
-        // Restrict inspection to known commands. No picker screenshots.
-        let names = ["Отмена", "Отменить", "Закрыть", "Cancel", "Close"]
-        let matches = app.buttons.matching(NSPredicate(
-            format: "label IN %@ OR identifier IN %@", names as NSArray, names as NSArray
+        // Keep diagnostic output limited to source lines and fixed tags.
+        // Never publish the accessibility tree, filenames or a picker image.
+        func reject(_ reason: String, at: UInt = #line) {
+            print("Worktact step FinanceUITests.swift:\(at)")
+            XCTFail(reason, line: line)
+        }
+        let bars = app.navigationBars.containing(NSPredicate(
+            format: "elementType == %d AND label IN %@",
+            XCUIElement.ElementType.button.rawValue, saveNames as NSArray
         ))
+        guard bars.firstMatch.waitForExistence(timeout: 12) else {
+            reject("check-report-bar")
+            return
+        }
+        guard bars.count == 1 else {
+            reject("check-report-ambiguous")
+            return
+        }
+        let panel = bars.firstMatch
+        let saveOnBar = panel.buttons.matching(saveCommand)
+        guard saveOnBar.count == 1 else {
+            reject("check-report-picker")
+            return
+        }
+        let names = ["Отмена", "Отменить", "Закрыть", "Cancel", "Close"]
+        let closeCommand = NSPredicate(format: "label IN[c] %@ OR identifier IN[c] %@",
+                                       names as NSArray, names as NSArray)
+        let matches = panel.buttons.matching(closeCommand)
+        func known(_ name: String) -> Bool {
+            names.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+        }
+
+        // A sheet may still be transitioning when Save first appears.
+        // Require two measurements and the same unique panel before acting.
         let deadline = Date.now.addingTimeInterval(15)
-        var reason = "check-report-missing"
+        var previous: (panel: CGRect, save: CGRect)?
+        var sawCancel = false
         repeat {
-            if let anchor = try? save.snapshot().frame, !anchor.isEmpty, bounds.contains(anchor) {
-                let choices = matches.allElementsBoundByIndex.filter { button in
-                    guard let control = try? button.snapshot(),
-                          control.identifier != "pay.export.cancel",
-                          names.contains(control.label) || (control.label.isEmpty && names.contains(control.identifier)),
-                          !control.frame.isEmpty, bounds.contains(control.frame),
-                          abs(control.frame.midY - anchor.midY) <= 22,
-                          !control.frame.intersects(anchor) else { return false }
-                    reason = "check-report-dismiss"
-                    return control.isEnabled && button.isHittable
+            if let frame = try? panel.snapshot().frame,
+               let command = try? saveOnBar.firstMatch.snapshot().frame,
+               let geometry = ReportPickerBar(panel: frame, screen: bounds, save: command) {
+                if let prior = previous, ReportPickerBar.stable(frame, prior.panel),
+                   ReportPickerBar.stable(command, prior.save) {
+                    let choices = matches.allElementsBoundByIndex.filter { button in
+                        guard let control = try? button.snapshot(),
+                              control.identifier != "pay.export.cancel",
+                              known(control.label) || (control.label.isEmpty && known(control.identifier)),
+                              geometry.permitsCancel(control.frame) else { return false }
+                        sawCancel = true
+                        return control.isEnabled && button.isHittable
+                    }
+                    guard choices.count <= 1 else {
+                        reject("check-report-ambiguous")
+                        return
+                    }
+                    if let dismiss = choices.first {
+                        guard saves.count == 1, bars.count == 1, saveOnBar.count == 1 else {
+                            reject("check-report-ambiguous")
+                            return
+                        }
+                        print("Worktact step FinanceUITests.swift:\(#line)")
+                        dismiss.tap()
+                        verifyDismissal()
+                        return
+                    }
                 }
-                guard choices.count <= 1 else {
-                    XCTFail("check-report-ambiguous", line: line)
-                    return
-                }
-                if let dismiss = choices.first {
-                    dismiss.tap()
-                    verifyDismissal()
-                    return
-                }
+                previous = (frame, command)
+            } else {
+                previous = nil
             }
             RunLoop.current.run(until: Date.now.addingTimeInterval(0.25))
         } while Date.now < deadline
-        // A swipe confined to a short navigation bar can leave the sheet
-        // open. Start a continuous pull on the bar itself and keep dragging
-        // past the midpoint of the sheet. Never start on a command or a row.
-        guard reason == "check-report-missing", saves.count == 1,
-              let frame = try? save.snapshot().frame, !frame.isEmpty, bounds.contains(frame) else {
-            XCTFail(reason, line: line)
+
+        guard !sawCancel else {
+            reject("check-report-dismiss")
             return
         }
-        let bars = app.navigationBars.allElementsBoundByIndex.filter { bar in
-            guard let f = try? bar.snapshot().frame, f.intersects(frame), f.midY < bounds.midY else { return false }
-            return bar.buttons.matching(saveCommand).count == 1
-        }
-        guard bars.count == 1, let panel = bars.first,
-              let bar = try? panel.snapshot().frame, bounds.contains(bar),
-              bar.height > 0, bar.width > 0, bar.maxY < bounds.midY,
-              panel.isHittable, saves.count == 1,
-              let current = try? save.snapshot().frame, current == frame else {
-            XCTFail(bars.isEmpty ? "check-report-bar" : "check-report-ambiguous", line: line)
+        guard saves.count == 1, bars.count == 1, saveOnBar.count == 1 else {
+            reject("check-report-ambiguous")
             return
         }
-        var commands = [frame]
+        guard let prior = previous, let frame = try? panel.snapshot().frame,
+              let command = try? saveOnBar.firstMatch.snapshot().frame,
+              let geometry = ReportPickerBar(panel: frame, screen: bounds, save: command) else {
+            reject("check-report-bar")
+            return
+        }
+        guard ReportPickerBar.stable(frame, prior.panel), ReportPickerBar.stable(command, prior.save) else {
+            reject("check-report-bar")
+            return
+        }
+        var commands = [prior.save]
         for button in panel.buttons.allElementsBoundByIndex {
             guard let box = try? button.snapshot().frame else {
-                XCTFail("check-report-bar", line: line)
+                reject("check-report-bar")
                 return
             }
             commands.append(box)
         }
-        // A folder title can itself be a menu. Choose only free bar space.
-        let fractions: [CGFloat] = [0.5, 0.35, 0.65, 0.25, 0.75]
-        guard let grip = fractions.first(where: { fraction in
-            let point = CGPoint(x: bar.minX + bar.width * fraction, y: bar.midY)
-            return !commands.contains { $0.insetBy(dx: -10, dy: -10).contains(point) }
-        }) else {
-            XCTFail("check-report-bar", line: line)
+        // A container may have no default tap point. A continuous drag is
+        // allowed only in a verified gap clear of all commands, never a row.
+        guard let pull = geometry.pull(avoiding: commands) else {
+            reject("check-report-bar")
             return
         }
-        let start = panel.coordinate(withNormalizedOffset: CGVector(dx: grip, dy: 0.5))
-        let end = start.withOffset(CGVector(dx: 0, dy: (bounds.maxY - bar.midY) * 0.78))
+        guard panel.isHittable || saveOnBar.firstMatch.isHittable else {
+            reject("check-report-dismiss")
+            return
+        }
+        guard saves.count == 1, bars.count == 1, saveOnBar.count == 1,
+              let finalFrame = try? panel.snapshot().frame,
+              let finalSave = try? saveOnBar.firstMatch.snapshot().frame,
+              ReportPickerBar.stable(frame, finalFrame), ReportPickerBar.stable(command, finalSave) else {
+            reject("check-report-bar")
+            return
+        }
+        let start = panel.coordinate(withNormalizedOffset: CGVector(dx: pull.x, dy: pull.y))
+        let end = start.withOffset(CGVector(dx: 0, dy: pull.distance))
         print("Worktact step FinanceUITests.swift:\(#line)")
         start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.1)
         verifyDismissal()
@@ -1145,10 +1192,12 @@ private final class FinanceFlow {
     }
 
     func money(_ key: String, _ expected: String, up: Bool = false,
+               caption: String? = nil,
                file: StaticString = #filePath, line: UInt = #line) {
         // Match the entire signed amount, including all digits and the currency.
         // PayCheck uses a fixed scale. The statement drops insignificant zeros.
         check(item(key), up: up, file: file, line: line) { value in
+            if let caption, !value.contains(caption) { return false }
             let text = value.filter { !$0.isWhitespace }
                 .replacingOccurrences(of: ",", with: ".")
                 .replacingOccurrences(of: "₽", with: "RUB")
