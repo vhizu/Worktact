@@ -2,6 +2,12 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Native evidence on b0d851a
+
+- Run 146 passed all three jobs. The simulators returned 623 of 623 tests on Pro and 3 of 3 on SE, with 23 screenshots per size. Both verified the overnight calculation, the unavailable forecast in two languages and the second item with a matching name after restart. Recheck the currency label on SE.
+- Run 147 passed the entire journal journey on SE, including the exact Q52 value on the migration sheet and the repeat checklist. All 27 screenshots were collected. Pro reached the repeat checklist after the export checks but timed out without a final summary or pictures. This leaves Workspace open. Require the complete journal group on both sizes.
+- Revert the simulator compilation override after [timing the clean builds](SIMULATOR_MATRIX.md). Keep the existing timeout and checks. The next candidate still needs the whole matrix, including the native report cancellation and the long feedback choices.
+
 ## Settings and optional feedback
 
 - About displays verified version and build numbers, test release notes and an optional feedback preview in both languages. Only the two checked numbers and two explicit choices appear in the preview. A person chooses whether and where to share it. There is no default recipient, work data, diagnostic attachment or automatic transmission. Decide the public support channel before release.

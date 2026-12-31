@@ -36,10 +36,10 @@ print(max(choices))')
   simulator=$(xcrun simctl create "Worktact-$suite" "$device" "$runtime")
   xcrun simctl boot "$simulator"
   echo "Building the simulator application and all test targets"
-  # Clean hosts have no incremental compilation state. Compile each Swift
-  # module together, retaining Debug assertions, testability and coverage.
+  # Keep Xcode's default Debug compilation mode. Measure the build and
+  # simulator readiness separately on each fresh runner.
   xcodebuild "${common[@]}" -configuration Debug -destination "platform=iOS Simulator,id=$simulator,arch=$architecture" \
-    COMPILER_INDEX_STORE_ENABLE=NO SWIFT_COMPILATION_MODE=wholemodule -quiet build-for-testing
+    COMPILER_INDEX_STORE_ENABLE=NO -quiet build-for-testing
   echo "Simulator build finished"
   xcrun simctl bootstatus "$simulator" >/dev/null
   # Never compete for AX snapshots with another clone on the same host.
