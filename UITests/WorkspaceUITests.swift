@@ -805,12 +805,15 @@ private final class WorkspaceJourney {
         tap(button("workspace.record.migrate"))
         let warning = app.descendants(matching: .any)
             .matching(identifier: "workspace.transfer.incompatible").firstMatch
-        reveal(warning, inspect: true)
+        // At accessibility sizes the final value can sit below the root
+        // tab bar's cutoff. Require each full label inside the transfer sheet.
+        viewport.reveal(warning, inspect: true, sheetBar: transferCancel)
         XCTAssertTrue(transferSave.waitForExistence(timeout: 8))
         XCTAssertFalse(transferSave.isEnabled)
         XCTAssertFalse(app.switches["workspace.transfer.confirm"].firstMatch.exists)
         let preserved = app.staticTexts["Q52"].firstMatch
-        reveal(preserved, inspect: true)
+        viewport.reveal(preserved, inspect: true, sheetBar: transferCancel)
+        XCTAssertEqual(preserved.label, "Q52")
         capture("wsIncompatible")
         command(transferCancel)
         reveal(button("workspace.record.form"), towardTop: true)

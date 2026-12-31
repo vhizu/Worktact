@@ -8,7 +8,8 @@ struct PayOverview: View {
     var body: some View {
         let actual = value.actual.settlement
         Section {
-            MonoCard(inverted: true) {
+            // Preserve tab contrast as the gross amount scrolls behind glass.
+            MonoCard {
                 Text("Начислено до удержаний").font(Mono.action)
                 if let gross = actual.gross {
                     PayOperationAmount(money: gross).font(Mono.display)

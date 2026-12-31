@@ -2,6 +2,14 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Follow-up to runs 136–144 on 9fb880d
+
+- Finance and Workspace remain open. Only fields and future completed on both sizes with a device package. Five simulator jobs were cancelled. See the [updated assignments](SIMULATOR_MATRIX.md) for the next full regression.
+- UX6-01. The inverted gross card behind the SE tab bar washed out its icons and labels. Use the themed surface with the large figure and a hard lower scroll edge. Reinspect financeRestoredActual and financeRestoredForecast on both sizes.
+- F136. Both sizes presented the CSV picker and failed to dismiss it. Pull the verified sheet bar through most of the remaining height when there is no named cancel action. Require dismissal of both CSV and PDF before checking history.
+- W138. The compact journal passed checklist completion but could not reveal the old value in the migration sheet. Use the sheet bounds and check the exact retained text.
+- F142. Pro did not show a keyboard for the piece quantity. Position the complete empty sample editor before entering the quantity and require the keyboard and all money checks again.
+
 ## Checklist evidence after run 111
 
 - Compact on d23653d reached the first manual checklist, then failed the switch-state assertion. The two images show identical content with the control partially covered by the sheet toolbar. Reframe the entire switch after checking the disabled completion action. Require the real switch to change state in one tap, verify the enabled action, save the completed run, reopen it and verify a separate unchecked run. Keep the existing assertions and evidence requirements.

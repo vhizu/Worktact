@@ -12,15 +12,15 @@ import sys
 
 
 CLASSES = {
-    'foundation': ['FoundationUITests', 'FinanceLanguageUITests'],
+    'foundation': ['FoundationUITests'],
     'settlement': ['FinanceCalendarUITests'],
-    'rates': ['FinanceUITests'],
+    'rates': ['FinanceUITests', 'FinanceLanguageUITests', 'WorkspaceInventoryUITests'],
     'journal': ['WorkspaceUITests'],
-    'fields': ['WorkspaceClockFieldUITests', 'WorkspaceArchiveUITests', 'WorkspaceTextFieldUITests', 'WorkspaceChoiceFieldUITests'],
+    'fields': ['WorkspaceClockFieldUITests', 'WorkspaceArchiveUITests', 'WorkspaceTextFieldUITests'],
     'future': ['FinanceFutureUITests'],
-    'production': ['FinanceProductionUITests'],
+    'production': ['FinanceProductionUITests', 'WorkspaceChoiceFieldUITests'],
     'fixed': ['FinanceFixedUITests'],
-    'mixed': ['FinanceConflictingUITests', 'TodayTransferUITests', 'WorkspaceInventoryUITests'],
+    'mixed': ['FinanceConflictingUITests', 'TodayTransferUITests'],
 }
 SCREENS = {
     'foundation': (
@@ -30,7 +30,7 @@ SCREENS = {
         ' summary builder review calendar multiple targetA actionA numberedLiteral numberedChoice numberedRest numberedResumed numberedEntryFirst numberedEntrySecond'
         ' restTarget readyB afterB selected returnedA history'
         ' correction custom split splitRemove splitRemaining apply applyControl reviewControl consent upcoming'
-        ' payUnavailableEN payUnavailableRU backupWarningEN backupWarningRU'
+        ' backupWarningEN backupWarningRU'
         ' totals projection intervals payRules payInput template'
         ' field typeInput typeBase monthDetail cycleMonth'
     ).split(),
@@ -43,6 +43,7 @@ SCREENS = {
         'financeBasis financeSetup financeRounding financeAddDeduction financeOrderGuidance'
         ' financeDeductionGuidance financePeriodGuidance financeAddPremium financePremiumChoices financeNight'
         ' financeAddBreak financeBreakChoice financeBreakUnpaid financeUnpaid financeDiscard'
+        ' payUnavailableEN payUnavailableRU wsItemTitle wsItemReady wsItemCode wsItemOptions wsItemIdentity wsItemResult'
     ).split(),
     'journal': (
         'wsTemplates wsTemplateName wsFieldEditorKeyboard wsFieldReady wsCountBefore wsCountChecked wsFields'
@@ -52,8 +53,8 @@ SCREENS = {
     ).split(),
     'fields': (
         'wsArchive wsArchivedEntry wsDayBefore wsDayRequired wsFieldDate wsDateCleared wsFieldTime wsFieldInstant'
-        ' wsFlagInitial wsChoiceInitial wsFlagMenu wsFlagDefault wsChoiceMenu wsChoiceDefault wsClockOffset'
-        ' wsTextTitle wsOptionsReady wsFieldText wsPhotoReview wsFieldPhoto wsFieldDragBefore wsFieldDragMoved wsFieldChoice wsFieldDrag'
+        ' wsFlagInitial wsFlagMenu wsFlagDefault wsClockOffset'
+        ' wsTextTitle wsFieldText wsFieldDragBefore wsFieldDragMoved wsFieldDrag'
     ).split(),
     'future': (
         'financeFutureReplacement financeFutureWithdrawal'
@@ -62,6 +63,7 @@ SCREENS = {
         'todayHourlyShift financeInputsBefore financeInputsActual financeInputsAfter financeInputsNet'
         ' financeInputsReset financeInputsConsent todayShiftScope todayIncomeShown todayIncomeHidden'
         ' todayIncomePrivateRestart todayIncomeRestored'
+        ' wsOptionsReady wsChoiceInitial wsChoiceMenu wsChoiceDefault wsFieldChoice wsPhotoReview wsFieldPhoto'
     ).split(),
     'fixed': (
         'financeFixed financeFixedRestored financeRoundingRestored financeFixedRetained financePieceSelected'
@@ -72,8 +74,7 @@ SCREENS = {
         'financeTimeSelected financeConflictConfirmed financeConflict financeConflictNames'
         ' financeConflictReason financeRuleBefore financeRulePaused financeRuleResumed financeResolved'
         ' wsToday wsWeightTyped wsInvalidWeight wsPrecision wsSigned wsConsentLocked wsConsentBefore'
-        ' wsConsentChecked wsTransfer wsTransferred wsItemTitle wsItemReady wsItemCode wsItemOptions'
-        ' wsItemIdentity wsItemResult'
+        ' wsConsentChecked wsTransfer wsTransferred'
     ).split(),
 }
 

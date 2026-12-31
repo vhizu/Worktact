@@ -122,6 +122,7 @@ struct PayHome: View {
                 ProgressView()
             }
         }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
         .navigationTitle("Заработок")
         .overlay(alignment: .top) {
             if loading && screen != nil { ProgressView().padding().background(.regularMaterial, in: Capsule()) }

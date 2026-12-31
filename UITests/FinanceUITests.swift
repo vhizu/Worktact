@@ -203,7 +203,7 @@ final class FinanceFixedUITests: XCTestCase {
         ui.enter("Shift", label: "Название единицы")
         ui.rounding()
         ui.expectIncomplete()
-        ui.enter("3", label: "Число разных оплачиваемых единиц", up: true)
+        ui.enterSampleQuantity("3", label: "Число разных оплачиваемых единиц", up: true)
         ui.money("pay.estimate.net", "1050.00")
         ui.capture("financeFixed")
         ui.confirmVersion()
@@ -220,12 +220,12 @@ final class FinanceFixedUITests: XCTestCase {
         ui.base("Piece", rate: "50", field: "Ставка за единицу выработки")
         ui.enter("Box", label: "Единица выработки")
         ui.expectIncomplete()
-        ui.enter("2,5", label: "Выработка", up: true)
+        ui.enterSampleQuantity("2,5", label: "Выработка", up: true)
         ui.money("pay.estimate.net", "125.00")
         ui.capture("financePiece")
         ui.tapButton("Тот же пример по исходным правилам")
         ui.findLabel("Только для сравнения с исходными правилами")
-        ui.enter("3", label: "Число разных оплачиваемых единиц — Только для сравнения с исходными правилами — Shift")
+        ui.enterSampleQuantity("3", label: "Число разных оплачиваемых единиц — Только для сравнения с исходными правилами — Shift")
         ui.money("pay.original.net", "1050.00")
         ui.capture("financeComparison")
         ui.money("pay.estimate.net", "125.00", up: true)
@@ -246,7 +246,7 @@ final class FinanceFixedUITests: XCTestCase {
         ui.enter("10", label: "Процент")
         ui.choose("pay.component.basis", "Все начисления до удержаний")
         ui.expectIncomplete()
-        ui.enter("3", label: "Выработка", up: true)
+        ui.enterSampleQuantity("3", label: "Выработка", up: true)
         ui.money("pay.estimate.net", "567.00")
         ui.setRule(.deduction, enabled: false)
         ui.money("pay.estimate.net", "630.00")
@@ -742,9 +742,9 @@ private final class FinanceFlow {
             }
             RunLoop.current.run(until: Date.now.addingTimeInterval(0.25))
         } while Date.now < deadline
-        // Some document pickers have no labelled cancel control. Only
-        // perform a sheet dismissal on the unique navigation bar containing
-        // the known Save command. No taps, document rows or screen coordinates.
+        // A swipe confined to a short navigation bar can leave the sheet
+        // open. Start a continuous pull on the bar itself and keep dragging
+        // past the midpoint of the sheet. Never start on a command or a row.
         guard reason == "check-report-missing", saves.count == 1,
               let frame = try? save.snapshot().frame, !frame.isEmpty, bounds.contains(frame) else {
             XCTFail(reason, line: line)
@@ -754,12 +754,35 @@ private final class FinanceFlow {
             guard let f = try? bar.snapshot().frame, f.intersects(frame), f.midY < bounds.midY else { return false }
             return bar.buttons.matching(saveCommand).count == 1
         }
-        guard bars.count == 1, let panel = bars.first else {
+        guard bars.count == 1, let panel = bars.first,
+              let bar = try? panel.snapshot().frame, bounds.contains(bar),
+              bar.height > 0, bar.width > 0, bar.maxY < bounds.midY,
+              panel.isHittable, saves.count == 1,
+              let current = try? save.snapshot().frame, current == frame else {
             XCTFail(bars.isEmpty ? "check-report-bar" : "check-report-ambiguous", line: line)
             return
         }
+        var commands = [frame]
+        for button in panel.buttons.allElementsBoundByIndex {
+            guard let box = try? button.snapshot().frame else {
+                XCTFail("check-report-bar", line: line)
+                return
+            }
+            commands.append(box)
+        }
+        // A folder title can itself be a menu. Choose only free bar space.
+        let fractions: [CGFloat] = [0.5, 0.35, 0.65, 0.25, 0.75]
+        guard let grip = fractions.first(where: { fraction in
+            let point = CGPoint(x: bar.minX + bar.width * fraction, y: bar.midY)
+            return !commands.contains { $0.insetBy(dx: -10, dy: -10).contains(point) }
+        }) else {
+            XCTFail("check-report-bar", line: line)
+            return
+        }
+        let start = panel.coordinate(withNormalizedOffset: CGVector(dx: grip, dy: 0.5))
+        let end = start.withOffset(CGVector(dx: 0, dy: (bounds.maxY - bar.midY) * 0.78))
         print("Worktact step FinanceUITests.swift:\(#line)")
-        panel.swipeDown(velocity: .fast)
+        start.press(forDuration: 0.06, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.1)
         verifyDismissal()
     }
 
@@ -1102,6 +1125,16 @@ private final class FinanceFlow {
         check(item("pay.estimate.net"), up: false, line: line) {
             $0.contains("Неполные данные") && !$0.contains("RUB") && !$0.contains("₽")
         }
+    }
+
+    func enterSampleQuantity(_ text: String, label: String, up: Bool = false, line: UInt = #line) {
+        let field = input(matching: "label", key: label)
+        guard reveal(field, up: up, nearby: true, line: line) != nil else { return }
+        // After inspecting the result, a sliver of the editor below the sheet
+        // header can be hittable. Center the whole input before the single tap.
+        frameForEvidence(field)
+        XCTAssertTrue((field.value as? String ?? "").isEmpty, "check-sample-empty", line: line)
+        enter(text, label: label, up: up, line: line)
     }
 
     func money(_ key: String, _ expected: String, up: Bool = false,
