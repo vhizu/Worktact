@@ -135,7 +135,7 @@ for failure in result.get('testFailures', []):
                       'check-next-month', 'check-next-days', 'check-rest-date', 'check-work-date',
                       'check-work-active', 'check-module-open', 'check-keyboard', 'check-ready',
                       'check-focus', 'check-clearance', 'check-keyboard-action',
-                      'check-editor-focus', 'check-editor-keyboard', 'check-editor-clearance',
+                      'check-editor-focus', 'check-editor-keyboard', 'check-editor-clearance', 'check-sample-empty',
                       'check-effective-offset', 'check-effective-return', 'check-effective-unchanged',
                       'check-report-missing', 'check-report-ambiguous', 'check-module-tab', 'check-module-title',
                       'check-module-shell', 'check-report-bar',

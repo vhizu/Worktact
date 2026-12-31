@@ -33,6 +33,9 @@ actor LocalRepository: FoundationRepository {
 
     func open() throws -> FoundationState {
         if queue == nil {
+            // Reclaim interrupted drafts on the repository actor even if the
+            // user never opens the export or restore screen again.
+            _ = TemporaryFiles.shared
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             let candidate = try DatabaseQueue(path: root.appending(path: "work.sqlite").path)
             try FoundationDatabase.prepare(candidate)
@@ -88,9 +91,7 @@ actor LocalRepository: FoundationRepository {
 
     func report(_ data: Data) throws -> BackupReport {
         let archive = try WorkArchive(data: data)
-        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
-                                                attributes: [.protectionKey: FileProtectionType.complete])
+        let folder = try TemporaryFiles.shared.create(.preview)
         defer { try? FileManager.default.removeItem(at: folder) }
         let staging = try DatabaseQueue(path: folder.appending(path: "check.sqlite").path)
         try FoundationDatabase.prepare(staging)

@@ -132,7 +132,7 @@ final class FinanceFutureUITests: XCTestCase {
         ui.tap("pay.future.review")
         ui.money("pay.future.before", "0")
         ui.expectUnknown("pay.future.after")
-        ui.capture("financeFutureWithdrawal")
+        ui.captureResult("financeFutureWithdrawal", row: "pay.future.after")
         ui.turnOn("pay.future.availability")
         ui.turnOn("pay.future.incomplete")
         XCTAssertFalse(ui.save.isEnabled)
@@ -171,7 +171,7 @@ final class FinanceUITests: XCTestCase {
         ui.tapButton("pay.sample.work")
         ui.selectOvernight()
         ui.money("pay.estimate.net", "4760.00")
-        ui.capture("financeNight")
+        ui.captureResult("financeNight", row: "pay.estimate.net")
         ui.money("pay.estimate.base", "4200.00")
         ui.money("pay.estimate.gross", "4760.00")
         ui.money("pay.estimate.deducted", "0.00")
@@ -316,7 +316,7 @@ final class FinanceCalendarUITests: XCTestCase {
         ui.base("Hourly", rate: "10", field: "Ставка за оплачиваемый час")
         ui.rounding()
         ui.money("pay.estimate.net", "120.00")
-        ui.capture("financeHourly")
+        ui.captureResult("financeHourly", row: "pay.estimate.net")
         ui.confirmVersion()
         ui.commit(events: 2)
         ui.money("pay.total.paid", "0", up: true)
@@ -348,7 +348,7 @@ final class FinanceCalendarUITests: XCTestCase {
         ui.capture("financeSalary")
         ui.money("pay.future.before", "0")
         ui.money("pay.future.after", "3000")
-        ui.capture("financeNewForecast")
+        ui.captureResult("financeNewForecast", row: "pay.future.after")
         ui.confirmVersion(fromComparison: true)
         ui.capture("financeEffective")
         ui.commit(events: 4)
@@ -390,6 +390,13 @@ private final class FinanceFlow {
         image.name = "synthetic-" + name
         image.lifetime = .keepAlways
         test.add(image)
+    }
+
+    func captureResult(_ name: String, row: String) {
+        // A hittable row may still have its last line below the sheet.
+        // Include the entire result before taking the required screenshot.
+        frameForEvidence(item(row), lastRow: true)
+        capture(name)
     }
 
     private func item(_ id: String) -> XCUIElement {

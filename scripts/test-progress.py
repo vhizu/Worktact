@@ -65,6 +65,7 @@ diagnostics = (
     ('check-date-save-reachable', 'date-action-covered'),
     ('check-keyboard-action', 'keyboard-action'),
     ('check-editor-keyboard', 'keyboard-missing'),
+    ('check-sample-empty', 'sample-not-empty'),
     ('check-editor-focus', 'editor-focus'),
     ('check-editor-clearance', 'editor-clearance'),
     ('check-clearance', 'keyboard-overlap'),

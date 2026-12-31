@@ -7,9 +7,10 @@ enum ArchiveBuffer {
     static let maximumBytes = ArchiveFrames.fileLimit
 
     static func build(_ write: (FileHandle) throws -> Void) throws -> Data {
-        let path = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let directory = try TemporaryFiles.shared.create(.archive)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.appending(path: "Archive")
         try Data().write(to: path, options: [.withoutOverwriting, .completeFileProtection])
-        defer { try? FileManager.default.removeItem(at: path) }
         let handle = try FileHandle(forWritingTo: path)
         do {
             try write(handle)

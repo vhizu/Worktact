@@ -87,11 +87,9 @@ final class JournalExportFile: Identifiable, Sendable {
     private let directory: URL
 
     private init() throws {
-        let directory = URL.temporaryDirectory.appending(path: "Journal-\(id.uuidString)", directoryHint: .isDirectory)
+        let directory = try TemporaryFiles.shared.create(.journal)
         self.directory = directory
         self.url = directory.appending(path: "Worktact-Journal.csv")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
-                                                attributes: [.protectionKey: FileProtectionType.complete])
     }
 
     deinit { try? FileManager.default.removeItem(at: directory) }

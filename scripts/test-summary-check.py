@@ -74,7 +74,7 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
     assert exercise(bundle, ok, valid) == 0
     for diagnostic in ["check-report-dismiss", "check-report-dismissed", "check-resume", "check-resumed",
                        "check-report-missing", "check-report-ambiguous", "check-module-tab", "check-module-title",
-                       "check-module-shell", "check-profile", "check-report-bar",
+                       "check-module-shell", "check-profile", "check-report-bar", "check-sample-empty",
                        "check-profile-ready", "check-keyboard-action", "check-ready-b", "check-work-active"]:
         failure = dict(testName="testWorkspaceWorkflow", failureText="untrusted-line (" + diagnostic + ").")
         failed = dict(result="Failed", passedTests=expected - 1, failedTests=1, skippedTests=0, testFailures=[failure])
@@ -251,6 +251,8 @@ with redirect_stdout(progress):
         b"untrusted-line/ModuleScenarios.swift:65: error: check-profile untrusted-line\n",
         b"untrusted-line/ModuleScenarios.swift:66: error: check-profile-ready untrusted-line\n",
         b"untrusted-line/FinanceUITests.swift:67: error: check-report-bar untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:68: error: check-sample-empty untrusted-line\n",
+        b"untrusted-line/FinanceUITests.swift:69: error: check-sample-empty-extra untrusted-line\n",
         b"untrusted-line/WorkspaceUITests.swift:9999: error: Failed to tap untrusted-line\n",
         b"untrusted-line/ForeignFile.swift:38: error: \xff\n",
         b"Test Case '-[WorktactUITests.FinanceUITests testFinanceNightTrialAndUnpaidBreakDoNotPost]' failed (45.5 seconds).\n",
@@ -325,6 +327,9 @@ assert progress.getvalue().splitlines() == [
     "UI diagnostic profile-ready",
     "Issue FinanceUITests.swift:67",
     "UI diagnostic report-bar",
+    "Issue FinanceUITests.swift:68",
+    "UI diagnostic sample-not-empty",
+    "Issue FinanceUITests.swift:69",
     "UI testFinanceNightTrialAndUnpaidBreakDoNotPost failed",
     "UI testWorkspaceWorkflow passed"
 ]

@@ -2,6 +2,12 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Recovery of temporary copies
+
+- Interrupted CSV exports, archive buffers and restore previews can outlive their owner if the process stops before cleanup. On first use of the private temporary container, check only recognized draft directories with canonical identifiers and known entries. Leave symbolic links, unexpected contents, ordinary UUID names, user archives and live picker copies alone. Old anonymous temporary files cannot safely be attributed to the app. The system remains responsible for those.
+- Tests cover interrupted copies including SQLite companions and attachments, mixed folders, links, isolation and active files across repository opens. Also exercise a cold launch after terminating with a synthetic CSV picker open. Check actual file protection on iPhone when signing is available.
+- UX6-02 requires full result rows in the hourly, overnight, future forecast and withdrawal images. T6-01 gives a nonempty sample field its own fixed diagnostic without publishing a value. Require the updated [simulator matrix](SIMULATOR_MATRIX.md), both sizes and independent review. No acceptance is inferred from local checks.
+
 ## Follow-up to runs 136–144 on 9fb880d
 
 - Finance and Workspace remain open. Only fields and future completed on both sizes with a device package. Five simulator jobs were cancelled. See the [updated assignments](SIMULATOR_MATRIX.md) for the next full regression.
