@@ -1252,6 +1252,11 @@ private final class FinanceFlow {
             money("today.income.gross", "15")
             money("today.income.net", "13.5")
             frameForEvidence(item("today.income.net"), includingPrevious: amount, stayAboveTabs: true)
+            let valuedAt = item("today.income.valuedAt")
+            XCTAssertTrue(valuedAt.waitForExistence(timeout: 10))
+            XCTAssertFalse(valuedAt.label.isEmpty)
+            frameForEvidence(valuedAt, includingPrevious: amount, stayAboveTabs: true)
+            XCTAssertTrue(item("today.income.net").isHittable)
             capture(evidence)
         }
         func hiddenIncome(_ evidence: String) {
@@ -1262,7 +1267,7 @@ private final class FinanceFlow {
             frameForEvidence(history, stayAboveTabs: true)
             XCTAssertTrue(app.tabBars.buttons["Заработок"].firstMatch.exists)
             for id in ["today.income.title", "today.income.gross", "today.income.net", "today.income.shift",
-                       "today.income.periodOnly", "today.income.time.RUB"] {
+                       "today.income.periodOnly", "today.income.time.RUB", "today.income.valuedAt"] {
                 XCTAssertFalse(item(id).exists, "check-private-card")
             }
             let currency = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "RUB", "₽")

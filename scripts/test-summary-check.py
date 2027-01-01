@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import runpy
+import subprocess
 import sys
 from unittest.mock import patch
 
@@ -15,8 +16,9 @@ diagnostics = set(re.findall(r"'(check-[a-z-]+)'", Path("scripts/test-progress.p
 assert "check-option-reachable" in diagnostics
 
 
-def exercise(bundle, result, nodes=None, group=None, expected_tags=None):
-    def reply(argv):
+def exercise(bundle, result, nodes=None, group=None, expected_tags=None, lifecycle=None):
+    def reply(argv, *, stderr):
+        assert stderr == subprocess.DEVNULL
         return json.dumps(result if argv[4] == "summary" else {"testNodes": nodes or []}).encode()
 
     output = StringIO()
@@ -31,6 +33,8 @@ def exercise(bundle, result, nodes=None, group=None, expected_tags=None):
         else:
             status = 0
     assert "untrusted-line" not in output.getvalue()
+    if lifecycle is not None:
+        assert re.findall(r"^Failure type: (app-[a-z-]+)$", output.getvalue(), re.M) == lifecycle
     if expected_tags is not None:
         assert re.findall(r"^Failure type: (check-[a-z-]+)$", output.getvalue(), re.M) == expected_tags
     if nodes and result.get("failedTests") == 2 and len(result.get("testFailures", [])) == 2:
@@ -41,6 +45,21 @@ def exercise(bundle, result, nodes=None, group=None, expected_tags=None):
         reported = set(re.findall(r"^Failure type: (check-[a-z-]+)$", output.getvalue(), re.M))
         assert diagnostics <= reported
     return status
+
+
+for fault in [OSError("untrusted-line"), subprocess.CalledProcessError(1, "untrusted-line"),
+              b"untrusted-line", b'["untrusted-line"]']:
+    captured = StringIO()
+    with patch.object(sys, "argv", ["scripts/test-summary.py", "out/Tests.xcresult"]), \
+            patch("subprocess.check_output", side_effect=[fault]) as read, redirect_stdout(captured):
+        try:
+            runpy.run_path(sys.argv[0])
+        except SystemExit as error:
+            assert error.code in ("Cannot read test report", "Malformed test report")
+        else:
+            raise AssertionError("Unreadable test report accepted")
+        assert read.call_args.kwargs["stderr"] == subprocess.DEVNULL
+        assert captured.getvalue() == ""
 
 
 def count(folder, pattern):
@@ -72,7 +91,8 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
     cases = (unit_nodes if before else []) + leaves
     valid = [dict(nodeType="Test Suite", children=list(reversed(cases)))]
     assert exercise(bundle, ok, valid) == 0
-    for diagnostic in ["check-report-dismiss", "check-report-dismissed", "check-resume", "check-resumed",
+    for diagnostic in ["check-terminated", "check-foreground",
+                       "check-report-dismiss", "check-report-dismissed", "check-resume", "check-resumed",
                        "check-report-missing", "check-report-ambiguous", "check-module-tab", "check-module-title",
                        "check-module-shell", "check-profile", "check-report-bar", "check-sample-empty",
                        "check-profile-ready", "check-keyboard-action", "check-ready-b", "check-work-active"]:
@@ -103,6 +123,26 @@ for bundle, before in [("Compact", 0), ("Tests", units)]:
         assert exercise(bundle, {**ok, **diff}, valid) == 1
     init = dict(result="Failed", passedTests=before, failedTests=1, skippedTests=0, testFailures=[ax])
     assert exercise(bundle, init) == 75
+    monitor = runpy.run_path("scripts/test-progress.py")["monitor"]
+    for phrase, label in [
+        ("Failed to launch", "app-launch"), ("did NOT launch", "app-launch"),
+        ("Failed to terminate", "app-termination"), ("Failed to get PID", "app-process"),
+        ("Failed to establish a connection", "app-connection"), ("Application crashed", "app-crash"),
+        ("prefix-Failed to launch", None), ("Failed to launch-unknown", None),
+        ("Failed to terminateLater", None), ("check-foreground-unknown", None),
+        ("check-terminated", "termination-wait"), ("check-foreground", "foreground-wait"),
+    ]:
+        message = "ModuleScenarios.swift:12: error: " + phrase + " untrusted-line"
+        captured = StringIO()
+        with redirect_stdout(captured):
+            monitor([message.encode()])
+        expected_lines = ["Issue ModuleScenarios.swift:12"]
+        if label:
+            expected_lines.append("UI diagnostic " + label)
+        assert captured.getvalue().splitlines() == expected_lines
+        failed_case = dict(testName="testWorkspaceWorkflow", failureText=message)
+        tags = [label] if label and label.startswith("app-") else []
+        assert exercise(bundle, {**init, "testFailures": [failed_case]}, lifecycle=tags) == 1
     untrusted = "untrusted-line/sample/test"
     fail = dict(testName=untrusted, failureText="UnknownTests.swift:34 WorkspaceUITests.swift:99999")
     safe = dict(testName="testWorkspaceWorkflow()", failureText="WorkspaceUITests.swift:12 untrusted-line " + " ".join(sorted(diagnostics)))

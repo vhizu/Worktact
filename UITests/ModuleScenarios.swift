@@ -41,7 +41,9 @@ func selectFieldKind(_ title: String, in app: XCUIApplication,
         XCTAssertTrue(app.launchArguments.contains("-SyntheticUITest"))
         let flag = try XCTUnwrap(app.launchArguments.firstIndex(of: "-SyntheticScenario"))
         _ = try XCTUnwrap(app.launchArguments.dropFirst(flag + 1).first.flatMap { UUID(uuidString: $0) })
+        print("Worktact step ModuleScenarios.swift:\(#line)")
         app.terminate()
+        print("Worktact step ModuleScenarios.swift:\(#line)")
         XCTAssertTrue(app.wait(for: .notRunning, timeout: 20), "check-terminated")
     } else {
         app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString,
@@ -50,7 +52,11 @@ func selectFieldKind(_ title: String, in app: XCUIApplication,
                                "-AppleLocale", english ? "en_GB" : "ru_RU"]
         if production { app.launchArguments.append("-ProductionScenario") }
     }
+    // Separate synchronous XCTest calls from the state waits. Never log
+    // arguments, scenario identifiers, store paths or process details.
+    print("Worktact step ModuleScenarios.swift:\(#line)")
     app.launch()
+    print("Worktact step ModuleScenarios.swift:\(#line)")
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "check-foreground")
     // The process enters the foreground before the asynchronous store
     // open, migrations and fixture writes finish. Wait for the actual shell,

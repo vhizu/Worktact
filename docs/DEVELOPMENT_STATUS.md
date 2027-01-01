@@ -2,6 +2,13 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Relaunch investigation on ec5d096
+
+- Run 149 passed the future policy scenario on SE. On Pro, 625 tests passed and the UI scenario failed inside the second relaunch at ModuleScenarios.swift line 53. Neither of the two screenshots establishes that the final history checks ran. The underlying cause is unresolved.
+- Run 150 passed production on both sizes with 628 tests on Pro, three on SE and 19 images each. These results apply only to ec5d096.
+- Use the primary text color for the valuation time on Today after review of the light appearance in run 150. Check the timestamp alongside both totals when visible and restored, and its absence when hidden and after restart. Recheck the production images on both sizes.
+- Trace synchronous launch and termination separately from the state waits. Report only fixed failure categories. Preserve the same store, waits, assertions and runner retry policy. Require the full paired matrix on the candidate, including the About scenario in the future group.
+
 ## Native evidence on b0d851a
 
 - Run 146 passed all three jobs. The simulators returned 623 of 623 tests on Pro and 3 of 3 on SE, with 23 screenshots per size. Both verified the overnight calculation, the unavailable forecast in two languages and the second item with a matching name after restart. Recheck the currency label on SE.

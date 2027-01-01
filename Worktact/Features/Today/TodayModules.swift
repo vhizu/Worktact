@@ -127,7 +127,9 @@ struct TodayIncome: View {
                 Text("Недостаточно данных")
             }
             Text(screen.page.now, format: .dateTime.day().month().hour().minute(.twoDigits).second(.twoDigits).timeZone())
-                .font(Mono.detail).foregroundStyle(.secondary)
+                .font(Mono.detail).foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("today.income.valuedAt")
         } else {
             MonoWarning("Недостаточно данных")
         }

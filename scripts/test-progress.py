@@ -24,6 +24,8 @@ def emit(message):
 # Emit a source-defined category even when a runner timeout later prevents
 # the xcresult export. No runner-supplied descriptions or UI values.
 diagnostics = (
+    ('check-terminated', 'termination-wait'),
+    ('check-foreground', 'foreground-wait'),
     ('check-effective-offset', 'effective-offset'),
     ('check-effective-return', 'effective-return'),
     ('check-effective-unchanged', 'effective-changed'),
@@ -82,6 +84,21 @@ diagnostics = (
 )
 
 
+def lifecycle_failure(text):
+    # Return only constants, even when the match precedes an identifier.
+    for phrase, category in (
+        ('failed to launch', 'app-launch'),
+        ('did not launch', 'app-launch'),
+        ('failed to terminate', 'app-termination'),
+        ('failed to get pid', 'app-process'),
+        ('failed to establish a connection', 'app-connection'),
+        ('application crashed', 'app-crash'),
+    ):
+        if re.search(r'(?<![\w-])' + re.escape(phrase) + r'(?![\w-])', text, re.I):
+            return category
+    return None
+
+
 def monitor(lines):
     last = None
     for data in lines:
@@ -117,6 +134,10 @@ def monitor(lines):
                             if pattern in (markers if pattern.startswith('check-') else line):
                                 emit("UI diagnostic " + category)
                                 break
+                        else:
+                            category = lifecycle_failure(line)
+                            if category:
+                                emit("UI diagnostic " + category)
 
 
 if __name__ == "__main__":

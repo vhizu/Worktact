@@ -31,7 +31,13 @@ def identifier(value):
 
 def report(kind):
     command = ['xcrun', 'xcresulttool', 'get', 'test-results', kind, '--path', sys.argv[1]]
-    return json.loads(subprocess.check_output(command))
+    try:
+        data = json.loads(subprocess.check_output(command, stderr=subprocess.DEVNULL))
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        sys.exit('Cannot read test report')
+    if not isinstance(data, dict):
+        sys.exit('Malformed test report')
+    return data
 
 def walk(node):
     if node.get('result') == 'Failed' and node.get('nodeType') in ('Test Case', 'Test Suite', 'Unit test bundle', 'UI test bundle'):
@@ -104,11 +110,16 @@ for key in ['result', 'passedTests', 'failedTests', 'skippedTests']:
     if not valid:
         sys.exit('Malformed result summary')
     print(key, value)
+if result.get('testFailures'):
+    lifecycle_failure = runpy.run_path(str(Path(__file__).with_name('test-progress.py')))['lifecycle_failure']
 for failure in result.get('testFailures', []):
     case = identifier(failure.get('testName'))
     if case:
         print('Test failure:', case)
     text = failure.get('failureText') or ''
+    category = lifecycle_failure(text)
+    if category:
+        print('Failure type:', category)
     for filename, line in re.findall(r'([A-Za-z0-9_]+[.]swift):([1-9][0-9]{0,3})\b', text):
         if int(line) <= locations.get(filename, 0):
             print('Assertion location:', filename + ':' + line)
