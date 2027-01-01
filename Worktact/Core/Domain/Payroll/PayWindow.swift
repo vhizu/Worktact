@@ -133,11 +133,11 @@ struct PayWindow: Sendable {
         choices = all
     }
 
-    func postingOptions(book: PayBook, locale: Locale) throws -> [PayPeriodOption] {
+    func postingOptions(book: PayBook, locale: Locale, formats: RegionalPreferences = .init()) throws -> [PayPeriodOption] {
         try choices.map { value in
             let period = try book.period(for: value)
-            let start = try PayEntryDisplay.day(period.first, locale: locale)
-            let end = try PayEntryDisplay.day(period.last, locale: locale)
+            let start = try PayEntryDisplay.day(period.first, locale: locale, formats: formats)
+            let end = try PayEntryDisplay.day(period.last, locale: locale, formats: formats)
             return PayPeriodOption(id: value.id, title: start + " – " + end)
         }
     }

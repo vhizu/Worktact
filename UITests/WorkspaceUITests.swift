@@ -547,6 +547,7 @@ private final class WorkspaceJourney {
         XCTAssertTrue(transferred.label.contains("Weight") && transferred.label.contains("Batch"))
         XCTAssertFalse(row("Weighing").exists)
         XCTAssertEqual(rows.count, 2)
+        XCTAssertTrue(app.navigationBars["Работа"].firstMatch.waitForExistence(timeout: 8), "check-module-title")
         capture("wsTransferred")
     }
 

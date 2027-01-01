@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PayHome: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     let profile: WorkProfile
@@ -24,10 +25,12 @@ struct PayHome: View {
         let store: UUID
         let request: PayRequest
         let retry: UUID
+        let display: RegionalDisplay
     }
 
     private var query: Query {
-        Query(profile: profile, generation: generation, store: session.storeIdentity, request: request, retry: retry)
+        Query(profile: profile, generation: generation, store: session.storeIdentity,
+              request: request, retry: retry, display: region)
     }
 
     private var exportRead: UUID? {
@@ -168,7 +171,7 @@ struct PayHome: View {
         defer { if !Task.isCancelled { loading = false } }
         do {
             let page = try await read(query.profile.id, query.request)
-            let next = try await PayScreen.prepare(page)
+            let next = try await PayScreen.prepare(page, region: query.display)
             guard !Task.isCancelled else { return }
             guard page.profile == query.profile, page.revision.workRevision == query.generation,
                   session.storeIdentity == query.store, Int64(session.state.revision) == query.generation
@@ -336,7 +339,7 @@ struct PayScreen: Sendable {
     let options: [PayPeriodOption]?
     let diagnosis: PayProjection?
 
-    @concurrent static func prepare(_ page: PayPage) async throws -> PayScreen {
+    @concurrent static func prepare(_ page: PayPage, region: RegionalDisplay = .init()) async throws -> PayScreen {
         let value: PayProjection? = page.window.bucket == nil ? nil : (try? page.projection())
         let diagnosis: PayProjection?
         if let value, value.forecastIssue == nil, !value.conflicts.isEmpty {
@@ -345,7 +348,7 @@ struct PayScreen: Sendable {
            let check = try? page.projection(diagnoseOverlaps: true), !check.conflicts.isEmpty {
             diagnosis = check
         } else { diagnosis = nil }
-        let options = try? page.window.postingOptions(book: page.book, locale: .current)
+        let options = try? page.window.postingOptions(book: page.book, locale: region.locale, formats: region.choices)
         try Task.checkCancellation()
         return PayScreen(page: page, value: value, options: options, diagnosis: diagnosis)
     }
@@ -370,6 +373,7 @@ private struct PayModal: Identifiable {
 typealias PayEditorSave = @MainActor (PayEvent, PayRevision) async -> LocalizedStringKey?
 
 private struct PayPresentation: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(\.profileLabels) private var profileLabels
     let item: PayModal
     let read: PayCorrectionRead
@@ -404,7 +408,7 @@ private struct PayPresentation: View {
                             failed = true
                             return
                         }
-                        let ready = try await PayScreen.prepare(result)
+                        let ready = try await PayScreen.prepare(result, region: region)
                         try Task.checkCancellation()
                         guard ready.options?.isEmpty == false else { failed = true; return }
                         posting = ready

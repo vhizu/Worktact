@@ -77,10 +77,12 @@ private struct BuilderPeriodDetail: View {
                 Label("Разовое изменение", systemImage: "calendar.badge.plus")
             }
             MonoValueLine("Начало") {
-                Text(period.span.start, format: .dateTime.day().month(.abbreviated).hour().minute())
+                RegionalDateText(period.span.start, format: .dateTime.day().month(.abbreviated).hour().minute(),
+                                 time: .shortened)
             }
             MonoValueLine("Окончание") {
-                Text(period.span.end, format: .dateTime.day().month(.abbreviated).hour().minute())
+                RegionalDateText(period.span.end, format: .dateTime.day().month(.abbreviated).hour().minute(),
+                                 time: .shortened)
             }
             MonoValueLine("Вся смена") { BuilderHours(seconds: period.span.seconds) }
             let clip = day.coverage.clipped(to: period.span)
@@ -140,6 +142,7 @@ struct BuilderReviewRequest: Identifiable {
 /// Each review sheet owns its acceptance. Dismissing it or changing the draft
 /// cannot transfer that acceptance to another proposal.
 struct BuilderReview: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
     @Environment(Session.self) private var session
@@ -194,7 +197,7 @@ struct BuilderReview: View {
                     span(proposal.previewRange)
                     if let additional = proposal.additionalRange { span(additional) }
                     MonoValueLine("Непрерывная проверка пересечений до",
-                                   value: ShiftDisplay.stamp(proposal.checkedUntil, zone: source.policy.zone))
+                                   value: region.stamp(proposal.checkedUntil, zone: source.policy.zone))
                     MonoValueLine("Добавлено интервалов") { Text(proposal.added.count, format: .number) }
                     MonoValueLine("Заменено или убрано") { Text(proposal.replaced.count, format: .number) }
                     if proposal.interveningStartsAdded > 0 || proposal.interveningStartsRemoved > 0 {
@@ -211,7 +214,7 @@ struct BuilderReview: View {
                     }
                     if let conflict = proposal.outsideConflict {
                         MonoWarning("Пересечение за пределами предпросмотра")
-                        Text(verbatim: ShiftDisplay.interval(conflict, zone: source.policy.zone))
+                        Text(verbatim: region.interval(conflict, zone: source.policy.zone))
                     }
                     if !request.types.isEmpty {
                         DisclosureGroup("Новые и изменённые типы") {
@@ -281,9 +284,9 @@ struct BuilderReview: View {
 
     private func span(_ range: WorkInterval) -> some View {
         VStack(alignment: .leading, spacing: Mono.Space.tight) {
-            Text(range.start, format: .dateTime.day().month(.wide).year())
+            RegionalDateText(range.start, format: .dateTime.day().month(.wide).year())
             MonoValueLine("До даты, не включая её") {
-                Text(range.end, format: .dateTime.day().month(.wide).year())
+                RegionalDateText(range.end, format: .dateTime.day().month(.wide).year())
             }
         }
     }

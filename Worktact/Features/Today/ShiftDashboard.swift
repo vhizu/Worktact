@@ -7,6 +7,7 @@ private struct ShiftRoute: Identifiable {
 }
 
 struct ShiftDashboard: View {
+    @Environment(\.regionalDisplay) private var region
     let profile: WorkProfile
     let snapshot: TrackingSnapshot
     @Environment(Session.self) private var session
@@ -88,7 +89,7 @@ struct ShiftDashboard: View {
                    let start = item.phase.start {
                     let selected = item.id == overview.selected?.id
                     let caption = overview.actionOwner(for: item.id, names: names, titles: titles) ?? owner.name
-                    let date = ShiftDisplay.stamp(start, zone: item.zone, exact: true)
+                    let date = region.stamp(start, zone: item.zone, exact: true)
                     let kindID = item.rest.sessions.first { $0.end == nil }?.kindID
                     let kind = item.rest.policy.kinds.first { $0.id == kindID }
                     let qualifier = distinction(for: item, in: overview, owner: owner.name, stamp: date)
@@ -120,10 +121,10 @@ struct ShiftDashboard: View {
         let matches = overview.active.filter { other in
             guard let start = other.phase.start,
                   session.state.active.first(where: { $0.id == other.profile })?.name == owner else { return false }
-            return ShiftDisplay.stamp(start, zone: other.zone, exact: true) == stamp
+            return region.stamp(start, zone: other.zone, exact: true) == stamp
         }
         guard matches.count > 1, case .working(_, let deadline?) = item.phase else { return nil }
-        return "→ " + ShiftDisplay.stamp(deadline, zone: item.zone, exact: true)
+        return "→ " + region.stamp(deadline, zone: item.zone, exact: true)
     }
 
     private func showLast(_ item: ActualShift) -> Bool {
@@ -163,7 +164,7 @@ struct ShiftDashboard: View {
             .accessibilityIdentifier("shift.details")
             if info.target != nil {
                 Button(role: .destructive) {
-                    actions.finish(shift, policy: policy, in: session)
+                    actions.finish(shift, policy: policy, in: session, region: region)
                 } label: {
                     actionLabel("Завершить смену", caption)
                 }
@@ -244,17 +245,17 @@ struct ShiftDashboard: View {
         ForEach(current) { item in
             MonoCard {
                 Text(verbatim: item.title).font(Mono.heading)
-                Text(verbatim: ShiftDisplay.interval(item.span, zone: item.zone))
+                Text(verbatim: region.interval(item.span, zone: item.zone))
                 if snapshot.conflicts.contains(item.id) { MonoWarning("Пересечение с другой сменой") }
                 Button("Начать по графику сейчас") {
                     actions.request(.start(plan: item, at: nil, until: nil), policy: policy, in: session,
-                                    context: ShiftDisplay.interval(item.span, zone: item.zone))
+                                    context: region.interval(item.span, zone: item.zone))
                 }
                 .buttonStyle(MonoPrimaryStyle())
                 .accessibilityIdentifier("shift.plan.start")
                 Button("Отметить пропуск", role: .destructive) {
                     actions.request(.skip(item), policy: policy, in: session, prompt: .skip,
-                                    context: ShiftDisplay.interval(item.span, zone: item.zone))
+                                    context: region.interval(item.span, zone: item.zone))
                 }
                 .buttonStyle(MonoPrimaryStyle(emphasis: .secondary))
                 .accessibilityIdentifier("shift.plan.skip")
@@ -265,7 +266,7 @@ struct ShiftDashboard: View {
     @ViewBuilder private func manual(_ policy: TrackingPolicy, secondary: Bool) -> some View {
         Button(secondary ? LocalizedStringKey("Начать внеплановую смену") : LocalizedStringKey("Начать смену")) {
             actions.request(.start(plan: nil, at: nil, until: nil), policy: policy, in: session,
-                            context: ShiftDisplay.stamp(.now, zone: policy.zone, exact: true))
+                            context: region.stamp(.now, zone: policy.zone, exact: true))
         }
         .buttonStyle(MonoPrimaryStyle(emphasis: secondary ? .secondary : .primary))
         .accessibilityIdentifier("shift.start")

@@ -66,6 +66,15 @@ struct Preferences: Codable, Equatable, Sendable {
     var haptics = true
     var modules: Set<Module> = []
     var cards = CardPlacement.initial
+    var weekStart: WeekStart?
+    var displayFormats: RegionalPreferences?
+
+    var formats: RegionalPreferences {
+        get { displayFormats ?? RegionalPreferences() }
+        set { displayFormats = newValue == RegionalPreferences() ? nil : newValue }
+    }
+
+    var hasCalendarOverrides: Bool { weekStart != nil || displayFormats != nil }
 
     var availableCards: [CardPlacement] {
         cards.filter { item in item.id.module.map(modules.contains) ?? true }
@@ -117,7 +126,8 @@ struct FoundationState: Codable, Equatable, Sendable {
     func validate() throws {
         let ids = Set(active.map(\.id))
         let cards = preferences.cards.map(\.id)
-        guard revision >= 0, revision < Int.max,
+        guard preferences.displayFormats != RegionalPreferences(),
+              revision >= 0, revision < Int.max,
               profiles.allSatisfy(\.valid), Set(profiles.map(\.id)).count == profiles.count,
               selected.map(ids.contains) ?? ids.isEmpty,
               preferred.map(ids.contains) ?? ids.isEmpty,

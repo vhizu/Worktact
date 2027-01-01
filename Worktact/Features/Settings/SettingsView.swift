@@ -36,10 +36,14 @@ struct SettingsView: View {
                 Text("При отключении раздела его данные сохраняются.")
             }
             Section("Приложение") {
+                NavigationLink("Первый день недели") { WeekStartSettings() }
+                    .accessibilityIdentifier("settings.week")
                 NavigationLink("Оформление") { AppearanceView() }
                     .accessibilityIdentifier("settings.appearance")
                 NavigationLink("Карточки сегодня") { CardSettings() }
                     .accessibilityIdentifier("settings.cards")
+                NavigationLink("Язык и доступность") { DisplayOptions() }
+                    .accessibilityIdentifier("settings.language")
                 if let id = session.state.selected, let policy = session.tracking?.policies[id] {
                     RestSettingsLink(policy: policy)
                 }
@@ -100,8 +104,12 @@ struct AppearanceView: View {
             }.pickerStyle(.inline)
             Toggle("Тактильный отклик", isOn: session.binding(\.haptics))
                 .tint(session.state.preferences.accent.switchTint)
+            NavigationLink("Предпросмотр карточек") {
+                CardArrangementPreview(preferences: session.state.preferences)
+            }
+            .accessibilityIdentifier("appearance.preview")
             Button("Сбросить оформление") {
-                session.configure { $0.theme = .system; $0.accent = .mono }
+                session.configure { $0.resetAppearance() }
             }
         }.navigationTitle("Оформление")
     }
@@ -160,6 +168,10 @@ struct CardSettings: View {
             } footer: {
                 Text("Карточки появляются, когда для них есть данные. Скрытие не выключает модуль.")
             }
+            NavigationLink("Предпросмотр карточек") {
+                CardArrangementPreview(preferences: session.state.preferences)
+            }
+            .accessibilityIdentifier("cards.preview")
             Button("Сбросить расположение") { session.configure { $0.resetCardOrder() } }
                 .accessibilityIdentifier("cards.reset")
         }

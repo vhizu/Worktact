@@ -1,6 +1,312 @@
 {
   "sourceLanguage": "ru",
   "strings": {
+    "Форматы и единицы измерения": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Форматы и единицы измерения"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats and units"
+          }
+        }
+      }
+    },
+    "Настройки форматов общие для всех профилей. Первый день недели выбирается отдельно.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки форматов общие для всех профилей. Первый день недели выбирается отдельно."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format settings apply to all profiles. Set the first day of the week separately."
+          }
+        }
+      }
+    },
+    "Пример отображения": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пример отображения"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        }
+      }
+    },
+    "Worktact сохраняет форматы в резервных копиях. Язык, часовые пояса, валюты и единицы в формах не меняются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktact сохраняет форматы в резервных копиях. Язык, часовые пояса, валюты и единицы в формах не меняются."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktact includes these formats in backups. Your language, time zones, currencies and custom form units stay the same."
+          }
+        }
+      }
+    },
+    "День, месяц, год": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "День, месяц, год"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day, month, year"
+          }
+        }
+      }
+    },
+    "Месяц, день, год": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Месяц, день, год"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Month, day, year"
+          }
+        }
+      }
+    },
+    "Год, месяц, день": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Год, месяц, день"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Year, month, day"
+          }
+        }
+      }
+    },
+    "Порядок даты": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порядок даты"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date order"
+          }
+        }
+      }
+    },
+    "Порядок применяется к полным датам в тексте. Системные элементы выбора даты используют настройки iOS.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порядок применяется к полным датам в тексте. Системные элементы выбора даты используют настройки iOS."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This order applies to full dates in text. System date pickers use iOS settings."
+          }
+        }
+      }
+    },
+    "Формат времени": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат времени"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time format"
+          }
+        }
+      }
+    },
+    "12 часов": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12 часов"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12-hour"
+          }
+        }
+      }
+    },
+    "24 часа": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24 часа"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24-hour"
+          }
+        }
+      }
+    },
+    "Вернуть форматы iOS": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть форматы iOS"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore iOS formats"
+          }
+        }
+      }
+    },
+    "Первый день недели": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первый день недели"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First day of the week"
+          }
+        }
+      }
+    },
+    "Начало недели": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начало недели"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start of week"
+          }
+        }
+      }
+    },
+    "Как в iOS": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как в iOS"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use iOS setting"
+          }
+        }
+      }
+    },
+    "Меняется только порядок дней в календаре Worktact. Расписание смен и расчётные периоды сохранятся.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Меняется только порядок дней в календаре Worktact. Расписание смен и расчётные периоды сохранятся."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the order of days in the Worktact calendar changes. Your shifts and pay periods stay the same."
+          }
+        }
+      }
+    },
+    "Порядок дней в календаре": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порядок дней в календаре"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar day order"
+          }
+        }
+      }
+    },
     "Копия не прошла проверку": {
       "extractionState": "manual",
       "localizations": {
@@ -14311,6 +14617,669 @@
           "stringUnit": {
             "state": "translated",
             "value": "Topic"
+          }
+        }
+      }
+    },
+    "Написать отзыв": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Написать отзыв"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write feedback"
+          }
+        }
+      }
+    },
+    "Вы сами выбираете приложение и получателя. Диагностика и файлы не прикладываются.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы сами выбираете приложение и получателя. Диагностика и файлы не прикладываются."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You choose the app and the recipient. No diagnostics or files are attached."
+          }
+        }
+      }
+    },
+    "Рабочие профили с отдельными графиками": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочие профили с отдельными графиками"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Work profiles with separate schedules"
+          }
+        }
+      }
+    },
+    "План и факт смен в календаре": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "План и факт смен в календаре"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled and actual shifts on the calendar"
+          }
+        }
+      }
+    },
+    "Настраиваемые карточки на экране «Сегодня»": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настраиваемые карточки на экране «Сегодня»"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Customizable cards on Today"
+          }
+        }
+      }
+    },
+    "Проверьте текст. Нужны видимые символы, до 2 000 знаков, без управляющих кодов и слишком длинных последовательностей.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте текст. Нужны видимые символы, до 2 000 знаков, без управляющих кодов и слишком длинных последовательностей."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check your text. Use up to 2,000 characters. Include visible text and remove control codes or very long character sequences."
+          }
+        }
+      }
+    },
+    "Не указывайте имена, контакты и сведения о работе. Черновик закроется без сохранения при выходе из редактора.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не указывайте имена, контакты и сведения о работе. Черновик закроется без сохранения при выходе из редактора."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave out names, contact details and work information. Your draft is discarded when you close the editor."
+          }
+        }
+      }
+    },
+    "Проверить отзыв": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить отзыв"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review feedback"
+          }
+        }
+      }
+    },
+    "Введите до 2 000 знаков. Перед отправкой можно проверить текст.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите до 2 000 знаков. Перед отправкой можно проверить текст."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter up to 2,000 characters. You can review your feedback before sharing it."
+          }
+        }
+      }
+    },
+    "Удалить черновик отзыва?": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить черновик отзыва?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard your feedback draft?"
+          }
+        }
+      }
+    },
+    "Будет передан только этот текст. Проверьте его и выберите получателя в меню «Поделиться».": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Будет передан только этот текст. Проверьте его и выберите получателя в меню «Поделиться»."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only this text will be shared. Review it and choose a recipient in the share sheet."
+          }
+        }
+      }
+    },
+    "Метрическая": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Метрическая"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metric"
+          }
+        }
+      }
+    },
+    "Британская": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Британская"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UK"
+          }
+        }
+      }
+    },
+    "Американская": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Американская"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "US"
+          }
+        }
+      }
+    },
+    "Язык приложения": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык приложения"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App language"
+          }
+        }
+      }
+    },
+    "Формат даты и времени": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат даты и времени"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date and time format"
+          }
+        }
+      }
+    },
+    "Открыть настройки Worktact в iOS": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть настройки Worktact в iOS"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Worktact settings in iOS"
+          }
+        }
+      }
+    },
+    "Откройте приложение «Настройки» и найдите Worktact.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте приложение «Настройки» и найдите Worktact."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings and find Worktact."
+          }
+        }
+      }
+    },
+    "Язык и регион": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык и регион"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language and region"
+          }
+        }
+      }
+    },
+    "Worktact поддерживает русский и английский языки. Если выбор языка недоступен, добавьте второй язык в настройках iOS.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktact поддерживает русский и английский языки. Если выбор языка недоступен, добавьте второй язык в настройках iOS."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktact supports Russian and English. If the language option is unavailable, add a second language in iOS Settings."
+          }
+        }
+      }
+    },
+    "Система мер": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Система мер"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Measurement system"
+          }
+        }
+      }
+    },
+    "Размер текста": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер текста"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text size"
+          }
+        }
+      }
+    },
+    "Увеличенный": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увеличенный"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility sizes"
+          }
+        }
+      }
+    },
+    "Стандартный диапазон": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стандартный диапазон"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard range"
+          }
+        }
+      }
+    },
+    "Уменьшение движения": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уменьшение движения"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce Motion"
+          }
+        }
+      }
+    },
+    "Понижение прозрачности": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Понижение прозрачности"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reduce Transparency"
+          }
+        }
+      }
+    },
+    "Различать без цвета": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Различать без цвета"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Differentiate Without Color"
+          }
+        }
+      }
+    },
+    "Увеличение контраста": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Увеличение контраста"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Increase Contrast"
+          }
+        }
+      }
+    },
+    "Универсальный доступ": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Универсальный доступ"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility"
+          }
+        }
+      }
+    },
+    "Здесь показаны действующие параметры iOS. Измените их в разделе «Универсальный доступ» системных настроек.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь показаны действующие параметры iOS. Измените их в разделе «Универсальный доступ» системных настроек."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are your current iOS settings. To change them, open Accessibility in Settings."
+          }
+        }
+      }
+    },
+    "Язык и доступность": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Язык и доступность"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language and accessibility"
+          }
+        }
+      }
+    },
+    "Здесь показан порядок настраиваемых карточек. Действия смены всегда доступны на экране «Сегодня».": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь показан порядок настраиваемых карточек. Действия смены всегда доступны на экране «Сегодня»."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This preview shows the order of customizable cards. Shift controls are always available on Today."
+          }
+        }
+      }
+    },
+    "Все доступные карточки скрыты.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все доступные карточки скрыты."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All available cards are hidden."
+          }
+        }
+      }
+    },
+    "На экране «Сегодня» карточка появляется, когда для неё есть данные.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На экране «Сегодня» карточка появляется, когда для неё есть данные."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cards appear in Today when they have data to show."
+          }
+        }
+      }
+    },
+    "Предпросмотр карточек": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предпросмотр карточек"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card preview"
+          }
+        }
+      }
+    },
+    "Ваш отзыв": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваш отзыв"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your feedback"
+          }
+        }
+      }
+    },
+    "Короткий отзыв": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Короткий отзыв"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick feedback"
+          }
+        }
+      }
+    },
+    "Изменить начало недели": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить начало недели"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the first day of the week"
+          }
+        }
+      }
+    },
+    "Форматы даты, времени и единицы измерения берутся из iOS. Начало недели можно изменить отдельно для календаря Worktact.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Форматы даты, времени и единицы измерения берутся из iOS. Начало недели можно изменить отдельно для календаря Worktact."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Date and time formats and measurement units follow iOS. You can choose a different first day of the week for the Worktact calendar."
           }
         }
       }

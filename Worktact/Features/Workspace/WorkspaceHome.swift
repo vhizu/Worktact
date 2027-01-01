@@ -86,7 +86,11 @@ struct WorkspaceHome: View {
             case .checklists: WorkspaceChecklistSections(model: model)
             }
         }
+        // Keep the scrolling primary action out of the inline title's backdrop.
+        .toolbarBackground(Mono.background, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .navigationTitle("Работа")
+        .navigationBarTitleDisplayMode(.inline)
         .modifier(WorkspaceExport(model: model, owner: snapshot.profile, gateway: gateway,
                                   document: $document))
         .toolbar {

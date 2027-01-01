@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AboutView: View {
     private let release = AppRelease.current
+    @State private var writing = false
 
     var body: some View {
         List {
@@ -20,31 +21,31 @@ struct AboutView: View {
                 .accessibilityLabel(Text("Номер сборки"))
                 .accessibilityValue(spoken(release.build))
                 .accessibilityIdentifier("about.build")
+                NavigationLink("История обновлений") { UpdateHistory() }
+                    .accessibilityIdentifier("about.history")
             }
             Section {
-                NavigationLink("Обратная связь") {
+                NavigationLink("Короткий отзыв") {
                     FeedbackView(release: release)
                 }
                 .accessibilityIdentifier("about.feedback")
             } footer: {
                 Text("Отзыв содержит только версию и номер сборки, выбранный раздел и тему. Диагностика и записи не прикладываются.")
             }
-            Section("История обновлений") {
-                VStack(alignment: .leading, spacing: Mono.Space.small) {
-                    Text(verbatim: "1.0")
-                        .font(Mono.action)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Пробная сборка").font(Mono.detail)
-                    Text("Смены, перерывы и учёт отработанного времени.")
-                    Text("Расчёт заработка, выплаты и отчёты.")
-                    Text("Журнал, формы и чек-листы.")
+            Section {
+                Button { writing = true } label: {
+                    Label("Написать отзыв", systemImage: "text.bubble")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: Mono.minimumTarget)
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, Mono.Space.tight)
+                .accessibilityIdentifier("about.write")
+            } footer: {
+                Text("Вы сами выбираете приложение и получателя. Диагностика и файлы не прикладываются.")
             }
         }
         .navigationTitle("О приложении")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $writing) { FeedbackEditor() }
     }
 
     private func spoken(_ value: String?) -> Text {
@@ -54,6 +55,33 @@ struct AboutView: View {
 
     private func versionText(_ value: String?) -> some View {
         spoken(value).monospacedDigit()
+    }
+}
+
+/// The development build has no published date or prior release.
+private struct UpdateHistory: View {
+    var body: some View {
+        List {
+            Section {
+                Label("Рабочие профили с отдельными графиками", systemImage: "briefcase")
+                    .accessibilityIdentifier("history.profiles")
+                Label("План и факт смен в календаре", systemImage: "calendar")
+                Label("Смены, перерывы и учёт отработанного времени.", systemImage: "timer")
+                Label("Настраиваемые карточки на экране «Сегодня»", systemImage: "rectangle.stack")
+                Label("Расчёт заработка, выплаты и отчёты.", systemImage: "chart.bar")
+                Label("Журнал, формы и чек-листы.", systemImage: "checklist")
+            } header: {
+                VStack(alignment: .leading, spacing: Mono.Space.tight) {
+                    Text(verbatim: "Worktact 1.0")
+                        .font(Mono.action)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Пробная сборка").font(Mono.detail)
+                }
+            }
+            .lineLimit(nil)
+        }
+        .navigationTitle("История обновлений")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -143,7 +171,7 @@ private struct FeedbackView: View {
                 }
             }
         }
-        .navigationTitle("Обратная связь")
+        .navigationTitle("Короткий отзыв")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

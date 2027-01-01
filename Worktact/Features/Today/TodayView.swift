@@ -12,7 +12,8 @@ struct TodayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Mono.Space.inset) {
                 if !compactWelcome {
-                    Text(Date.now, format: .dateTime.weekday(.wide).day().month(.wide))
+                    RegionalDateText(Date.now, format: .dateTime.weekday(.wide).day().month(.wide),
+                                     weekday: true)
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 if let profile = session.state.current {

@@ -165,7 +165,8 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
         return try access().read { db in
             let state = try FoundationDatabase.read(db)
             let profile = try Self.owner(owner, in: state, module: .workspace, history: true)
-            return try Self.workspace(profile, state: state, now: now, ledger: WorkspaceLedger(db: db), launch: launch)
+            return try Self.workspace(profile, state: state, now: now, ledger: WorkspaceLedger(db: db, formats: state.preferences.formats),
+                                      launch: launch)
         }
     }
 
@@ -202,7 +203,7 @@ extension LocalRepository: PayStorage, WorkspaceStorage {
             if case .checklist(let previous?, _) = change, !previous.archived {
                 try ChecklistEngine(db: db, now: now).finishPublication(state, owner: owner, template: previous.id)
             }
-            let ledger = WorkspaceLedger(db: db, files: files)
+            let ledger = WorkspaceLedger(db: db, files: files, formats: state.preferences.formats)
             let writer = WorkspaceWriter(ledger: ledger, profile: profile, now: now)
             let event = try writer.save(change, generation: ledger.generation(owner), staged: staged,
                 shift: { try ledger.choice(owner, id: $0) },
@@ -230,7 +231,7 @@ extension LocalRepository: WorkspaceDraftReading {
             try Task.checkCancellation()
             let state = try FoundationDatabase.read(db)
             let profile = try Self.owner(owner, in: state, module: .workspace, history: true)
-            let ledger = WorkspaceLedger(db: db)
+            let ledger = WorkspaceLedger(db: db, formats: state.preferences.formats)
             let snapshot = try Self.workspace(profile, state: state, now: now, ledger: ledger, launch: launch)
             let head = try record.flatMap { try ledger.record(profile: owner, id: $0) }
             return WorkspaceDraftReview(snapshot: snapshot, head: head)

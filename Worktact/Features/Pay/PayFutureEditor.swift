@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct PayFutureList: View {
-    @Environment(\.locale) private var locale
+    @Environment(\.regionalDisplay) private var region
     let versions: [PayTimeline.Version]
     let edit: (PayTimeline.Version) -> Void
     let withdraw: (PayTimeline.Version) -> Void
@@ -25,7 +25,7 @@ struct PayFutureList: View {
                 if expanded {
                     ForEach(versions) { version in
                         let stamp = PayEntryDisplay.instant(version.effective,
-                            zone: TimeZone(identifier: version.zone) ?? .gmt, locale: locale)
+                            zone: TimeZone(identifier: version.zone) ?? .gmt, locale: region.locale, formats: region.choices)
                         PayFutureSummary(version: version)
                         Button("Изменить версию", systemImage: "pencil") { edit(version) }
                             .accessibilityHint(Text(verbatim: stamp))

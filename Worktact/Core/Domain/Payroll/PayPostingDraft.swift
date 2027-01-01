@@ -8,17 +8,14 @@ enum PayEntryDisplay {
         return amount + " " + money.currency.code
     }
 
-    static func day(_ day: LocalDay, locale: Locale) throws -> String {
+    static func day(_ day: LocalDay, locale: Locale, formats: RegionalPreferences = .init()) throws -> String {
         let stamp = try WorkCalendar(timeZone: .gmt).dayInterval(on: day).start
-        let style = Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale,
-                                     calendar: Calendar(identifier: .gregorian), timeZone: .gmt)
-        return stamp.formatted(style)
+        return RegionalDisplay(formats, system: locale).date(stamp, zone: .gmt, calendar: Calendar(identifier: .gregorian))
     }
 
-    static func instant(_ date: Date, zone: TimeZone, locale: Locale) -> String {
-        let style = Date.FormatStyle(date: .abbreviated, time: .standard, locale: locale,
-                                     calendar: Calendar(identifier: .gregorian), timeZone: zone)
-        return date.formatted(style.timeZone(.iso8601(.short)))
+    static func instant(_ date: Date, zone: TimeZone, locale: Locale, formats: RegionalPreferences = .init()) -> String {
+        RegionalDisplay(formats, system: locale).date(date, zone: zone, time: .standard, offset: true,
+                                                      calendar: Calendar(identifier: .gregorian))
     }
 }
 

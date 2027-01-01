@@ -120,7 +120,7 @@ struct WorkspaceJournalSections: View {
                             .accessibilityIdentifier("workspace.journal.row.\(record.id)")
                         }
                     } header: {
-                        Text(group.date, style: .date)
+                        RegionalDateText(group.date)
                     }
                 }
             }
@@ -163,6 +163,7 @@ struct WorkspaceJournalSections: View {
 }
 
 private struct WorkspaceJournalRow: View {
+    @Environment(\.regionalDisplay) private var region
     let record: JournalRecord
     let labels: JournalChoices
     let titles: WorkspaceTemplateTitles
@@ -203,7 +204,8 @@ private struct WorkspaceJournalRow: View {
             }
             if let form = draft.form {
                 let lines = WorkspaceFormPreview.lines(for: form, locale: locale,
-                    yes: String(localized: "Да", locale: locale), no: String(localized: "Нет", locale: locale))
+                    yes: String(localized: "Да", locale: locale), no: String(localized: "Нет", locale: locale),
+                    formats: region.choices)
                 ForEach(lines) { line in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: line.label).font(Mono.detail).foregroundStyle(Mono.muted)

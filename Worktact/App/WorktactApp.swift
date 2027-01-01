@@ -68,6 +68,7 @@ struct RootView: View {
         }
         .environment(session)
         .environment(\.profileLabels, session.state.profileTitles)
+        .modifier(RegionalEnvironment(choices: session.state.preferences.formats))
         .preferredColorScheme(session.state.preferences.theme.scheme)
         .tint(session.state.preferences.accent.color)
         .toggleStyle(SwitchToggleStyle(tint: session.state.preferences.accent.switchTint))

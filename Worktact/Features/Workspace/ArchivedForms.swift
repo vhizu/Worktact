@@ -139,6 +139,7 @@ struct ArchivedFormContent: View {
 }
 
 struct WorkspaceStoredValue: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(\.locale) private var locale
     let field: FormField
     let title: String
@@ -163,7 +164,7 @@ struct WorkspaceStoredValue: View {
                 MonoWarning("Не удалось загрузить рабочие записи.")
             }
         case .date, .time:
-            if let text = WorkspaceFormPreview.clock(value, locale: locale) {
+            if let text = WorkspaceFormPreview.clock(value, locale: locale, formats: region.choices) {
                 Text(verbatim: text).monospacedDigit()
             }
         case .dateTime(let seconds, let zone):

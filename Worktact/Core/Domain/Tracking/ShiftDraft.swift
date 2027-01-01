@@ -21,22 +21,11 @@ enum ShiftDisplay {
     }
 
     static func stamp(_ date: Date, zone: String, exact: Bool = false, fractions: Bool = false) -> String {
-        let tz = TimeZone(identifier: zone) ?? .gmt
-        var style = Date.FormatStyle(date: .abbreviated, time: exact ? .standard : .shortened, timeZone: tz)
-        if exact && fractions && date.timeIntervalSinceReferenceDate.rounded(.down) != date.timeIntervalSinceReferenceDate {
-            style = style.secondFraction(.fractional(3))
-        }
-        let calendar = WorkCalendar(timeZone: tz)
-        if let day = calendar.localDay(containing: date), let time = calendar.wallTime(at: date),
-           let resolved = try? calendar.resolve(time, on: day), resolved.secondOccurrence != nil {
-            style = style.timeZone(.iso8601(.short))
-        }
-        return date.formatted(style)
+        RegionalDisplay().stamp(date, zone: zone, exact: exact, fractions: fractions)
     }
 
     static func interval(_ span: WorkInterval, zone: String, exact: Bool = false, fractions: Bool = false) -> String {
-        stamp(span.start, zone: zone, exact: exact, fractions: fractions) + " – " +
-        stamp(span.end, zone: zone, exact: exact, fractions: fractions)
+        RegionalDisplay().interval(span, zone: zone, exact: exact, fractions: fractions)
     }
 
     static func offDays(before next: PlannedPeriod, from now: Date) -> Int? {

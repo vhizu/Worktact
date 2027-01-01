@@ -74,7 +74,8 @@ struct ArchivedInstant: View {
     var body: some View {
         if let original = TimeZone(identifier: zone) {
             VStack(alignment: .leading, spacing: Mono.Space.tight) {
-                Text(date, format: .dateTime.day().month(.abbreviated).year().hour().minute(.twoDigits).second(.twoDigits))
+                RegionalDateText(date, format: .dateTime.day().month(.abbreviated).year().hour().minute(.twoDigits).second(.twoDigits),
+                                 time: .standard)
                     .environment(\.timeZone, original)
                     .foregroundStyle(Color.primary)
                 Text(verbatim: "\(zone) · \(WorkspaceFormPreview.offset(original, at: date))")

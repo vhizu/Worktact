@@ -64,11 +64,11 @@ struct PayWallField: View {
 }
 
 struct PayDateText: View {
-    @Environment(\.locale) private var locale
+    @Environment(\.regionalDisplay) private var region
     let day: LocalDay
 
     var body: some View {
-        if let text = try? PayEntryDisplay.day(day, locale: locale) {
+        if let text = try? PayEntryDisplay.day(day, locale: region.locale, formats: region.choices) {
             Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
         } else {
             Text("Недоступная дата")
@@ -77,12 +77,12 @@ struct PayDateText: View {
 }
 
 struct PayEventText: View {
-    @Environment(\.locale) private var locale
+    @Environment(\.regionalDisplay) private var region
     let instant: Date
     let zone: TimeZone
 
     var body: some View {
-        Text(verbatim: PayEntryDisplay.instant(instant, zone: zone, locale: locale))
+        Text(verbatim: PayEntryDisplay.instant(instant, zone: zone, locale: region.locale, formats: region.choices))
             .fixedSize(horizontal: false, vertical: true)
     }
 }

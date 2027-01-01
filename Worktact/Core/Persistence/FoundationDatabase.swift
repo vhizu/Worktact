@@ -24,7 +24,7 @@ enum FoundationDatabase {
                     id TEXT PRIMARY KEY NOT NULL, position INTEGER NOT NULL UNIQUE, visible INTEGER NOT NULL
                 );
                 """)
-            try save(FoundationState(), in: db)
+            try save(FoundationState(), in: db, seeding: true)
         }
         migrations.registerMigration(TrackingSchema.name) { db in
             try TrackingSchema.install(in: db)
@@ -47,13 +47,27 @@ enum FoundationDatabase {
         migrations.registerMigration(ModuleSchema.factorMigration) { db in
             try ModuleSchema.installFactors(in: db)
         }
+        migrations.registerMigration("calendar-view-v9") { db in
+            try db.execute(sql: """
+                CREATE TABLE calendarView (
+                    configurationID INTEGER PRIMARY KEY CHECK(configurationID = 1)
+                        REFERENCES configuration(id) ON DELETE CASCADE,
+                    weekStart INTEGER NOT NULL CHECK(typeof(weekStart) = 'integer' AND weekStart BETWEEN 1 AND 7)
+                );
+                CREATE TABLE regionalView (
+                    configurationID INTEGER PRIMARY KEY CHECK(configurationID = 1)
+                        REFERENCES configuration(id) ON DELETE CASCADE,
+                    formats TEXT NOT NULL CHECK(length(formats) BETWEEN 1 AND 63)
+                );
+                """)
+        }
         try queue.read { db in
             if try db.tableExists("grdb_migrations") {
                 let ids = try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations ORDER BY rowid")
                 // GRDB can create an empty ledger before the first migration rolls back.
                 let known = ["foundation-v1", TrackingSchema.name, TrackingBudget.migration, ModuleSchema.migration,
                              ProfileArchiveStore.migration, WorkspacePauseStore.migration, ModuleSchema.balanceMigration,
-                             ModuleSchema.factorMigration]
+                             ModuleSchema.factorMigration, "calendar-view-v9"]
                 guard ids == Array(known.prefix(ids.count)) else { throw StoreFailure.unsupported }
             }
         }
@@ -79,8 +93,17 @@ enum FoundationDatabase {
             guard let id = TodayCard(rawValue: try card.decode(forColumn: "id")) else { throw StoreFailure.damaged }
             return CardPlacement(id: id, visible: try card.decode(forColumn: "visible"))
         }
-        let settings = Preferences(theme: theme, accent: accent, haptics: try row.decode(forColumn: "haptics"),
+        var settings = Preferences(theme: theme, accent: accent, haptics: try row.decode(forColumn: "haptics"),
                                    modules: Set(modules), cards: cards)
+        if let number = try Int.fetchOne(db, sql: "SELECT weekStart FROM calendarView WHERE configurationID=1") {
+            guard let day = WeekStart(rawValue: number) else { throw StoreFailure.damaged }
+            settings.weekStart = day
+        }
+        if let raw = try String.fetchOne(db, sql: "SELECT formats FROM regionalView WHERE configurationID=1") {
+            let value = RegionalPreferences(stored: raw)
+            guard !raw.isEmpty, value.stored == raw else { throw StoreFailure.damaged }
+            settings.formats = value
+        }
         let profiles = try WorkProfile.fetchAll(db, sql: "SELECT * FROM profile ORDER BY rowid")
         let state = FoundationState(profiles: profiles, selected: try row.decode(forColumn: "selected"),
                                     preferred: try row.decode(forColumn: "preferred"), preferences: settings,
@@ -91,7 +114,8 @@ enum FoundationDatabase {
         return state
     }
 
-    static func save(_ state: FoundationState, in db: Database, replacing: Bool = false) throws {
+    static func save(_ state: FoundationState, in db: Database, replacing: Bool = false,
+                     seeding: Bool = false) throws {
         try state.validate()
         if replacing {
             try db.execute(sql: "DELETE FROM configuration; DELETE FROM profile")
@@ -107,6 +131,15 @@ enum FoundationDatabase {
                 theme=excluded.theme, accent=excluded.accent, haptics=excluded.haptics, revision=excluded.revision
             """, arguments: [state.selected, state.preferred, prefs.theme.rawValue, prefs.accent.rawValue,
                              prefs.haptics, state.revision])
+        if !seeding {
+            try db.execute(sql: "DELETE FROM calendarView; DELETE FROM regionalView")
+            if let formats = prefs.displayFormats {
+                try db.execute(sql: "INSERT INTO regionalView VALUES (1, ?)", arguments: [formats.stored])
+            }
+            if let day = prefs.weekStart {
+                try db.execute(sql: "INSERT INTO calendarView VALUES (1, ?)", arguments: [day.rawValue])
+            }
+        }
         if state.workspacePauses != nil || state.revision > 0 {
             try WorkspacePauseStore.save(state.workspacePauses ?? [], in: db)
         }

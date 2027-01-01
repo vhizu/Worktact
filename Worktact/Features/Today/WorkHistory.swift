@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WorkHistory: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(Session.self) private var session
     @State private var chosen: UUID
     @State private var month = Date.now
@@ -107,15 +108,15 @@ struct WorkHistory: View {
             switch item.phase {
             case .working(let start, _):
                 Text("Смена идёт").bold()
-                Text(verbatim: ShiftDisplay.stamp(start, zone: item.zone))
+                Text(verbatim: region.stamp(start, zone: item.zone))
             case .finished(let span):
-                Text(verbatim: ShiftDisplay.interval(span, zone: item.zone, exact: true, fractions: span.seconds < 1))
+                Text(verbatim: region.interval(span, zone: item.zone, exact: true, fractions: span.seconds < 1))
                 if let value = try? ShiftMeter(item, now: page.asOf), let worked = value.displayedWorkSeconds {
                     ShiftLine("Отработано", Text(verbatim: workDuration(worked)))
                 } else { MonoWarning("Уточните время перерывов") }
             case .skipped:
                 Text("Пропуск")
-                if let plan = item.planned { Text(verbatim: ShiftDisplay.interval(plan.span, zone: item.zone)) }
+                if let plan = item.planned { Text(verbatim: region.interval(plan.span, zone: item.zone)) }
             }
             if page.factConflicts.contains(item.id) { MonoWarning("Пересечение") }
         }

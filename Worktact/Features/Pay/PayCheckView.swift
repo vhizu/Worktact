@@ -43,12 +43,14 @@ struct PayCheckView: View {
             Text("Только пример. Каждая версия применяется ко всему примеру без учёта даты вступления в силу. Записи не создаются.")
                 .font(Mono.detail)
             LabeledContent("Начало работы") {
-                Text(sample.work.start, format: .dateTime.day().month().year().hour().minute())
+                RegionalDateText(sample.work.start, format: .dateTime.day().month().year().hour().minute(),
+                                 time: .shortened)
                     .foregroundStyle(Mono.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             LabeledContent("Окончание работы") {
-                Text(sample.work.end, format: .dateTime.day().month().year().hour().minute())
+                RegionalDateText(sample.work.end, format: .dateTime.day().month().year().hour().minute(),
+                                 time: .shortened)
                     .foregroundStyle(Mono.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }

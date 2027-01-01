@@ -77,11 +77,12 @@ private extension PayShiftSources.Entry.Kind {
 }
 
 private struct PaySourceTime: View {
+    @Environment(\.regionalDisplay) private var region
     let span: WorkInterval
     let zone: String
 
     var body: some View {
-        Text(verbatim: ShiftDisplay.interval(span, zone: zone, exact: true, fractions: true))
+        Text(verbatim: region.interval(span, zone: zone, exact: true, fractions: true))
             .font(Mono.detail).monospacedDigit().fixedSize(horizontal: false, vertical: true)
     }
 }

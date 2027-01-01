@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PlanExceptionEditor: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     private enum Action: Hashable { case extra, replace, absence, reset }
@@ -77,7 +78,7 @@ struct PlanExceptionEditor: View {
                 }
                 Text(verbatim: policy.zone)
                 if let original {
-                    Text(verbatim: ShiftDisplay.interval(original.span, zone: original.zone))
+                    Text(verbatim: region.interval(original.span, zone: original.zone))
                 }
                 Picker("Действие", selection: $action) {
                     if extra { Text("Дополнительная смена").tag(Action.extra) }

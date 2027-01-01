@@ -7,10 +7,11 @@ struct MonthGrid: View {
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var systemCalendar
+    @Environment(Session.self) private var session
     private var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
         value.locale = locale
-        value.firstWeekday = systemCalendar.firstWeekday
+        value.firstWeekday = session.state.preferences.displayCalendar(systemCalendar).firstWeekday
         value.timeZone = TimeZone(identifier: slice.zone) ?? .gmt
         return value
     }
@@ -108,7 +109,8 @@ struct MonthGrid: View {
             } label: {
                 VStack(alignment: .leading) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(bounds.start, format: .dateTime.weekday(.wide).day().month(.wide)).bold()
+                        RegionalDateText(bounds.start, format: .dateTime.weekday(.wide).day().month(.wide),
+                                         weekday: true).bold()
                         if day.id == selected {
                             Image(systemName: "checkmark.circle.fill").accessibilityHidden(true)
                         }

@@ -2,6 +2,15 @@
 
 Foundation PASS at 32cf74b. Core PASS at d61fa67. Initial privacy controls at 51f90a7.
 
+## Calendar and regional preferences, backup and Workspace regression
+
+- T8-01. On 5bd9d56 the cleanup path misclassified an extended future envelope inside either supported framed format as a damaged daily backup. Inspect the independent inner schema before replacing a recent copy or pruning a batch. Validate a replacement and read it back before removing the damaged file. Preserve unknown formats. Test truncation, stale reads, added fields and transport damage.
+- Add optional week order and regional formats to the configuration in migration 9. Export the original foundation schema for system defaults and schema 2 for explicit overrides. Restore all profiles with their settings. Keep shifts, currencies, payroll boundaries and form units unchanged.
+- In More, preview the theme and card order without records. Reset appearance separately from visibility and ordering. Verify the language, accessibility status, optional weekday, date order, hour cycle and units in both languages and after restart.
+- Keep the four-line feedback and free-text editor separate. Show the exact text before sharing. No message is sent automatically. Check close confirmation, memory-only drafts, privacy in the background and returning from the review screen.
+- Runs 151 and 152 passed both simulator jobs on ec5d096. Keyboard input worked. Some financial comparisons and totals were clipped in the images. Recheck the complete strings and their labels in fixed and mixed. UX8-01 reproduced on Pro while scrolling the new entry action under the Workspace title. Require a stable title foreground and background on both sizes.
+- Preserve F145, F149 and the Today timestamp check as open until the relevant simulator runs pass on one revision. Run the complete [paired simulator matrix](SIMULATOR_MATRIX.md), including a separate settings group. Finance and Workspace require independent technical and visual acceptance before dependent integration.
+
 ## Relaunch investigation on ec5d096
 
 - Run 149 passed the future policy scenario on SE. On Pro, 625 tests passed and the UI scenario failed inside the second relaunch at ModuleScenarios.swift line 53. Neither of the two screenshots establishes that the final history checks ran. The underlying cause is unresolved.

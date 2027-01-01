@@ -5,7 +5,10 @@ struct WorkspaceLedger {
     let db: Database
     let files: WorkspaceFiles?
 
-    init(db: Database, files: WorkspaceFiles? = nil) {
+    let display: RegionalDisplay
+
+    init(db: Database, files: WorkspaceFiles? = nil, formats: RegionalPreferences = .init()) {
+        display = RegionalDisplay(formats)
         self.db = db
         self.files = files
     }

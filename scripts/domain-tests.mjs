@@ -38,7 +38,7 @@ const suites = [
   'PayEditorTests', 'PayEditorRetryTests', 'PayProjectionTests', 'PayCalendarDraftTests', 'PayPostingDraftTests', 'PayAttributionTests', 'PayShiftSourceTests',
   'ReportTests', 'ChecklistTests', 'WorkspaceReminderTests', 'JournalTests', 'JournalCSVTests',
   'WorkspaceChecklistStateTests', 'WorkspaceJournalStateTests', 'WorkspaceModelTests', 'ArchivedWorkspaceReaderTests', 'WorkspaceEventTests',
-  'WorkspaceTransferTests',
+  'WorkspaceTransferTests', 'SettingsPreviewTests', 'RegionalPreferencesTests',
   'WorkspacePresentationTests', 'WorkspaceJPEGEnvelopeTests', 'PayReminderTests', 'ModuleReminderTests', 'PayTrackingTests', 'PayCorrectionTests', 'PayFutureTests'
 ]
 run(compiler,'-swift-version','6','-parse-as-library','-I',lib,'-L',join(lib,'x86_64'),'-I','.','-L','.',

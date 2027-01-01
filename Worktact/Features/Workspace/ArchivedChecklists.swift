@@ -21,7 +21,8 @@ struct ArchivedChecklists: View {
                 WorkspaceRunRows(model: model, group: .all) { run in
                     VStack(alignment: .leading, spacing: Mono.Space.tight) {
                         Text(verbatim: model.snapshot.templateTitles.title(run.version)).font(Mono.action)
-                        Text(run.created, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits))
+                        RegionalDateText(run.created, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits),
+                                         time: .standard)
                             .font(Mono.detail).foregroundStyle(Mono.muted)
                         ArchivedProgress(run: run)
                     }

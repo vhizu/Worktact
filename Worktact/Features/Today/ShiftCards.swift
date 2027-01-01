@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ShiftLiveCard: View {
+    @Environment(\.regionalDisplay) private var region
     let shift: ActualShift
     let owner: String
     let asOf: Date
@@ -36,14 +37,14 @@ struct ShiftLiveCard: View {
                         if let active = meter.rest.active,
                            let kind = shift.rest.policy.kinds.first(where: { $0.id == active.kindID }) {
                             Text(verbatim: kind.name).font(Mono.action)
-                            ShiftLine("Начало перерыва", Text(verbatim: ShiftDisplay.stamp(active.start, zone: shift.zone)))
+                            ShiftLine("Начало перерыва", Text(verbatim: region.stamp(active.start, zone: shift.zone)))
                         }
                         if let remaining = meter.rest.remainingSeconds {
                             ShiftLine(remaining < 0 ? "Превышение лимита" : "Остаток отдыха",
                                       Text(verbatim: ShiftDisplay.duration(abs(remaining), countdown: remaining > 0)))
                         }
                         if case .working(_, let deadline) = shift.phase, let deadline {
-                            ShiftLine("Окончание смены", Text(verbatim: ShiftDisplay.stamp(deadline, zone: shift.zone)))
+                            ShiftLine("Окончание смены", Text(verbatim: region.stamp(deadline, zone: shift.zone)))
                         } else {
                             ShiftLine("С начала смены", Text(verbatim: ShiftDisplay.duration(meter.elapsed)))
                         }
@@ -63,11 +64,11 @@ struct ShiftLiveCard: View {
         if case let .working(start, deadline) = shift.phase {
             if let plan = shift.planned {
                 Text(verbatim: plan.title).font(Mono.action)
-                ShiftLine("По плану", Text(verbatim: ShiftDisplay.interval(plan.span, zone: shift.zone)))
+                ShiftLine("По плану", Text(verbatim: region.interval(plan.span, zone: shift.zone)))
             }
-            ShiftLine("Фактическое начало", Text(verbatim: ShiftDisplay.stamp(start, zone: shift.zone)))
+            ShiftLine("Фактическое начало", Text(verbatim: region.stamp(start, zone: shift.zone)))
             if let deadline, deadline != shift.planned?.span.end {
-                ShiftLine("Ожидаемое окончание", Text(verbatim: ShiftDisplay.stamp(deadline, zone: shift.zone)))
+                ShiftLine("Ожидаемое окончание", Text(verbatim: region.stamp(deadline, zone: shift.zone)))
             }
             Text(shift.source.shiftCaption).font(Mono.detail).foregroundStyle(Mono.muted)
         }
@@ -114,6 +115,7 @@ struct ShiftRestCard: View {
 }
 
 struct ShiftCompletedCard: View {
+    @Environment(\.regionalDisplay) private var region
     let shift: ActualShift
     let owner: String
     let asOf: Date
@@ -130,7 +132,7 @@ struct ShiftCompletedCard: View {
                 ShiftLine("Учтённые перерывы", Text(verbatim: ShiftDisplay.duration(meter.rest.allSeconds)))
             }
             if case .finished(let span) = shift.phase {
-                ShiftLine("Фактическое время", Text(verbatim: ShiftDisplay.interval(
+                ShiftLine("Фактическое время", Text(verbatim: region.interval(
                     span, zone: shift.zone, exact: true, fractions: span.seconds < 1
                 )))
             }
@@ -140,6 +142,7 @@ struct ShiftCompletedCard: View {
 }
 
 struct ShiftIdleCard: View {
+    @Environment(\.regionalDisplay) private var region
     let owner: String
     let zone: String
     let asOf: Date
@@ -160,7 +163,7 @@ struct ShiftIdleCard: View {
                     }
                 }
                 Text(verbatim: next.title).font(Mono.action)
-                Text(verbatim: ShiftDisplay.stamp(next.span.start, zone: next.zone))
+                Text(verbatim: region.stamp(next.span.start, zone: next.zone))
                 if let offDays = ShiftDisplay.offDays(before: next, from: asOf), offDays > 0 {
                     ShiftLine("Полных дней до смены", Text(offDays, format: .number))
                 }
@@ -172,6 +175,7 @@ struct ShiftIdleCard: View {
 }
 
 struct ShiftUpcomingCard: View {
+    @Environment(\.regionalDisplay) private var region
     let next: PlannedPeriod
     let snapshot: TrackingSnapshot
 
@@ -194,7 +198,7 @@ struct ShiftUpcomingCard: View {
             ForEach(sameDay) { plan in
                 VStack(alignment: .leading, spacing: Mono.Space.tight) {
                     Text(verbatim: plan.title).font(Mono.action)
-                    Text(verbatim: ShiftDisplay.interval(plan.span, zone: plan.zone)).font(Mono.detail)
+                    Text(verbatim: region.interval(plan.span, zone: plan.zone)).font(Mono.detail)
                     ShiftLine("Длительность", Text(verbatim: ShiftDisplay.duration(plan.span.seconds)))
                     if snapshot.conflicts.contains(plan.id) {
                         MonoWarning("Пересечение с другой сменой")

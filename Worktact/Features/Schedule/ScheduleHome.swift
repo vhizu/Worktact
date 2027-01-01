@@ -14,6 +14,7 @@ private struct ScheduleSheet: Identifiable {
 }
 
 struct ScheduleHome: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -62,7 +63,7 @@ struct ScheduleHome: View {
                             date = next.span.start
                         } label: {
                             MonoRow(title: Text("К ближайшей смене"), symbol: "calendar.badge.clock",
-                                    detail: Text(verbatim: ShiftDisplay.stamp(next.span.start, zone: next.zone)))
+                                    detail: Text(verbatim: region.stamp(next.span.start, zone: next.zone)))
                         }
                     }
                 }
@@ -207,7 +208,7 @@ struct ScheduleHome: View {
                 Image(systemName: "circle.fill").foregroundStyle(calendarTint(row.colorRGB))
             }
             Text(verbatim: owner(row.id.profile)).font(.subheadline)
-            Text(verbatim: ShiftDisplay.interval(row.span, zone: row.zone))
+            Text(verbatim: region.interval(row.span, zone: row.zone))
             Text(verbatim: row.zone + " · " + workDuration(row.span.seconds)).font(.footnote)
             if row.source != .rule { Text("Разовое изменение").font(.caption) }
             if page.conflicts.contains(row.id) { MonoWarning("Пересечение") }
@@ -251,7 +252,9 @@ struct ScheduleHome: View {
                     }
                 }
             }
-        } header: { Text(date, format: .dateTime.weekday(.wide).day().month(.wide)) }
+        } header: {
+            RegionalDateText(date, format: .dateTime.weekday(.wide).day().month(.wide), weekday: true)
+        }
         if !facts.isEmpty {
             Section("Факт") {
                 ForEach(facts) { item in
@@ -262,7 +265,7 @@ struct ScheduleHome: View {
                                 Text(item.source.shiftCaption)
                                 if item.phase == .skipped { Text("Пропуск") }
                                 if let span = item.elapsed(at: slice.page.asOf) {
-                                    Text(verbatim: ShiftDisplay.interval(span, zone: item.zone))
+                                    Text(verbatim: region.interval(span, zone: item.zone))
                                 }
                                 if slice.page.factConflicts.contains(item.id) { MonoWarning("Пересечение") }
                             }.multilineTextAlignment(.leading)
@@ -291,7 +294,8 @@ struct ScheduleHome: View {
                         }
                     } label: {
                         MonoRow(title: Text("Будущая версия"), symbol: "calendar",
-                                detail: Text(span.start, format: .dateTime.year().month().day()))
+                                detail: region.numericDate(span.start, zone: zone).map { Text(verbatim: $0) }
+                                    ?? Text(span.start, format: .dateTime.year().month().day()))
                     }
                     .disabled(working)
                 }
@@ -344,6 +348,7 @@ struct ScheduleHome: View {
 }
 
 private struct CancelVersion: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(\.profileLabels) private var profileLabels
     @Environment(Session.self) private var session
     let source: EditorSource
@@ -360,17 +365,17 @@ private struct CancelVersion: View {
                 ?? session.state.profiles.first(where: { $0.id == source.policy.profile })?.name {
                 MonoRow(title: Text(verbatim: title), symbol: "briefcase", detail: Text(verbatim: source.policy.zone))
             }
-            Text(proposal.previewRange.start, format: .dateTime.year().month().day())
+            RegionalDateText(proposal.previewRange.start, format: .dateTime.year().month().day())
                 .environment(\.timeZone, TimeZone(identifier: source.policy.zone) ?? .gmt)
             MonoValueLine("Убрано из плана", value: String(proposal.replaced.count))
             MonoValueLine("Возвращено в план", value: String(proposal.added.count))
             MonoValueLine("Пересечения", value: String(proposal.conflicts.count))
             MonoValueLine("Непрерывная проверка пересечений до",
-                           value: ShiftDisplay.stamp(proposal.checkedUntil, zone: source.policy.zone))
+                           value: region.stamp(proposal.checkedUntil, zone: source.policy.zone))
             Text("У повторяющегося графика за пределами проверки могут быть другие пересечения.")
             if let conflict = proposal.outsideConflict {
                 MonoWarning("Пересечение за пределами предпросмотра")
-                Text(verbatim: ShiftDisplay.interval(conflict, zone: source.policy.zone))
+                Text(verbatim: region.interval(conflict, zone: source.policy.zone))
             }
             MonoValueLine("Изменения без исходной смены", value: String(proposal.unresolved.count))
             Text("Количество изменений плана показано за первые 14 дней. Фактические смены сохранятся.")

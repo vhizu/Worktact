@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct PayCorrectionEditor: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(\.profileLabels) private var profileLabels
     let screen: PayScreen
     let read: PayCorrectionRead
@@ -159,7 +160,7 @@ struct PayCorrectionEditor: View {
 
     private func description(_ version: PayTimeline.Version) -> String {
         let time = PayEntryDisplay.instant(version.effective, zone: TimeZone(identifier: version.zone) ?? .gmt,
-                                           locale: .current)
+                                           locale: region.locale, formats: region.choices)
         return time + " · " + version.rules.currency.code
     }
 

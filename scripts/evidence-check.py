@@ -90,5 +90,26 @@ def check():
                 raise AssertionError('Accepted missing, duplicate or unassigned evidence')
 
 
+def check_workspace_title():
+    visible = runpy.run_path('scripts/check-titles.py')['workspace_title']
+    for scale in (2, 3):
+        for dark in (False, True):
+            ink, paper = (255, 0) if dark else (0, 255)
+            clear = [paper] * (84 * scale)
+            behind = [ink] * (84 * scale)
+            glyphs = ([paper] * 9 + [ink] * 3) * (7 * scale)
+            lines = [glyphs] * (11 * scale)
+            assert visible(lines, scale, dark)
+            assert not visible(lines, scale, not dark)
+            assert not visible([clear] * (24 * scale), scale, dark)
+            split = [behind] * (12 * scale) + [clear] * (12 * scale)
+            assert not visible(split, scale, dark)
+            assert not visible(split + lines[:5 * scale], scale, dark)
+            stripe = [ink] * (41 * scale) + [paper] * (43 * scale)
+            assert not visible([stripe] * (14 * scale), scale, dark)
+            assert not visible([glyphs, clear] * (12 * scale), scale, dark)
+
+
+check_workspace_title()
 check()
 print('Synthetic evidence boundaries and PNG integrity passed')

@@ -14,19 +14,48 @@ enum FoundationArchive {
     static func encode(_ state: FoundationState) throws -> Data {
         try state.validate()
         let payload = try JSONEncoder().encode(state)
-        let box = Envelope(format: "Worktact", version: 1, schema: 1,
+        // Older installations must recognize a newer archive before opening
+        // its payload. Keep writing the original shape for system defaults.
+        let box = Envelope(format: "Worktact", version: 1, schema: state.preferences.hasCalendarOverrides ? 2 : 1,
                            digest: Data(SHA256.hash(data: payload)), payload: payload)
         let result = try JSONEncoder().encode(box)
         guard result.count <= maximumBytes else { throw StoreFailure.tooLarge }
         return result
     }
 
+    /// For cleanup only. A valid JSON object with a shape we cannot read
+    /// may belong to a later release. Never use this check to allow import.
+    static func checkRemovalVersion(_ data: Data) throws {
+        guard data.count <= maximumBytes else { throw StoreFailure.tooLarge }
+        guard let box = try? ArchiveJSON.decode(Envelope.self, from: data) else {
+            // A truncated file may be replaced, an extended envelope may not.
+            if (try? JSONSerialization.jsonObject(with: data)) is [String: Any] {
+                throw StoreFailure.unsupported
+            }
+            return
+        }
+        guard box.format == "Worktact", box.version == 1, (1...2).contains(box.schema) else {
+            throw StoreFailure.unsupported
+        }
+        // A mismatched digest in an otherwise known envelope denotes damage.
+        // With a matching digest, preserve unfamiliar payload extensions too.
+        if Data(SHA256.hash(data: box.payload)) == box.digest {
+            guard let state = try? ArchiveJSON.decode(FoundationState.self, from: box.payload),
+                  (box.schema == 2) == state.preferences.hasCalendarOverrides else {
+                throw StoreFailure.unsupported
+            }
+        }
+    }
+
     static func decode(_ data: Data) throws -> FoundationState {
         guard data.count <= maximumBytes else { throw StoreFailure.invalid }
         let box = try ArchiveJSON.decode(Envelope.self, from: data)
-        guard box.format == "Worktact", box.version == 1, box.schema == 1 else { throw StoreFailure.unsupported }
+        guard box.format == "Worktact", box.version == 1, (1...2).contains(box.schema) else {
+            throw StoreFailure.unsupported
+        }
         guard Data(SHA256.hash(data: box.payload)) == box.digest else { throw StoreFailure.damaged }
         let state = try ArchiveJSON.decode(FoundationState.self, from: box.payload)
+        guard (box.schema == 2) == state.preferences.hasCalendarOverrides else { throw StoreFailure.unsupported }
         try state.validate()
         return state
     }
@@ -116,20 +145,27 @@ struct SnapshotFiles: Sendable {
         return Stamp(id: copy.id, created: copy.created, modified: modified, size: size)
     }
 
-    // Read only the discriminator after strict decoding fails. A future
-    // envelope can have new fields that the current schema rejects before
-    // reaching its version check. Never use this permissive read for import.
-    private struct VersionTag: Decodable {
-        private enum Key: String, CodingKey { case format, version, schema }
-        let format: String?
-        let version: Int?
-        let schema: Int?
-
-        init(from decoder: Decoder) throws {
-            let keys = try decoder.container(keyedBy: Key.self)
-            format = try? keys.decode(String.self, forKey: .format)
-            version = try? keys.decode(Int.self, forKey: .version)
-            schema = try? keys.decode(Int.self, forKey: .schema)
+    // The first frame is itself a versioned archive. Inspect it even if
+    // the outer checksum is broken. A recognized transport header alone
+    // does not establish that this release understands the inner schema.
+    private static func checkRemovalVersion(_ bytes: Data) throws {
+        if bytes.starts(with: ArchiveFrames.marker) || bytes.starts(with: ArchiveFrames.extended) {
+            // A truncated length or payload in a known transport cannot
+            // contain a complete first frame. Keep the original until the
+            // new snapshot has been validated and read back successfully.
+            let marker = bytes.starts(with: ArchiveFrames.marker) ? ArchiveFrames.marker : ArchiveFrames.extended
+            let length = bytes.dropFirst(marker.count).prefix(4)
+            guard length.count == 4 else { return }
+            let size = length.reduce(0) { ($0 << 8) | Int($1) }
+            guard size <= ArchiveFrames.frameLimit else { throw StoreFailure.tooLarge }
+            guard size > 0, bytes.count - marker.count - 4 >= size else { return }
+            var reader = try ArchiveFrames(body: bytes)
+            guard let first = try reader.next() else { throw StoreFailure.damaged }
+            try FoundationArchive.checkRemovalVersion(first)
+        } else {
+            if ArchiveFrames.marker.starts(with: bytes) || ArchiveFrames.extended.starts(with: bytes) { return }
+            guard !bytes.starts(with: Data("Worktact\nformat=".utf8)) else { throw StoreFailure.unsupported }
+            try FoundationArchive.checkRemovalVersion(bytes)
         }
     }
 
@@ -149,13 +185,7 @@ struct SnapshotFiles: Sendable {
             _ = try WorkArchive(data: bytes)
             return true
         } catch StoreFailure.damaged, StoreFailure.invalid, is DecodingError {
-            if !bytes.starts(with: ArchiveFrames.marker), !bytes.starts(with: ArchiveFrames.extended) {
-                guard bytes.count <= FoundationArchive.maximumBytes else { throw StoreFailure.tooLarge }
-                if let tag = try? JSONDecoder().decode(VersionTag.self, from: bytes),
-                   tag.format != "Worktact" || tag.version != 1 || tag.schema != 1 {
-                    throw StoreFailure.unsupported
-                }
-            }
+            try Self.checkRemovalVersion(bytes)
             return false
         }
     }
@@ -195,7 +225,22 @@ struct SnapshotFiles: Sendable {
             try validateForCleanup(read(prior[0]))
             expired = Array(prior.dropFirst(7))
         }
-        for item in expired {
+        // Preflight the whole batch before deleting anything. The default
+        // reader maps the file and only the bounded foundation frame is read.
+        let checked = try expired.map { item -> Stamp in
+            try Task.checkCancellation()
+            let current = try stamp(item)
+            guard current.size <= ArchiveBuffer.maximumBytes else { throw StoreFailure.tooLarge }
+            if current.size > 0 {
+                let bytes = try readBack(url(item.kind, item.id))
+                guard bytes.count == current.size else { throw StoreFailure.damaged }
+                try Self.checkRemovalVersion(bytes)
+            }
+            return current
+        }
+        for (item, prior) in zip(expired, checked) {
+            try Task.checkCancellation()
+            guard try stamp(item) == prior else { throw StoreFailure.stale }
             try FileManager.default.removeItem(at: url(item.kind, item.id))
         }
         return nil

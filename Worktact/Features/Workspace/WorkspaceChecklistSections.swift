@@ -114,10 +114,13 @@ private struct WorkspaceRunCaption: View {
                 WorkspaceShiftLabel(snapshot: snapshot, id: id)
             case .scheduled(_, let day):
                 if let date = WorkspaceCivil.date(day) {
-                    LabeledContent("По расписанию") { Text(date, style: .date).environment(\.timeZone, .gmt).foregroundStyle(Mono.muted) }
+                    LabeledContent("По расписанию") {
+                        RegionalDateText(date).environment(\.timeZone, .gmt).foregroundStyle(Mono.muted)
+                    }
                 }
             }
-            Text(run.created, format: .dateTime.day().month(.abbreviated).year().hour().minute())
+            RegionalDateText(run.created, format: .dateTime.day().month(.abbreviated).year().hour().minute(),
+                             time: .shortened)
         }
         .font(Mono.detail)
         .foregroundStyle(Mono.muted)

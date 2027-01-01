@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ShiftDetails: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var actions = ShiftActions()
@@ -44,13 +45,13 @@ struct ShiftDetails: View {
             }
             if let plan = shift.planned {
                 MonoRow(title: Text(verbatim: plan.title), symbol: "calendar",
-                        detail: Text(verbatim: ShiftDisplay.interval(plan.span, zone: shift.zone)))
+                        detail: Text(verbatim: region.interval(plan.span, zone: shift.zone)))
             }
             switch shift.phase {
             case let .working(start, deadline):
-                ShiftLine("Фактическое начало", Text(verbatim: ShiftDisplay.stamp(start, zone: shift.zone, exact: true)))
+                ShiftLine("Фактическое начало", Text(verbatim: region.stamp(start, zone: shift.zone, exact: true)))
                 if let deadline {
-                    ShiftLine("Ожидаемое окончание", Text(verbatim: ShiftDisplay.stamp(deadline, zone: shift.zone, exact: true)))
+                    ShiftLine("Ожидаемое окончание", Text(verbatim: region.stamp(deadline, zone: shift.zone, exact: true)))
                 } else {
                     Text("Окончание не задано").foregroundStyle(Mono.muted)
                 }
@@ -58,7 +59,7 @@ struct ShiftDetails: View {
                     totals(shift, at: date)
                 }
             case .finished(let span):
-                ShiftLine("Фактическое время", Text(verbatim: ShiftDisplay.interval(span, zone: shift.zone, exact: true, fractions: true)))
+                ShiftLine("Фактическое время", Text(verbatim: region.interval(span, zone: shift.zone, exact: true, fractions: true)))
                 totals(shift, at: .now)
                 Text("Длительность смены и перерывов показана в полных секундах. Для расчётов сохранено точное время.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -102,7 +103,7 @@ struct ShiftDetails: View {
                 switch shift.phase {
                 case .working(_, let deadline):
                     Button("Завершить смену", role: .destructive) {
-                        actions.finish(shift, policy: policy, in: session) { reload(at: shift.phase.start) }
+                        actions.finish(shift, policy: policy, in: session, region: region) { reload(at: shift.phase.start) }
                     }.accessibilityIdentifier("shift.finish")
                     Button(deadline == nil ? LocalizedStringKey("Задать окончание") : LocalizedStringKey("Продлить или изменить окончание")) {
                         draft = ShiftDraft(.deadline, policy: policy, source: shift)
@@ -121,7 +122,7 @@ struct ShiftDetails: View {
                 }
                 if let plan = shift.planned, shift.rest.sessions.isEmpty {
                     Button("Отметить пропуск", role: .destructive) {
-                        let context = ShiftDisplay.interval(plan.span, zone: shift.zone)
+                        let context = region.interval(plan.span, zone: shift.zone)
                         actions.request(.edit(ShiftTarget(shift), .skip), policy: policy, in: session,
                                         prompt: .skip, context: context) { dismiss() }
                     }.accessibilityIdentifier("shift.skip")
@@ -138,9 +139,9 @@ struct ShiftDetails: View {
                 ShiftLine("Оплата", kind.paid ? Text("Оплачиваемый") : Text("Неоплачиваемый"))
                 if kind.countsTowardLimit { Text("Входит в общий лимит").font(Mono.detail) }
             }
-            ShiftLine("Начало", Text(verbatim: ShiftDisplay.stamp(item.start, zone: shift.zone, exact: true, fractions: true)))
+            ShiftLine("Начало", Text(verbatim: region.stamp(item.start, zone: shift.zone, exact: true, fractions: true)))
             if let end = item.end {
-                ShiftLine("Окончание", Text(verbatim: ShiftDisplay.stamp(end, zone: shift.zone, exact: true, fractions: true)))
+                ShiftLine("Окончание", Text(verbatim: region.stamp(end, zone: shift.zone, exact: true, fractions: true)))
                 ShiftLine("Длительность", Text(verbatim: ShiftDisplay.duration(end.timeIntervalSince(item.start))))
             } else if case .working = shift.phase {
                 Text("Перерыв идёт")
@@ -159,7 +160,7 @@ struct ShiftDetails: View {
                     draft = ShiftDraft(.rest(item), policy: policy, source: shift)
                 }.accessibilityIdentifier("shift.break.edit")
                 Button("Удалить перерыв", role: .destructive) {
-                    let context = [kind?.name, ShiftDisplay.stamp(item.start, zone: shift.zone, exact: true)]
+                    let context = [kind?.name, region.stamp(item.start, zone: shift.zone, exact: true)]
                         .compactMap { $0 }.joined(separator: "\n")
                     actions.request(.edit(ShiftTarget(shift), .deleteBreak(item.id)), policy: policy, in: session,
                                     prompt: .deleteRest, context: context) { reload(at: shift.phase.start) }

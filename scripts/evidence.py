@@ -13,7 +13,7 @@ if name not in ('Tests', 'Compact'):
 base = Path('out') / (name + '-attachments')
 out = Path('out/evidence')
 out.mkdir(exist_ok=True)
-screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings',
+screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedule', 'earnings', 'weekStartEN', 'weekStartRU',
            'workspace', 'modules', 'dark', 'darkRestored', 'light', 'system', 'discard',
            'exitInvalid', 'exitRestored', 'exitTrial', 'active', 'break', 'finish', 'finishRest', 'finishAgain', 'completed', 'summary', 'builder', 'review', 'calendar',
            'multiple', 'targetA', 'actionA', 'numberedLiteral', 'numberedChoice', 'numberedRest', 'numberedResumed', 'numberedEntryFirst', 'numberedEntrySecond', 'restTarget', 'readyB', 'afterB', 'selected', 'returnedA', 'history', 'correction',
@@ -23,6 +23,11 @@ screens = ('welcome', 'editor', 'today', 'settings', 'english', 'cards', 'schedu
            'todayHourlyShift', 'todayShiftScope', 'todayIncomeShown', 'todayIncomeHidden', 'todayIncomePrivateRestart', 'todayIncomeRestored',
            'backupWarningEN', 'backupWarningRU',
            'aboutRU', 'aboutEN', 'feedbackRU', 'feedbackEN', 'feedbackLongRU', 'feedbackLongEN',
+           'supportAboutRU', 'supportAboutEN', 'supportHistoryRU', 'supportHistoryEN',
+           'supportReviewRU', 'supportReviewEN', 'displayRegional', 'displayOrder',
+           'supportLongTopRU', 'supportLongTopEN', 'supportLongActionRU', 'supportLongActionEN',
+           'supportLongEndRU', 'supportLongEndEN',
+           'formatsRU', 'formatsEN',
            'payUnavailableEN', 'payUnavailableRU', 'financeOrderGuidance', 'financePeriodGuidance',
            'financeNight', 'financeUnpaid', 'financeDiscard', 'financeFixed', 'financePiece', 'financeComparison', 'financeCombined',
            'financeDeduction', 'financeVersions', 'financeConflict', 'financeResolved', 'financePeriod',

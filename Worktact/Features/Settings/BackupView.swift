@@ -15,6 +15,8 @@ struct BackupDocument: FileDocument {
 }
 
 struct BackupView: View {
+    @Environment(\.regionalDisplay) private var region
+    @Environment(\.timeZone) private var zone
     @Environment(Session.self) private var session
     @State private var reviewingExport = false
 
@@ -56,7 +58,9 @@ struct BackupView: View {
                         VStack(alignment: .leading, spacing: Mono.Space.small) {
                             MonoRow(title: copy.kind == .safety ? Text("Защитная копия") : Text("Автоматическая копия"),
                                     symbol: "clock.arrow.circlepath",
-                                    detail: Text(copy.created, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits)))
+                                    detail: region.choices.order == .system
+                                        ? Text(copy.created, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits))
+                                        : Text(verbatim: region.date(copy.created, zone: zone, time: .standard)))
                             if session.rejectedCopies.contains(copy.id) {
                                 Text("Копия не прошла проверку")
                                     .font(Mono.detail)

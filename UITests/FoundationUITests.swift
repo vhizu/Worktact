@@ -2,6 +2,78 @@ import XCTest
 
 final class FoundationUITests: XCTestCase {
     @MainActor
+    func testFirstWeekdayPersistsAndReturnsToSystemOrder() {
+        continueAfterFailure = false
+        for english in [false, true] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-SyntheticUITest", "-SyntheticScenario", UUID().uuidString,
+                                   "-AppleLanguages", english ? "(en)" : "(ru)",
+                                   "-AppleLocale", english ? "en_GB" : "ru_RU"]
+            func openWeek() {
+                let more = app.tabBars.buttons[english ? "More" : "Ещё"]
+                XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 15))
+                more.tap()
+                let entry = app.buttons["settings.week"]
+                reveal(entry, in: app)
+                XCTAssertEqual(entry.label, english ? "First day of the week" : "Первый день недели")
+                entry.tap()
+            }
+            func selected(_ id: String, _ expected: Bool, up: Bool = false) {
+                let button = app.buttons["calendar.week." + id]
+                WorkspaceViewport(app).reveal(button, up: up, centered: id != "system")
+                XCTAssertTrue(button.wait(for: \.isSelected, toEqual: expected, timeout: 10))
+                checkTarget(button)
+            }
+            func order() -> [String] {
+                let viewport = WorkspaceViewport(app)
+                let preview = app.staticTexts["calendar.week.preview"]
+                viewport.reveal(preview, inspect: true)
+                viewport.frameJournalResult(preview)
+                let labels = preview.label.components(separatedBy: " · ")
+                XCTAssertEqual(Set(labels).count, 7)
+                XCTAssertEqual(labels.count, 7)
+                return labels
+            }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.locale = Locale(identifier: english ? "en_GB" : "ru_RU")
+            let names = calendar.standaloneWeekdaySymbols
+            app.launch()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "check-foreground")
+            openWeek()
+            selected("system", true)
+            let initial = order()
+            if let first = initial.first, let index = names.firstIndex(of: first) {
+                XCTAssertEqual(initial, (0..<7).map { names[($0 + index) % 7] })
+            } else {
+                XCTFail("check-reveal")
+            }
+            selected("4", false, up: true)
+            let day = app.buttons["calendar.week.4"]
+            let name = day.label
+            XCTAssertEqual(name.lowercased(), english ? "wednesday" : "среда")
+            day.tap()
+            selected("4", true)
+            relaunch(app)
+            openWeek()
+            selected("system", false)
+            selected("4", true)
+            let labels = order()
+            XCTAssertEqual(labels.first, name)
+            XCTAssertEqual(labels, [3, 4, 5, 6, 0, 1, 2].map { names[$0] })
+            capture(app, english ? "weekStartEN" : "weekStartRU")
+            selected("system", false, up: true)
+            app.buttons["calendar.week.system"].tap()
+            selected("system", true)
+            relaunch(app)
+            openWeek()
+            selected("system", true)
+            selected("4", false)
+            XCTAssertEqual(order(), initial)
+            app.terminate()
+        }
+    }
+
+    @MainActor
     private func capture(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(data: app.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
         attachment.name = "synthetic-" + name

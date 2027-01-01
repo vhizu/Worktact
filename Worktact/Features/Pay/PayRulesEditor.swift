@@ -2,9 +2,9 @@ import SwiftUI
 import UIKit
 
 struct PayRulesEditor: View {
+    @Environment(\.regionalDisplay) private var region
     let profileName: String
     let source: PayTimeline.Version?
-    @Environment(\.locale) private var locale
     private let liveZone: String
     private let liveCurrency: String?
     private let future: PayFutureContext?
@@ -350,7 +350,7 @@ struct PayRulesEditor: View {
             ForEach(draft.specialDays.sorted(), id: \.self) { day in
                 HStack {
                     if let span = try? clock.dayInterval(on: day) {
-                        Text(span.start, style: .date)
+                        RegionalDateText(span.start)
                     } else {
                         Text(verbatim: String(format: "%04d-%02d-%02d", day.year, day.month, day.day))
                     }
@@ -371,7 +371,8 @@ struct PayRulesEditor: View {
         Section("Новая версия") {
             if let source = initialSource {
                 LabeledContent("Исходная версия") {
-                    Text(source.effective, format: .dateTime.day().month().year().hour().minute())
+                    RegionalDateText(source.effective, format: .dateTime.day().month().year().hour().minute(),
+                                     time: .shortened)
                         .foregroundStyle(Mono.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -412,7 +413,7 @@ struct PayRulesEditor: View {
         Section {
             // The comparison can span several screens. Keep the exact
             // instant beside the decision and let the user revisit the picker.
-            let stamp = PayEntryDisplay.instant(draft.effective, zone: zone, locale: locale)
+            let stamp = PayEntryDisplay.instant(draft.effective, zone: zone, locale: region.locale, formats: region.choices)
             Button {
                 dismissKeyboard()
                 dateFocusRequested = UIAccessibility.isVoiceOverRunning

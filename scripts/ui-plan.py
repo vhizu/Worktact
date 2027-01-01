@@ -12,15 +12,16 @@ import sys
 
 
 CLASSES = {
-    'foundation': ['FoundationUITests'],
-    'fields': ['WorkspaceClockFieldUITests', 'WorkspaceArchiveUITests', 'WorkspaceTextFieldUITests'],
-    'rates': ['FinanceUITests', 'FinanceLanguageUITests', 'WorkspaceInventoryUITests'],
-    'journal': ['WorkspaceUITests'],
+    'settings': ['SettingsSupportUITests'],
+    'fixed': ['FinanceFixedUITests'],
     'settlement': ['FinanceCalendarUITests'],
+    'mixed': ['FinanceConflictingUITests', 'TodayTransferUITests'],
     'future': ['FinanceFutureUITests', 'AboutUITests'],
     'production': ['FinanceProductionUITests', 'WorkspaceChoiceFieldUITests'],
-    'fixed': ['FinanceFixedUITests'],
-    'mixed': ['FinanceConflictingUITests', 'TodayTransferUITests'],
+    'journal': ['WorkspaceUITests'],
+    'foundation': ['FoundationUITests'],
+    'fields': ['WorkspaceClockFieldUITests', 'WorkspaceArchiveUITests', 'WorkspaceTextFieldUITests', 'RegionalSettingsUITests'],
+    'rates': ['FinanceUITests', 'FinanceLanguageUITests', 'WorkspaceInventoryUITests'],
 }
 SCREENS = {
     'foundation': (
@@ -30,7 +31,7 @@ SCREENS = {
         ' summary builder review calendar multiple targetA actionA numberedLiteral numberedChoice numberedRest numberedResumed numberedEntryFirst numberedEntrySecond'
         ' restTarget readyB afterB selected returnedA history'
         ' correction custom split splitRemove splitRemaining apply applyControl reviewControl consent upcoming'
-        ' backupWarningEN backupWarningRU'
+        ' backupWarningEN backupWarningRU weekStartEN weekStartRU'
         ' totals projection intervals payRules payInput template'
         ' field typeInput typeBase monthDetail cycleMonth'
     ).split(),
@@ -52,6 +53,7 @@ SCREENS = {
         ' wsIncompatible wsFilter wsExport wsRepeat'
     ).split(),
     'fields': (
+        'formatsRU formatsEN '
         'wsArchive wsArchivedEntry wsDayBefore wsDayRequired wsFieldDate wsDateCleared wsFieldTime wsFieldInstant'
         ' wsFlagInitial wsFlagMenu wsFlagDefault wsClockOffset'
         ' wsTextTitle wsFieldText wsFieldDragBefore wsFieldDragMoved wsFieldDrag'
@@ -59,6 +61,12 @@ SCREENS = {
     'future': (
         'financeFutureReplacement financeFutureWithdrawal'
         ' aboutRU aboutEN feedbackRU feedbackEN feedbackLongRU feedbackLongEN'
+    ).split(),
+    'settings': (
+        'supportAboutRU supportAboutEN supportHistoryRU supportHistoryEN'
+        ' supportReviewRU supportReviewEN displayRegional displayOrder'
+        ' supportLongTopRU supportLongTopEN supportLongActionRU supportLongActionEN'
+        ' supportLongEndRU supportLongEndEN'
     ).split(),
     'production': (
         'todayHourlyShift financeInputsBefore financeInputsActual financeInputsAfter financeInputsNet'
@@ -125,7 +133,7 @@ def expected_screens(screens, group):
 def selection():
     if os.getenv('GITHUB_ACTIONS') == 'true':
         # Opt in on the candidate commit only. The fixed workflow has two
-        # device-size jobs and no dispatch inputs. Nine consecutive run
+        # device-size jobs and no dispatch inputs. Ten consecutive run
         # numbers on the same SHA cover all groups, including the push.
         title = subprocess.check_output(['git', 'log', '-1', '--format=%s']).decode().strip()
         if title.endswith(' [matrix]'):

@@ -113,7 +113,7 @@ final class ShiftActions {
         }
     }
 
-    func finish(_ shift: ActualShift, policy: TrackingPolicy, in session: Session,
+    func finish(_ shift: ActualShift, policy: TrackingPolicy, in session: Session, region: RegionalDisplay,
                 onSuccess: @escaping @MainActor () -> Void = {}) {
         let end = Date.now
         guard let start = shift.phase.start, let span = WorkInterval(start: start, end: end) else {
@@ -123,7 +123,7 @@ final class ShiftActions {
         let open = shift.rest.sessions.contains { $0.end == nil }
         request(.edit(ShiftTarget(shift), .endAt(end)), policy: policy, in: session,
                 prompt: open ? .finishWithOpenRest : .finish,
-                context: ShiftDisplay.interval(span, zone: shift.zone, exact: true, fractions: true) + "\n" + shift.zone
+                context: region.interval(span, zone: shift.zone, exact: true, fractions: true) + "\n" + shift.zone
                     + "\n" + String(localized: "Время окончания зафиксировано при нажатии кнопки."),
                 onSuccess: onSuccess)
     }

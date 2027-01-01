@@ -164,13 +164,25 @@ struct WorkspaceHistoryTests {
             return try fact(a, at: 100, id: #require(UUID(uuidString: text)))
         }
         try await source.insertFixtures([one, two] + planned + more)
+        let initial = try await source.open()
+        var prefs = initial.preferences
+        prefs.formats.order = .yearFirst
+        prefs.formats.clock = .twentyFour
+        _ = try await source.commit(.configure(prefs), revision: initial.revision)
         let snapshot = try await source.workspace(a.id)
         let choices = try await allShifts(source, snapshot: snapshot)
         #expect(choices.count == 70)
+        #expect(snapshot.shifts.allSatisfy { $0.title.contains("2001-01-01") })
+        #expect(choices.allSatisfy { $0.title.contains("2001-01-01") && $0.title.contains("UTC") })
         #expect(Set(choices.map(\.title)).count == choices.count)
         #expect(Set(choices.map(\.id)).count == choices.count)
         let selected = try await source.shiftChoice(a.id, generation: snapshot.generation, id: first)
         #expect(selected.title.contains("#11223300"))
+        #expect(selected.title.contains("2001-01-01 · 00:01:40"))
+        #expect(selected.title.contains("2001-01-01 · 00:01:45"))
+        #expect(choices.last == selected)
+        let filtered = try await source.filterShiftPage(a.id, generation: snapshot.generation, after: nil)
+        #expect(filtered.rows == snapshot.shifts)
         #expect(choices.last?.id == first)
         #expect(choices[2].id == second)
         let spans = Set(choices.prefix(2).map { $0.title.prefix(while: { $0 != "#" }) })

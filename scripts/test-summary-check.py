@@ -203,7 +203,7 @@ def check_matrix():
     def fetch(path, raw=False):
         return data[path]
 
-    assert validate("sample", runs, fetch) == (units, ui, 206)
+    assert validate("sample", runs, fetch) == (units, ui, 224)
     guide = Path("docs/SIMULATOR_MATRIX.md").read_text(encoding="utf-8")
     rows = [line for line in guide.splitlines() if re.match(r"^\| [0-9]+ \|", line)]
     expected = [

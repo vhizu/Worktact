@@ -63,7 +63,8 @@ struct AutoTracking: View {
                 if mode == .history, let preview, let selected { history(preview, selection: selected) }
             } else if let consent = policy.consent {
                 Section {
-                    Text(consent.firstStart, format: .dateTime.year().month().day().hour().minute())
+                    RegionalDateText(consent.firstStart, format: .dateTime.year().month().day().hour().minute(),
+                                     time: .shortened)
                     Text("Новые смены не будут открываться автоматически. Существующие записи и время окончания активных смен сохранятся.")
                 } header: { Text("Начало учёта") }
             }
@@ -107,14 +108,18 @@ struct AutoTracking: View {
     @ViewBuilder private func history(_ review: HistoryPreview, selection: HistorySelection) -> some View {
         Section {
             if selection.range != review.starts {
-                Text(selection.range.start, format: .dateTime.year().month().day().hour().minute())
-                Text(selection.range.end, format: .dateTime.year().month().day().hour().minute())
+                RegionalDateText(selection.range.start, format: .dateTime.year().month().day().hour().minute(),
+                                 time: .shortened)
+                RegionalDateText(selection.range.end, format: .dateTime.year().month().day().hour().minute(),
+                                 time: .shortened)
                 Text("Период разделён на части. Выбор сохраняется при переходе между ними.")
                 pages(review, selection: selection)
                 Text("Текущая часть").font(.headline)
             }
-            Text(review.starts.start, format: .dateTime.year().month().day().hour().minute())
-            Text(review.starts.end, format: .dateTime.year().month().day().hour().minute())
+            RegionalDateText(review.starts.start, format: .dateTime.year().month().day().hour().minute(),
+                             time: .shortened)
+            RegionalDateText(review.starts.end, format: .dateTime.year().month().day().hour().minute(),
+                             time: .shortened)
             MonoValueLine("Пропущено", value: String(review.candidates.count))
             MonoValueLine("По плану", value: workDuration(review.candidates.reduce(0) { $0 + $1.span.seconds }))
             if !review.warnings.isEmpty {
@@ -131,8 +136,10 @@ struct AutoTracking: View {
                     selected?.set(value ? .asPlanned : nil, for: row, on: review)
                 })) { Text(verbatim: row.title) }
                 let span = interval(row)
-                Text(span.start, format: .dateTime.year().month().day().hour().minute())
-                Text(span.end, format: .dateTime.year().month().day().hour().minute())
+                RegionalDateText(span.start, format: .dateTime.year().month().day().hour().minute(),
+                                 time: .shortened)
+                RegionalDateText(span.end, format: .dateTime.year().month().day().hour().minute(),
+                                 time: .shortened)
                 Text(verbatim: workDuration(span.seconds)).font(.subheadline)
                 if case .adjusted = selected?[row.id] {
                     Button("Вернуть время по плану") { selected?.set(.asPlanned, for: row, on: review) }

@@ -31,7 +31,8 @@ struct PayOverview: View {
         } footer: {
             VStack(alignment: .leading, spacing: Mono.Space.tight) {
                 Text("Это оценка по вашим правилам. Фактическая выплата может отличаться.")
-                Text(asOf, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits).timeZone())
+                RegionalDateText(asOf, format: .dateTime.day().month().year().hour().minute(.twoDigits).second(.twoDigits).timeZone(),
+                                 time: .standard, offset: true)
             }
         }
         if !value.actual.uncovered.spans.isEmpty {
@@ -109,6 +110,7 @@ struct PayOverview: View {
 }
 
 struct PayComponents: View {
+    @Environment(\.regionalDisplay) private var region
     let screen: PayScreen
     let edit: (PayProjection.Component) -> Void
 
@@ -119,7 +121,7 @@ struct PayComponents: View {
                 let actual = value.actual.components.first { $0.version.id == component.version.id }
                 Section {
                     ForEach(component.coverage.spans, id: \.self) { span in
-                        Text(verbatim: ShiftDisplay.interval(span, zone: component.version.zone, exact: true))
+                        Text(verbatim: region.interval(span, zone: component.version.zone, exact: true))
                     }.font(Mono.detail)
                     Text(verbatim: component.version.zone).font(Mono.detail).foregroundStyle(Mono.muted)
                     if let actual {
@@ -153,7 +155,7 @@ struct PayComponents: View {
                                 selection: .interval(version: component.version.id, scope: scope, paid: span))
                                 .id(screen.page.readID)
                         } label: {
-                            Text(verbatim: ShiftDisplay.interval(span, zone: component.version.zone,
+                            Text(verbatim: region.interval(span, zone: component.version.zone,
                                                                 exact: true, fractions: true))
                                 .font(Mono.detail)
                         }

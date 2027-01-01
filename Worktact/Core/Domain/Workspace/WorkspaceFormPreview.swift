@@ -10,7 +10,8 @@ enum WorkspaceFormPreview {
         let freeText: Bool
     }
 
-    static func lines(for entry: FormEntry, locale: Locale, yes: String, no: String) -> [Line] {
+    static func lines(for entry: FormEntry, locale: Locale, yes: String, no: String,
+                      formats: RegionalPreferences = .init()) -> [Line] {
         // Stored answers are validated and ordered by their original schema.
         var answers = entry.answers.makeIterator()
         var next = answers.next()
@@ -41,7 +42,7 @@ enum WorkspaceFormPreview {
                 else { continue }
                 value = choice.label
             case .date, .time, .dateTime:
-                guard let rendered = clock(answer.value, locale: locale) else { continue }
+                guard let rendered = clock(answer.value, locale: locale, formats: formats) else { continue }
                 value = rendered
             }
             lines.append(Line(id: field.id, label: field.label, value: value, freeText: freeText))
@@ -50,25 +51,24 @@ enum WorkspaceFormPreview {
         return lines
     }
 
-    static func clock(_ value: FormValue, locale: Locale) -> String? {
+    static func clock(_ value: FormValue, locale: Locale, formats: RegionalPreferences = .init()) -> String? {
         // Wall fields must not move with the phone's time zone. Instants,
         // including both sides of a clock rollback, use their recorded zone.
         let stamp = FormClockInput(value)
         let gregorian = Calendar(identifier: .gregorian)
+        let display = RegionalDisplay(formats, system: locale)
         switch value {
         case .date(let year, let month, let day):
             guard let stamp else { return String(format: "%04d-%02d-%02d", year, month, day) }
-            return stamp.instant.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: locale,
-                                                            calendar: gregorian, timeZone: .gmt))
+            return display.date(stamp.instant, zone: .gmt, calendar: gregorian)
         case .time(let hour, let minute, let second):
             guard let stamp else { return String(format: "%02d:%02d:%02d", hour, minute, second) }
-            return stamp.instant.formatted(Date.FormatStyle(date: .omitted, time: .standard, locale: locale,
+            return stamp.instant.formatted(Date.FormatStyle(date: .omitted, time: .standard, locale: display.locale,
                                                             calendar: gregorian, timeZone: .gmt))
         case .dateTime(let seconds, let zone):
             guard let stamp, stamp.supportsPicker else { return "\(seconds) s (Unix) [\(zone)]" }
-            let style = Date.FormatStyle(date: .abbreviated, time: .standard, locale: locale,
-                                         calendar: gregorian, timeZone: stamp.zone)
-            return stamp.instant.formatted(style) + " · " + zone + " · " + offset(stamp.zone, at: stamp.instant)
+            let text = display.date(stamp.instant, zone: stamp.zone, time: .standard, calendar: gregorian)
+            return text + " · " + zone + " · " + offset(stamp.zone, at: stamp.instant)
         default: return nil
         }
     }

@@ -9,7 +9,7 @@ extension LocalRepository: WorkspaceHistory {
             guard state.preferences.modules.contains(.workspace) else { throw TrackingIssue.disabled }
             guard state.profiles.contains(where: { $0.id == owner }) else { throw TrackingIssue.inactiveProfile }
             guard generation == state.revision else { throw JournalIssue.stale }
-            return try read(WorkspaceLedger(db: db))
+            return try read(WorkspaceLedger(db: db, formats: state.preferences.formats))
         }
     }
 
@@ -55,9 +55,9 @@ extension WorkspaceLedger {
         case .finished(let span): start = span.start; end = span.end
         case .skipped: start = row.planned?.span.start ?? row.created; end = row.planned?.span.end
         }
-        let format = Date.FormatStyle(date: .abbreviated, time: .standard, timeZone: TimeZone(identifier: row.zone) ?? .gmt)
         let planned = row.planned?.title.split(whereSeparator: \.isNewline).joined(separator: " ") ?? ""
-        let interval = start.formatted(format) + " – " + (end?.formatted(format) ?? "…")
+        let interval = display.stamp(start, zone: row.zone, exact: true) + " – " +
+            (end.map { display.stamp($0, zone: row.zone, exact: true) } ?? "…")
         let label = [planned, interval, row.zone, "#" + (try suffix(row))].filter { !$0.isEmpty }.joined(separator: " · ")
         if row.phase == .skipped {
             let prefix = NSLocalizedString("Пропуск", comment: "")

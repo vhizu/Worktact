@@ -119,6 +119,9 @@ evidence)
       if [ "$group" = all ] || [ "$group" = foundation ]; then
         python3 scripts/check-titles.py "out/evidence/$name-welcome.png" "out/evidence/$name-english.png" || outcome=$?
       fi
+      if [ "$group" = all ] || [ "$group" = mixed ]; then
+        python3 scripts/check-titles.py "out/evidence/$name-wsTransferred.png" || outcome=$?
+      fi
     else
       echo "Missing $name simulator evidence"
       outcome=1

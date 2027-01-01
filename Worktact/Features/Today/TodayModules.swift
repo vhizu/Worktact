@@ -126,7 +126,8 @@ struct TodayIncome: View {
             } else {
                 Text("Недостаточно данных")
             }
-            Text(screen.page.now, format: .dateTime.day().month().hour().minute(.twoDigits).second(.twoDigits).timeZone())
+            RegionalDateText(screen.page.now, format: .dateTime.day().month().hour().minute(.twoDigits).second(.twoDigits).timeZone(),
+                             time: .standard, offset: true)
                 .font(Mono.detail).foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("today.income.valuedAt")

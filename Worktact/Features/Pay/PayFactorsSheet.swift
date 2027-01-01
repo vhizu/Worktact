@@ -3,6 +3,7 @@ import UIKit
 
 /// Inputs are deliberately separate from the rule editor's disposable sample.
 struct PayFactorsSheet: View {
+    @Environment(\.regionalDisplay) private var region
     let profile: String
     let title: String
     let page: PayPage
@@ -45,7 +46,7 @@ struct PayFactorsSheet: View {
                 MonoRow(title: Text(verbatim: profile), symbol: "briefcase", detail: Text(verbatim: title))
                 Text("Укажите данные только для этой версии в выбранном периоде. Пустое поле означает, что значение неизвестно.")
                 ForEach(draft.coverage.spans, id: \.self) { span in
-                    Text(verbatim: ShiftDisplay.interval(span, zone: draft.version.zone, exact: true))
+                    Text(verbatim: region.interval(span, zone: draft.version.zone, exact: true))
                         .font(Mono.detail)
                 }
                 Text(verbatim: draft.version.zone).font(Mono.detail).foregroundStyle(Mono.muted)

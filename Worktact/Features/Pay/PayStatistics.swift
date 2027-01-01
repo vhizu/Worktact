@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PayStatistics: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(\.profileLabels) private var profileLabels
     let page: PayPage
     @Environment(\.locale) private var locale
@@ -27,7 +28,7 @@ struct PayStatistics: View {
         let factTimes: [UUID: String]
         let versions: [UUID: PayTimeline.Version]
 
-        @concurrent static func build(_ page: PayPage, none: String) async throws -> Analysis {
+        @concurrent static func build(_ page: PayPage, none: String, region: RegionalDisplay) async throws -> Analysis {
             let distribution = try PayAttribution(page: page)
             let value = distribution.projection
             func groups<Key: Hashable & Sendable>(_ field: KeyPath<PayAttribution.Row, Key>,
@@ -59,7 +60,7 @@ struct PayStatistics: View {
                 case .active(let start, _, _): span = WorkInterval(start: start, end: page.now)
                 }
                 if let span {
-                    times[fact.id] = ShiftDisplay.interval(span, zone: calendar.zone, exact: true, fractions: true)
+                    times[fact.id] = region.interval(span, zone: calendar.zone, exact: true, fractions: true)
                 }
             }
             let versions = Dictionary(uniqueKeysWithValues: value.actual.components.map { ($0.version.id, $0.version) })
@@ -128,7 +129,7 @@ struct PayStatistics: View {
             failed = false
             do {
                 let none = String(localized: "Без типа смены", locale: locale)
-                let result = try await Analysis.build(page, none: none)
+                let result = try await Analysis.build(page, none: none, region: region)
                 try Task.checkCancellation()
                 stats = result
             } catch { if !Task.isCancelled { failed = true } }

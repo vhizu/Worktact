@@ -55,7 +55,8 @@ struct BuilderDateLabel: View {
     let day: LocalDay
 
     var body: some View {
-        Text(BuilderCivil.date(day), format: .dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
+        RegionalDateText(BuilderCivil.date(day), format: .dateTime.weekday(.abbreviated).day().month(.abbreviated).year(),
+                         weekday: true)
             .environment(\.calendar, BuilderCivil.calendar)
             .environment(\.timeZone, .gmt)
             .fixedSize(horizontal: false, vertical: true)

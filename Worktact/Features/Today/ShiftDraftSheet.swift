@@ -16,6 +16,7 @@ private extension ShiftDraftMode {
 }
 
 private struct ShiftDateField: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(\.timeZone) private var zone
     let title: LocalizedStringKey
     @Binding var date: Date
@@ -56,10 +57,10 @@ private struct ShiftDateField: View {
             if let repeated, let later = repeated.secondOccurrence {
                 MonoWarning("Это время встречается дважды. Выберите смещение часового пояса.")
                 Button { date = repeated.date } label: {
-                    Text(verbatim: ShiftDisplay.stamp(repeated.date, zone: zone.identifier, exact: true))
+                    Text(verbatim: region.stamp(repeated.date, zone: zone.identifier, exact: true))
                 }
                 Button { date = later } label: {
-                    Text(verbatim: ShiftDisplay.stamp(later, zone: zone.identifier, exact: true))
+                    Text(verbatim: region.stamp(later, zone: zone.identifier, exact: true))
                 }
             }
         } header: {
@@ -69,6 +70,7 @@ private struct ShiftDateField: View {
 }
 
 struct ShiftDraftSheet: View {
+    @Environment(\.regionalDisplay) private var region
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -120,9 +122,9 @@ struct ShiftDraftSheet: View {
     }
 
     private var description: String {
-        let start = ShiftDisplay.stamp(draft.start, zone: draft.zone, exact: true)
+        let start = region.stamp(draft.start, zone: draft.zone, exact: true)
         if draft.includesEnd {
-            return start + " – " + ShiftDisplay.stamp(draft.end, zone: draft.zone, exact: true)
+            return start + " – " + region.stamp(draft.end, zone: draft.zone, exact: true)
         }
         return start
     }
@@ -180,9 +182,9 @@ struct ShiftDraftSheet: View {
                     }
                 }
                 if let bounds = try? source.bounds(at: .now) {
-                    ShiftLine("Начало смены", Text(verbatim: ShiftDisplay.stamp(bounds.start, zone: source.zone, exact: true)))
+                    ShiftLine("Начало смены", Text(verbatim: region.stamp(bounds.start, zone: source.zone, exact: true)))
                     if let end = bounds.end {
-                        ShiftLine("Окончание смены", Text(verbatim: ShiftDisplay.stamp(end, zone: source.zone, exact: true)))
+                        ShiftLine("Окончание смены", Text(verbatim: region.stamp(end, zone: source.zone, exact: true)))
                     }
                 }
             }
